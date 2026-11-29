@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Users, TrendingUp, Banknote, CheckCircle2, XCircle, Clock, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PAYOUT_METHOD_LABEL, payoutMethodOf, type PayoutMethod } from "@/lib/affiliate-cash";
+import AffiliateCreateForm from "@/components/admin/AffiliateCreateForm";
 
 type Affiliate = {
   id: string;
@@ -370,6 +371,7 @@ export default function AdminAffiliatesPage() {
 
       {activeView === "affiliates" && (
         <div className="space-y-3">
+          <AffiliateCreateForm defaultRate={defaultRate} onCreated={fetchData} />
           {rateMsg && <p className="text-xs font-bold text-red-600">{rateMsg}</p>}
           {affiliates.length === 0 ? (
             <Card className="border-none shadow-sm">

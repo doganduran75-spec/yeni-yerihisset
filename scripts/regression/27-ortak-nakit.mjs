@@ -42,6 +42,30 @@ export default {
         "Eski site aktarımı: ortağa bağlı kupon koduyla gelen sipariş ortağa bağlanır (bağlı olan değişmez)");
       const mig = rd("supabase/migrations/20261206000001_affiliate_cash_payout.sql");
       t.add(/'MERT10'/.test(mig) && /upper\(k\) = upper\(c\.code\)/.test(mig) ? "ok" : "fail", "Mert: MERT10 kuponu + eski mert10 siparişleri bağlanıyor");
+
+      // "Satış ortağı ekle" (Elena — 2026-11-29): şifresiz üye, Kişiler bağlantısı, kupon, eski siparişler
+      const cr = rd("src/app/api/admin/affiliate/create/route.ts");
+      t.add(/role !== "admin"/.test(cr) && /mark_account_passwordless/.test(cr) && /linked_user_id: userId/.test(cr) && /orderHasCode\(r\.ext, p\.couponCode\)/.test(cr)
+        && /<AffiliateCreateForm/.test(pg) ? "ok" : "fail", "Satış ortağı ekle: üye yoksa şifresiz açılır, Kişiler kaydı bağlanır, kupon + eski kodlu siparişler");
+    });
+
+    await t.part("Kural: satış ortağı ekleme", async () => {
+      let m = null;
+      try { m = await import(new URL("../../src/lib/affiliate-create.ts", import.meta.url)); } catch { /* eski Node */ }
+      if (!m) { t.add("warn", "Kural denenemedi", "Node TS yükleyemedi"); return; }
+      const ok1 = m.parseAffiliateCreate({ email: " Ad_Soyad@Hotmail.com ", first_name: "Elena", last_name: "Ozyurt", phone: "0 539 290 09 71", code: "Elena", coupon_code: "elena10", coupon_percent: "10", rate: "10", payout_method: "cash" });
+      const ok2 = m.parseAffiliateCreate({ email: "a@b.co", first_name: "A", last_name: "B", phone: "", code: "abc", coupon_code: "", rate: "12,5", payout_method: "credit" });
+      const bads = [
+        { email: "x", first_name: "A", last_name: "B", code: "abc", rate: 10 },
+        { email: "a@b.co", first_name: "A", last_name: "B", code: "çağ", rate: 10 },
+        { email: "a@b.co", first_name: "A", last_name: "B", code: "abc", rate: 0 },
+        { email: "a@b.co", first_name: "A", last_name: "B", code: "abc", rate: 10, coupon_code: "X1Y", coupon_percent: 80 },
+        { email: "a@b.co", first_name: "A", last_name: "B", code: "abc", rate: 10, phone: "12345" },
+      ].map((b) => m.parseAffiliateCreate(b));
+      const ok = ok1.email === "ad_soyad@hotmail.com" && ok1.phone === "5392900971" && ok1.code === "elena" && ok1.couponCode === "ELENA10" && ok1.payoutMethod === "cash"
+        && ok2.phone === null && ok2.couponCode === null && ok2.rate === 12.5 && ok2.payoutMethod === "credit" && bads.every((x) => "error" in x)
+        && m.orderHasCode(["elena10"], "ELENA10") && !m.orderHasCode(["mert10"], "ELENA10") && !m.orderHasCode(null, "X");
+      t.add(ok ? "ok" : "fail", "Satış ortağı ekle: e-posta / telefon / kod / kupon / oran denetimi; eski sipariş kodu harf farksız", JSON.stringify({ ok1, ok2, bads }));
     });
   },
 };
