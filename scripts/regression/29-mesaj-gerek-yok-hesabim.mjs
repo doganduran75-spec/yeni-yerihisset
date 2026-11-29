@@ -34,6 +34,9 @@ export default {
       const ac = rd("src/app/account/page.tsx");
       t.add(/case "orders": return "orders";\s*\n\s*default: return null;/.test(ac) && /badge=\{activeOrderBadge\(orders\)\}/.test(ac) ? "ok" : "fail",
         "Hesabım: bölümler kapalı açılır (?tab=orders Siparişlerim'i açar), başlıkta süren sipariş sayısı");
+      const ah = rd("src/components/account/AccountHeader.tsx");
+      t.add(/<AccountHeader /.test(ac) && /href="\/" className=\{item\} data-account-home/.test(ah) && /href="\/sepet"/.test(ah) && /data-account-signout/.test(ah) && /Ana Sayfa/.test(ah) ? "ok" : "fail",
+        "Hesabım üst çubuğu: yazılı Ana Sayfa (ev) · Sepet (adet) · Çıkış");
     });
   },
 };

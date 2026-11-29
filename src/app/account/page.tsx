@@ -11,7 +11,6 @@ import {
   Package,
   MapPin,
   ShieldCheck,
-  LogOut,
   ChevronRight,
   ChevronDown,
   Plus,
@@ -37,6 +36,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useCartStore } from "@/store/useCartStore";
+import AccountHeader from "@/components/account/AccountHeader";
 import { useSectionFlags } from "@/lib/section-flags-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -713,22 +713,8 @@ function AccountPageInner() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
-      {/* Header */}
-      <header className="bg-white border-b sticky top-0 z-40">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <Link href="/" className="text-xl font-black tracking-tighter text-olive-600">
-            Yeri<span className="text-slate-900">Hisset</span>
-          </Link>
-          <div className="flex items-center gap-4">
-             <span className="text-sm font-bold text-slate-500 hidden sm:block">
-               Hoş geldin, {profile?.first_name || user?.email?.split('@')[0]}
-             </span>
-             <Button variant="ghost" size="icon" onClick={handleSignOut} title="Çıkış Yap">
-               <LogOut size={20} className="text-slate-400 hover:text-red-500 transition-colors" />
-             </Button>
-          </div>
-        </div>
-      </header>
+      {/* Üst çubuk: logo + Ana Sayfa · Sepet · Çıkış (yazılı simgeler — kullanıcı 2026-11-29) */}
+      <AccountHeader name={profile?.first_name || user?.email?.split('@')[0]} onSignOut={handleSignOut} />
 
       <main className="container mx-auto px-4 py-8 md:py-12">
         {/* Tek akordiyon — üst menü kutusu yok, her bölüm katlanır */}
