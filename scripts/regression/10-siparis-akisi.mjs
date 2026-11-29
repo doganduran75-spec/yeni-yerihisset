@@ -9,7 +9,7 @@
 // sipariş isteği süresince açılır), kuponlar "RGT…", üyeler "rgt-…@yerihisset.test"
 // (bu adreslere e-posta asla gitmez, yöneticiye "yeni sipariş" bildirimi düşmez).
 // Başta önceki çalıştırmadan kalan, sonda bu çalıştırmanın verisi silinir.
-import { randomBytes, createHmac } from "node:crypto";
+import { randomBytes, createHmac, createHash } from "node:crypto";
 
 const DOMAIN = "yerihisset.test";
 
@@ -1451,8 +1451,16 @@ export default {
         // Bülten ÇİFT ONAY (güvenlik 2026-11-16): form izni YAZMAZ — kişi kaydı izinsiz açılır, adrese onay e-postası
         // gider; izin e-postadaki imzalı bağlantıda "Evet"e basınca yazılır (hoş geldin e-postası o an)
         const ne = `rgt-bulten-${RUN}@${DOMAIN}`;
+        // Bülten formu görünmez doğrulama (2026-11-29, src/lib/pow-core.ts): tarayıcı gibi bulmacayı al + çöz, düğmeye basılmış (_s)
+        const nlBody = async (email, ip) => {
+          const ch = (await api("/api/pow", { method: "GET", headers: { "x-forwarded-for": ip } })).json || {};
+          const zero = (buf, bits) => { let n = 0; for (const b of buf) { if (b === 0) { n += 8; continue; } n += Math.clz32(b) - 24; break; } return n >= bits; };
+          let nonce = 0;
+          while (ch.salt && !zero(createHash("sha256").update(`${ch.salt}|${email.trim().toLowerCase()}|${nonce}`).digest(), ch.bits) && nonce < 5e6) nonce++;
+          return { email, _hp: "", _t: 6000, _s: 1, pow: ch.salt ? { ...ch, nonce: String(nonce) } : null };
+        };
         const csig = (id) => createHmac("sha256", `contact-marketing-consent:${process.env.SUPABASE_SERVICE_ROLE_KEY || ""}`).update(id).digest("base64url").slice(0, 32);
-        const nl = await api("/api/newsletter", { headers: { "x-forwarded-for": F.ip }, body: { email: ne, _hp: "", _t: 6000 } });
+        const nl = await api("/api/newsletter", { headers: { "x-forwarded-for": F.ip }, body: await nlBody(ne, F.ip) });
         const c = row(`SELECT id, marketing_consent AS mc FROM public.contacts WHERE email = ${lit(ne)}`);
         ok(nl.status === 200 && nl.json?.result === "confirm_sent" && /onay bağlantısı/.test(nl.json?.message || "") && c?.id && c.mc === false,
           "Bülten formu izni yazmıyor: kişi kaydı izinsiz, “onay bağlantısı gönderdik”", `${why(nl)} ${nl.json?.result} ${JSON.stringify(c)}`);
@@ -1468,27 +1476,28 @@ export default {
         }
         // Çıkmış kişi formla yeniden abone EDİLEMEZ (yalnız yeni onay e-postası); onaylayınca "zaten listemizde";
         // kampanya iznini kapatmış üyenin kararını bülten formu ezmez (Hesabım'a yönlendirir)
-        const nl2 = await api("/api/newsletter", { headers: { "x-forwarded-for": F.ip }, body: { email: ne, _hp: "", _t: 6000 } });
+        const nl2 = await api("/api/newsletter", { headers: { "x-forwarded-for": F.ip }, body: await nlBody(ne, F.ip) });
         const stillOut = c?.id ? row(`SELECT marketing_consent AS mc FROM public.contacts WHERE id = ${lit(c.id)}`)?.mc === false : false;
         if (c?.id) await api("/api/marketing-consent", { body: { t: `c.${c.id}.${csig(c.id)}`, granted: true } });
-        const nl3 = await api("/api/newsletter", { headers: { "x-forwarded-for": F.ip }, body: { email: ne, _hp: "", _t: 6000 } });
+        const nl3 = await api("/api/newsletter", { headers: { "x-forwarded-for": F.ip }, body: await nlBody(ne, F.ip) });
         sql(`UPDATE public.profiles SET marketing_consent = false, marketing_consent_at = now() WHERE id = ${lit(F.member.id)}`);
-        const nl4 = await api("/api/newsletter", { headers: { "x-forwarded-for": F.ip }, body: { email: F.member.email, _hp: "", _t: 6000 } });
+        const nl4 = await api("/api/newsletter", { headers: { "x-forwarded-for": F.ip }, body: await nlBody(F.member.email, F.ip) });
         const memberC = num(`SELECT count(*) FROM public.contacts WHERE email = ${lit(String(F.member.email).toLowerCase())} AND marketing_consent AND marketing_consent_at > now() - interval '1 minute'`);
         sql(`UPDATE public.profiles SET marketing_consent = false, marketing_consent_at = NULL WHERE id = ${lit(F.member.id)}`);
         ok(nl2.json?.result === "confirm_sent" && stillOut && nl3.json?.result === "already" && /zaten/.test(nl3.json?.message || "")
           && nl4.json?.result === "member_opted_out" && memberC === 0,
           "Bülten: çıkan kişi formla yeniden abone edilemiyor (onay ister), onaylı adres “zaten listemizde”, iznini kapatmış üyenin kararı ezilmiyor",
           `${nl2.json?.result} (izin hâlâ kapalı: ${stillOut}) / ${nl3.json?.result} / ${nl4.json?.result} · üye kişi kaydı ${memberC}`);
-        // Aynı adrese 24 saatte en fazla 3 form e-postası (MIG 20261189): 4. istek de "gönderdik" der ama sayılmaz
+        // Bülten onay e-postası bir adrese YALNIZ BİR KEZ (MIG 20261208, 2026-11-29): 4 istek de "gönderdik" der, e-posta 1 kez
+        // (tüm formlarda ortak 24 saatte 3 sınırı — MIG 20261189 — diğer formlarda geçerli)
         {
           const qe = `rgt-bulten-sinir-${RUN}@${DOMAIN}`;
           const ipQ = `10.252.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`; // ayrı IP: bülten IP sınırından yemesin
           const rs = [];
-          for (let i = 0; i < 4; i++) rs.push(await api("/api/newsletter", { headers: { "x-forwarded-for": ipQ }, body: { email: qe, _hp: "", _t: 6000 } }));
+          for (let i = 0; i < 4; i++) rs.push(await api("/api/newsletter", { headers: { "x-forwarded-for": ipQ }, body: await nlBody(qe, ipQ) }));
           const logged = num(`SELECT count(*) FROM public.form_mail_log WHERE email = ${lit(qe)}`);
-          ok(rs.every((r) => r.status === 200 && r.json?.result === "confirm_sent") && logged === 3,
-            "Aynı adrese 24 saatte en fazla 3 form e-postası; 4. istek aynı cevabı alıyor ama e-posta gitmiyor", `${rs.map((r) => r.json?.result || r.status).join(" / ")} · sayılan ${logged} (3 olmalı)`);
+          ok(rs.every((r) => r.status === 200 && r.json?.result === "confirm_sent") && logged === 1,
+            "Bülten onay e-postası bir adrese bir kez; tekrar isteklerde aynı cevap, e-posta gitmiyor", `${rs.map((r) => r.json?.result || r.status).join(" / ")} · sayılan ${logged} (1 olmalı)`);
           sql(`DELETE FROM public.form_mail_log WHERE email ILIKE '%@${DOMAIN}'`);
         }
         const nodeFs = await import("node:fs");
