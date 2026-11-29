@@ -15,9 +15,15 @@ NEW_IP=169.58.225.68
 [ -f "$CF" ] || { echo "✗ $CF bulunamadı"; exit 1; }
 if grep -qE '^yerihisset\.com[[:space:]]*\{' "$CF"; then echo "✓ yerihisset.com zaten tanımlı — bir şey yapılmadı."; exit 0; fi
 
-# DNS kontrolü (uyarı): ad sunucusuna doğrudan sor
-NOW_IP=$(getent ahostsv4 yerihisset.com 2>/dev/null | awk 'NR==1{print $1}')
-if [ "$NOW_IP" != "$NEW_IP" ]; then
+# DNS kontrolü: alan adının KENDİ ad sunucusuna doğrudan sor (sunucunun önbelleği eski IP'yi 10+ dk tutabiliyor —
+# 2026-11-29 geçişinde gkg doğru IP'yi verirken sunucu eskiyi görüyordu, site bu sürede sertifikasız kaldı).
+# dig yoksa sunucunun çözümleyicisi. FORCE=1 ile atlanır (ad sunucusu elle doğrulandıysa).
+NOW_IP=""
+if command -v dig >/dev/null; then
+  for ns in ns4.gkg.net ns3.gkg.net; do NOW_IP=$(dig +short +time=3 +tries=1 @"$ns" yerihisset.com A 2>/dev/null | grep -E '^[0-9.]+$' | head -1); [ -n "$NOW_IP" ] && break; done
+fi
+[ -n "$NOW_IP" ] || NOW_IP=$(getent ahostsv4 yerihisset.com 2>/dev/null | awk 'NR==1{print $1}')
+if [ "$NOW_IP" != "$NEW_IP" ] && [ "${FORCE:-}" != "1" ]; then
   echo "⚠ Bu sunucudan yerihisset.com hâlâ $NOW_IP görünüyor (beklenen $NEW_IP)."
   echo "  gkg panelinde @ ve www kaydını $NEW_IP yaptıysan birkaç dakika bekleyip yeniden çalıştır."
   exit 1

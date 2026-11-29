@@ -1381,7 +1381,8 @@ export default {
         const ge = fs.readFileSync(new URL("../../scripts/golive-env.sh", import.meta.url), "utf8");
         const liveBlock = gc.slice(gc.indexOf("yerihisset.com {"), gc.indexOf("www.yerihisset.com {"));
         ok(/caddy validate/.test(gc) && /cp "\$BACKUP" "\$CF"/.test(gc) && /redir https:\/\/yerihisset\.com\{uri\} permanent/.test(gc)
-          && !/basic_auth|noindex/i.test(liveBlock) && /reverse_proxy 127\.0\.0\.1:3000/.test(liveBlock) && /respond @wpbot 410/.test(liveBlock)
+          && !/basic_auth|noindex/i.test(liveBlock) && /reverse_proxy 127\.0\.0\.1:3000/.test(liveBlock) && /respond @wpbot 410/.test(liveBlock) && /dig \+short[^
+]*@"\$ns" yerihisset\.com/.test(gc)
           && /NEXT_PUBLIC_SITE_URL https:\/\/yerihisset\.com/.test(ge) && /IYZICO_BASE_URL https:\/\/api\.iyzipay\.com/.test(ge) && !/IYZICO_API_KEY [^ ]/.test(ge),
           "Canlıya geçiş betikleri: Caddy bloğu yedekli + doğrulamalı, şifre kapısı / noindex yok, www → kök; ayar betiği anahtar yazmıyor", "betik değişmiş");
         ok(keys && keys === cPages && posts && posts === cPosts, "next.config yönlendirme listesi ile eski adres kuralları aynı", `sayfa ${cPages === keys ? "aynı" : "FARKLI"} · yazı ${cPosts === posts ? "aynı" : "FARKLI"}`);
