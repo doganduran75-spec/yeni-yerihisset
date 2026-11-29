@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { needsReply } from "@/lib/message-threads";
 import { useEffect, useState } from "react";
 import { orderNextStep, isReturnInvoiceDue, isRefundDue, isGeneralOrderTodo, isExchangeMyStep, isUninvoicedShipped, todoKind, TODO_KINDS, type TodoKind, type NextStep } from "@/lib/order-next-step";
 import { Card } from "@/components/ui/card";
@@ -92,7 +93,10 @@ export default function AdminDashboard() {
         .order('created_at', { ascending: false });
       const lastPerOrder = new Map<string, any>();
       for (const msg of (allMessages as any[]) || []) if (!lastPerOrder.has(msg.order_id)) lastPerOrder.set(msg.order_id, msg);
-      setMsgCount([...lastPerOrder.values()].filter((m) => m.sender_role === 'user').length);
+      // "Cevaplamaya gerek yok" denmiş konuşmalar sayılmaz (src/lib/message-threads.ts, MIG 20261207)
+      const { data: noReply } = await (supabase as any).from('orders').select('id, messages_no_reply_at').not('messages_no_reply_at', 'is', null);
+      const noReplyAt = new Map(((noReply as any[]) || []).map((o) => [o.id, o.messages_no_reply_at]));
+      setMsgCount([...lastPerOrder.values()].filter((m) => needsReply({ last_role: m.sender_role, last_at: m.created_at, no_reply_at: noReplyAt.get(m.order_id) })).length);
       const { count: qn } = await (supabase as any).from("marketplace_questions").select("id", { count: "exact", head: true }).eq("status", "WAITING_FOR_ANSWER");
       setQnaCount(qn ?? 0);
       const { count: inb } = await (supabase as any).from("parasut_inbound_invoices").select("id", { count: "exact", head: true }).in("status", ["pending", "error"]);

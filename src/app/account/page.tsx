@@ -122,8 +122,15 @@ function OrderStatusChips({ order }: { order: any }) {
 // başlık tam renkli bir blok, üzerinde beyaz çizgi ikon + beyaz kalın başlık
 // (mobilde yüksek kontrast → kolay okunur). Kapalı içerik DOM'da kalır (hidden),
 // böylece form durumları korunur.
-function AccSection({ title, isOpen, onToggle, children, className, color, icon: Icon, dark = false }: {
+// Kapalı Siparişlerim başlığında süren sipariş sayısı (iptal / iade / teslim edilmiş ve eski siteden aktarılanlar hariç)
+function activeOrderBadge(orders: any[]): string | null {
+  const n = orders.filter((o) => !o.import_source && !["cancelled", "refunded", "delivered", "completed"].includes(o.status) && o.shipment_status !== "delivered").length;
+  return n ? `${n} devam eden` : null;
+}
+
+function AccSection({ title, isOpen, onToggle, children, className, color, icon: Icon, dark = false, badge }: {
   title: string; isOpen: boolean; onToggle: () => void; children: React.ReactNode; className?: string;
+  badge?: string | null; // kapalıyken de görünen kısa bilgi (ör. "1 devam eden")
   color: string; icon: React.ComponentType<{ size?: number; className?: string }>;
   // Pastel/açık renkli başlıklarda metin okunaklı kalsın diye koyu metin modu.
   dark?: boolean;
@@ -140,6 +147,7 @@ function AccSection({ title, isOpen, onToggle, children, className, color, icon:
         <span className="flex items-center gap-3 min-w-0">
           <Icon size={22} className={cn("shrink-0", fg)} />
           <span className={cn("text-base md:text-lg font-black tracking-tight truncate", fg)} style={dark ? undefined : { textShadow: "0 1px 2px rgba(0,0,0,0.18)" }}>{title}</span>
+          {badge && <span className={cn("shrink-0 text-[11px] font-black rounded-full px-2 py-0.5", dark ? "bg-slate-800/10 text-slate-800" : "bg-white/25 text-white")} data-acc-badge>{badge}</span>}
         </span>
         <ChevronDown size={20} className={cn("transition-transform shrink-0", dark ? "text-slate-500" : "text-white/90", isOpen && "rotate-180")} />
       </button>
@@ -193,14 +201,15 @@ function AccountPageInner() {
   const msgParam = searchParams.get("msg"); // e-postadaki "Yanıtla" → o siparişin mesaj modalını aç
   const returnTo = searchParams.get("returnTo"); // checkout'tan gelindiyse kaydettikten sonra dönülecek sayfa
 
-  const initialSection: SectionKey = (() => {
+  const initialSection: SectionKey | null = (() => {
     switch (rawTab) {
       case "coupons": return "coupons";
       case "affiliate": return "affiliate";
       case "profile": return "profil";
       case "addresses": return "adres";
       case "security": return "profil"; // Güvenlik artık Profil altında
-      default: return "orders";
+      case "orders": return "orders";
+      default: return null; // kullanıcı 2026-11-29: Hesabım bölümler KAPALI açılır (e-postadaki ?tab=orders bağlantısı Siparişlerim'i açar)
     }
   })();
 
@@ -834,7 +843,7 @@ function AccountPageInner() {
                 )}
             </AccSection>
 
-            <AccSection title="Siparişlerim" icon={Package} color={ACC_COLORS.orders} isOpen={openSection === "orders"} onToggle={() => setOpenSection(openSection === "orders" ? null : "orders")} className="order-1">
+            <AccSection title="Siparişlerim" icon={Package} color={ACC_COLORS.orders} badge={activeOrderBadge(orders)} isOpen={openSection === "orders"} onToggle={() => setOpenSection(openSection === "orders" ? null : "orders")} className="order-1">
                 <div className="flex items-center justify-end -mt-1">
                    <Badge variant="secondary" className="bg-white border text-slate-500 font-bold px-3 py-1">
                      Toplam {orders.length} Sipariş

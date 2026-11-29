@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import MarketplaceQuestions from "@/components/admin/MarketplaceQuestions";
+import { needsReply, closedWithoutReply } from "@/lib/message-threads";
 
 type Message = {
   id: string; user_id: string; order_id: string; content: string;
@@ -26,6 +27,7 @@ type Thread = {
   first_name: string; last_name: string; email: string; phone: string;
   last_at: string; last_content: string; last_role: "user" | "admin";
   unread: number;
+  no_reply_at: string | null; // "Cevaplamaya gerek yok" (MIG 20261207)
 };
 
 function label(t: Thread) {
@@ -112,7 +114,7 @@ function MessagesInner() {
         map.set(m.order_id, {
           order_id: m.order_id, order_number: null, user_id: m.user_id,
           first_name: "", last_name: "", email: "", phone: "",
-          last_at: m.created_at, last_content: m.content, last_role: m.sender_role, unread: 0,
+          last_at: m.created_at, last_content: m.content, last_role: m.sender_role, unread: 0, no_reply_at: null,
         });
       }
       if (m.sender_role === "user" && !m.is_read) map.get(m.order_id)!.unread += 1;
@@ -123,7 +125,7 @@ function MessagesInner() {
       const orderIds = list.map((t) => t.order_id);
       const userIds = [...new Set(list.map((t) => t.user_id))];
       const [{ data: ords }, { data: profs }] = await Promise.all([
-        (supabase as any).from("orders").select("id, order_number, user_id").in("id", orderIds),
+        (supabase as any).from("orders").select("id, order_number, user_id, messages_no_reply_at").in("id", orderIds),
         (supabase as any).from("profiles").select("id, first_name, last_name, email, phone").in("id", userIds),
       ]);
       const ordMap = new Map((ords || []).map((o: any) => [o.id, o]));
@@ -132,6 +134,7 @@ function MessagesInner() {
         const o: any = ordMap.get(t.order_id);
         const p: any = profMap.get(t.user_id);
         t.order_number = o?.order_number ?? null;
+        t.no_reply_at = o?.messages_no_reply_at ?? null;
         t.first_name = p?.first_name || ""; t.last_name = p?.last_name || "";
         t.email = p?.email || ""; t.phone = p?.phone || "";
       }
@@ -153,6 +156,18 @@ function MessagesInner() {
       .from("messages").update({ is_read: true })
       .eq("order_id", orderId).eq("sender_role", "user").eq("is_read", false);
     setThreads((prev) => prev.map((t) => t.order_id === orderId ? { ...t, unread: 0 } : t));
+  }
+
+  // "Cevaplamaya gerek yok" (kullanıcı 2026-11-29): konuşma cevap beklemekten çıkar; müşteri yeniden yazarsa yine bekler.
+  // Müşteriye bir şey gitmez. Geri al: işaret silinir.
+  const [noReplyBusy, setNoReplyBusy] = useState(false);
+  async function setNoReply(orderId: string, on: boolean) {
+    setNoReplyBusy(true);
+    const at = on ? new Date().toISOString() : null;
+    const { error } = await (supabase as any).from("orders").update({ messages_no_reply_at: at }).eq("id", orderId);
+    setNoReplyBusy(false);
+    if (error) { alert("Kaydedilemedi: " + error.message); return; }
+    setThreads((prev) => prev.map((t) => t.order_id === orderId ? { ...t, no_reply_at: at } : t));
   }
 
   async function handleSend() {
@@ -197,7 +212,7 @@ function MessagesInner() {
 
   const tabs = (
     <div className="flex gap-2">
-      {([["site", "Sipariş mesajları", threads.filter((t) => t.last_role === "user").length], ["trendyol", "Trendyol soruları", tyWaiting]] as const).map(([k, l, n]) => (
+      {([["site", "Sipariş mesajları", threads.filter((t) => needsReply(t)).length], ["trendyol", "Trendyol soruları", tyWaiting]] as const).map(([k, l, n]) => (
         <button key={k} onClick={() => { setTab(k); router.replace(k === "trendyol" ? "/admin/messages?kanal=trendyol" : "/admin/messages", { scroll: false }); }}
           className={cn("h-9 px-4 rounded-xl text-sm font-bold border flex items-center gap-2", tab === k ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600")}>
           {l}{n > 0 && <span className="bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">{n}</span>}
@@ -251,6 +266,7 @@ function MessagesInner() {
                     )}
                   </div>
                   <p className="text-xs font-bold text-slate-700 truncate">{t.first_name} {t.last_name}</p>
+                  {needsReply(t) && <span className="inline-block mt-1 text-[10px] font-bold text-amber-700 bg-amber-50 rounded px-1.5 py-0.5" data-msg-needs-reply>Cevap bekliyor</span>}
                 </div>
                 {selectedId === t.order_id && <div className="absolute right-0 top-0 bottom-0 w-1 bg-blue-600" />}
               </button>
@@ -297,7 +313,20 @@ function MessagesInner() {
                   </div>
                 </div>
               </div>
-              <Button variant="outline" size="sm" className="rounded-xl font-bold text-xs shrink-0" onClick={() => fetchMessages(selectedId)}>Yenile</Button>
+              <div className="flex items-center gap-2 shrink-0">
+                {needsReply(selected) && (
+                  <Button variant="outline" size="sm" className="rounded-xl font-bold text-xs" disabled={noReplyBusy} onClick={() => setNoReply(selectedId, true)} data-msg-no-reply>
+                    <CheckCheck size={13} className="mr-1" /> Cevaplamaya gerek yok
+                  </Button>
+                )}
+                {closedWithoutReply(selected) && (
+                  <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
+                    Cevap gerekmiyor olarak işaretlendi
+                    <button className="underline text-blue-600" disabled={noReplyBusy} onClick={() => setNoReply(selectedId, false)} data-msg-no-reply-undo>Geri al</button>
+                  </span>
+                )}
+                <Button variant="outline" size="sm" className="rounded-xl font-bold text-xs" onClick={() => fetchMessages(selectedId)}>Yenile</Button>
+              </div>
             </div>
 
             {/* Sipariş ürünleri (kod/numara ×adet) */}
