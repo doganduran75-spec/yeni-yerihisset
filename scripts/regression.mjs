@@ -710,8 +710,18 @@ async function main() {
   // e-posta bağlantıları, şifre sıfırlama, iyzico dönüşü hep bu adresi kullanır). Canlıda dev adresi kalmamalı: aşağıdaki liveOnly kontrolü.
   {
     const host = siteUrl.replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
-    if (!LIVE && /^(www\.)?yerihisset\.com$/.test(host)) add("warn", "Staging'de site adresi canlı alan adı", `${siteUrl} — e-postadaki bağlantılar eski siteye gider; .env.local'da NEXT_PUBLIC_SITE_URL=https://dev.yerihisset.com yapıp deploy et`);
-    else add("ok", "Site adresi ortama uygun", siteUrl);
+    // Canlıya geçildiyse (2026-11-29) alan adı ARTIK bu uygulamaya bakar → uyarı yersiz: /api/health bu uygulamanın
+    // cevabını veriyorsa (eski WordPress'te bu adres yok) site canlıdır.
+    let servesThisApp = false;
+    if (!LIVE && /^(www\.)?yerihisset\.com$/.test(host)) {
+      try {
+        const r = await fetch(`https://${host}/api/health`, { signal: AbortSignal.timeout(8000) });
+        const j = await r.json().catch(() => null);
+        servesThisApp = r.ok && j?.ok === true && j?.status === "ok";
+      } catch { /* erişilemedi → uyarı kalır */ }
+    }
+    if (!LIVE && /^(www\.)?yerihisset\.com$/.test(host) && !servesThisApp) add("warn", "Staging'de site adresi canlı alan adı", `${siteUrl} — e-postadaki bağlantılar eski siteye gider; .env.local'da NEXT_PUBLIC_SITE_URL=https://dev.yerihisset.com yapıp deploy et`);
+    else add("ok", "Site adresi ortama uygun", servesThisApp ? `${siteUrl} (canlı — alan adı bu uygulamaya bakıyor)` : siteUrl);
   }
   // Deploy sonrası eski sekme (kullanıcı 2026-11-18: "Failed to load chunk" çökmesi): her build sürüm kimliği taşır →
   // eski sayfa gezinmede tam yenilenir; kaçarsa hata sınırı bir kez kendiliğinden yeniler, çökme sayılmaz.
