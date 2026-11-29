@@ -515,7 +515,7 @@ async function main() {
     // Fiyat: örnek bir numaranın beslemedeki satış fiyatı = veritabanı fiyatı
     const v = sql("SELECT p.id, v.id, v.price, coalesce(v.compare_at_price, 0) FROM public.product_variants v JOIN public.products p ON p.id = v.product_id WHERE p.is_active AND p.has_variants AND v.is_active ORDER BY v.updated_at DESC NULLS LAST LIMIT 1")[0];
     if (v) {
-      const it = items.find((i) => i.includes(`<g:id>${v[0]}_${v[1]}</g:id>`)) || "";
+      const it = items.find((i) => i.includes(`<g:id>${v[1]}</g:id>`)) || ""; // kimlik = numara id (≤ 50 karakter, 2026-11-29)
       const sale = Number(v[3]) > Number(v[2]);
       const shown = Number((it.match(sale ? /<g:sale_price>([\d.]+)/ : /<g:price>([\d.]+)/) || [])[1]);
       Math.abs(shown - Number(v[2])) < 0.01 ? add("ok", "Beslemedeki fiyat = sitedeki fiyat") : add("fail", "Beslemedeki fiyat sitedekiyle aynı değil", `beslemede ${shown}, veritabanında ${v[2]}`);
