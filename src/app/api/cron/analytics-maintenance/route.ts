@@ -30,7 +30,10 @@ async function run(req: NextRequest) {
   const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString();
   await (supabase as any).from("notification_log").delete().lt("created_at", yearAgo);
   await (supabase as any).from("email_queue").delete().lt("created_at", yearAgo).in("status", ["sent", "failed", "skipped"]);
-  return NextResponse.json({ ok: true, pruned: prune.data });
+  // Bülten formundan gelip 90 günde onaylamayan adresler (MIG 20261209 — üye / sipariş / elle eklenen kayıtlara dokunmaz)
+  const nl = await (supabase as any).rpc("prune_unconfirmed_newsletter", { p_days: 90 });
+  if (nl.error) console.error("[cron/analytics] bülten temizliği", nl.error.message);
+  return NextResponse.json({ ok: true, pruned: prune.data, newsletterPruned: nl.data ?? null });
 }
 
 export const POST = run;

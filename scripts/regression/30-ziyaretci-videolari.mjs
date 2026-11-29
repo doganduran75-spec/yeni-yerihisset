@@ -117,6 +117,10 @@ export default {
         "Bülten ucu bulmaca + gerçek düğme + tarayıcı kontrolü yapar; iki bülten formu da gönderir");
       t.add(/if \(existing\?\.newsletter_confirm_sent_at\) return reply\("confirm_sent"\)/.test(nl) && /newsletter_confirm_sent_at: new Date\(\)\.toISOString\(\)/.test(nl) ? "ok" : "fail",
         "Bülten onay e-postası bir adrese yalnız bir kez gider (MIG 20261208)");
+      const am = rd("src/app/api/cron/analytics-maintenance/route.ts"), mg = rd("supabase/migrations/20261209000001_newsletter_unconfirmed_cleanup.sql");
+      t.add(/rpc\("prune_unconfirmed_newsletter", \{ p_days: 90 \}\)/.test(am) && /source_channel = 'newsletter'/.test(mg) && /marketing_consent = false/.test(mg)
+        && /NOT EXISTS \(SELECT 1 FROM public\.profiles p/.test(mg) && /c\.created_by IS NULL/.test(mg) && /NOT EXISTS \(SELECT 1 FROM public\.stock_notifications/.test(mg) ? "ok" : "fail",
+        "Onaylanmamış bülten kaydı 90 günde silinir; üye / sipariş / elle eklenen / stok talebi olan kayda dokunmaz (MIG 20261209)");
     });
     await t.part("Canlı alan adı izleniyor", async () => {
       const sh = rd("scripts/server-health.sh");
