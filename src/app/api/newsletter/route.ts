@@ -15,7 +15,8 @@ import { formMailAllowed } from "@/lib/form-mail-quota";
 // kişi e-postadaki imzalı bağlantıda "Evet"e basınca (/api/marketing-consent). Böylece başkasının adresi yazılınca o
 // kişi "izin verdi" sayılmaz, abonelikten çıkmış biri onun haberi olmadan yeniden abone edilemez.
 // Zaten izinliyse "zaten listemizde" (e-posta gitmez); kampanya iznini açıkça kapatmış üyeye Hesabım yönlendirmesi.
-// Aynı adrese son 24 saatte en fazla 3 form e-postası (src/lib/form-mail-quota.ts) — sınır dolsa da cevap aynı.
+// Onay e-postası bir adrese YALNIZ BİR KEZ gider (contacts.newsletter_confirm_sent_at, MIG 20261208); form yeniden
+// doldurulursa e-posta gitmez, cevap aynı. Tüm formlarda ortak sınır: adrese 24 saatte en fazla 3 e-posta (src/lib/form-mail-quota.ts).
 // Görünmez doğrulama (2026-11-29, src/lib/pow-core.ts): tarayıcının bu adres için çözdüğü bulmaca yoksa kayıt açılmaz.
 // Ayrıca: düğmeye gerçekten basılmamış (betikle gönderilmiş) ya da çok eski / sahte tarayıcı → sessizce yok sayılır (src/lib/bot-ua.ts).
 export async function POST(req: NextRequest) {
@@ -48,7 +49,8 @@ export async function POST(req: NextRequest) {
   if (prof && !prof.marketing_consent && prof.marketing_consent_at) return reply("member_opted_out");
 
   // Kişi kaydı (izin DEĞİŞMEZ — çıkmış kişinin çıkışı da korunur); onay e-postası
-  const { data: existing } = await supabase.from("contacts").select("id").eq("email", email).maybeSingle();
+  const { data: existing } = await supabase.from("contacts").select("id, newsletter_confirm_sent_at").eq("email", email).maybeSingle();
+  if (existing?.newsletter_confirm_sent_at) return reply("confirm_sent"); // onay e-postası daha önce gitti — bir daha gitmez
   let contactId: string | null = existing?.id ?? null;
   if (!contactId) {
     if (!(await formMailAllowed(supabase, email, "newsletter"))) return reply("confirm_sent"); // sınır doldu: kayıt da açılmaz
@@ -60,6 +62,9 @@ export async function POST(req: NextRequest) {
   } else if (!(await formMailAllowed(supabase, email, "newsletter"))) {
     return reply("confirm_sent");
   }
-  if (contactId) await sendNewsletterConfirm(contactId, email).catch(() => null);
+  if (contactId) {
+    await supabase.from("contacts").update({ newsletter_confirm_sent_at: new Date().toISOString() }).eq("id", contactId);
+    await sendNewsletterConfirm(contactId, email).catch(() => null);
+  }
   return reply("confirm_sent");
 }

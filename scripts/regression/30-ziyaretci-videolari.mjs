@@ -115,6 +115,8 @@ export default {
       const form = (x) => /_s: e\.nativeEvent\.isTrusted \? 1 : 0, pow: await solvePow\(email\)/.test(x);
       t.add(/if \(!verifyPow\(body\.pow, email\)\)/.test(nl) && /body\._s !== 1 \|\| looksFakeBrowser\(/.test(nl) && form(ft) && form(dh) ? "ok" : "fail",
         "Bülten ucu bulmaca + gerçek düğme + tarayıcı kontrolü yapar; iki bülten formu da gönderir");
+      t.add(/if \(existing\?\.newsletter_confirm_sent_at\) return reply\("confirm_sent"\)/.test(nl) && /newsletter_confirm_sent_at: new Date\(\)\.toISOString\(\)/.test(nl) ? "ok" : "fail",
+        "Bülten onay e-postası bir adrese yalnız bir kez gider (MIG 20261208)");
     });
     await t.part("Canlı alan adı izleniyor", async () => {
       const sh = rd("scripts/server-health.sh");
