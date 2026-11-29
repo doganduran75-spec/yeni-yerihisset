@@ -91,6 +91,31 @@ export default {
       t.add(/pickLatestPerRecipient\(all\)/.test(rd("src/lib/email-approval.ts")) && /for \(const r of skip\) await discard\(/.test(rd("src/lib/email-approval.ts")) ? "ok" : "fail",
         "“Gönder ve türü onayla” bu kuralı kullanır (eskiler “gönderilmedi”)");
     });
+    // Bülten formu sahte kayıt (kullanıcı 2026-11-29: gmx.de adresi — 2007 Firefox kimliğiyle /iletisim'i açıp 4 sn'de kayıt):
+    // görünmez doğrulama (bulmaca, e-postaya bağlı) + düğmeye gerçekten basılmış + eski / sahte tarayıcı değil
+    await t.part("Bülten: görünmez doğrulama", async () => {
+      let c = null, u = null;
+      try { c = await import(new URL("../../src/lib/pow-core.ts", import.meta.url)); u = await import(new URL("../../src/lib/bot-ua.ts", import.meta.url)); } catch { /* eski Node */ }
+      if (c && u) {
+        const { createHash } = await import("node:crypto");
+        const salt = "a".repeat(24);
+        let nonce = 0;
+        while (c.leadingZeroBits(new Uint8Array(createHash("sha256").update(c.powInput(salt, "X@y.com", String(nonce))).digest())) < c.POW_BITS) nonce++;
+        const same = c.leadingZeroBits(new Uint8Array(createHash("sha256").update(c.powInput(salt, "x@y.com", String(nonce))).digest())) >= c.POW_BITS;
+        const z = c.leadingZeroBits(new Uint8Array([0, 0x0f, 0xff])) === 12 && c.leadingZeroBits(new Uint8Array([0x80])) === 0;
+        t.add(same && z && c.POW_BITS >= 12 ? "ok" : "fail", "Bulmaca: e-postaya bağlı (büyük/küçük harf aynı), zorluk ≥ 12 bit", `nonce ${nonce}`);
+        const fake = u.looksFakeBrowser("Mozilla/5.0 (X11; U; Linux i686; en-US; rv:1.8.1.1) Gecko/20070115 BonEcho/2.0.0.1")
+          && u.looksFakeBrowser("Mozilla/4.0 (compatible; MSIE 6.0; Windows NT 5.1)") && u.looksFakeBrowser("")
+          && !u.looksFakeBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1")
+          && !u.looksFakeBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36")
+          && !u.looksFakeBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0");
+        t.add(fake ? "ok" : "fail", "Eski / sahte tarayıcı (2007 Firefox, IE6, boş) yakalanır; güncel iPhone / Chrome / Firefox geçer");
+      } else t.add("warn", "Kural denenemedi", "Node TS yükleyemedi");
+      const nl = rd("src/app/api/newsletter/route.ts"), ft = rd("src/components/Footer.tsx"), dh = rd("src/components/DesktopHome.tsx");
+      const form = (x) => /_s: e\.nativeEvent\.isTrusted \? 1 : 0, pow: await solvePow\(email\)/.test(x);
+      t.add(/if \(!verifyPow\(body\.pow, email\)\)/.test(nl) && /body\._s !== 1 \|\| looksFakeBrowser\(/.test(nl) && form(ft) && form(dh) ? "ok" : "fail",
+        "Bülten ucu bulmaca + gerçek düğme + tarayıcı kontrolü yapar; iki bülten formu da gönderir");
+    });
     await t.part("Canlı alan adı izleniyor", async () => {
       const sh = rd("scripts/server-health.sh");
       t.add(/DOMAINS="\$\{HEALTH_DOMAINS:-yerihisset\.com dev\.yerihisset\.com\}"/.test(sh) ? "ok" : "fail", "Sunucu sağlık kontrolü canlı alan adını (yerihisset.com) da izler");

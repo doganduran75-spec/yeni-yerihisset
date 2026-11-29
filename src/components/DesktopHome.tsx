@@ -1,6 +1,7 @@
 "use client";
 
 import { useBotTrap } from "@/components/BotTrap";
+import { solvePow } from "@/lib/pow-client";
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -100,7 +101,7 @@ function DesktopFooter() {
     setState("loading");
     try {
       const res = await fetch("/api/newsletter", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, ...bot.fields() }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, ...bot.fields(), _s: e.nativeEvent.isTrusted ? 1 : 0, pow: await solvePow(email) }),
       });
       const d = await res.json().catch(() => ({}));
       if (res.ok) { setState("ok"); setMsg(d.message || "Teşekkürler! Kaydınız alındı."); setEmail(""); }

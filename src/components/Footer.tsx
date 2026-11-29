@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useBotTrap } from "@/components/BotTrap";
+import { solvePow } from "@/lib/pow-client";
 import { SOCIAL_LINKS } from "@/config/social";
 
 // Marka simgeleri satır içi SVG (lucide marka ikonlarını kaldırdı)
@@ -35,7 +36,7 @@ function NewsletterForm() {
     setState("loading");
     try {
       const res = await fetch("/api/newsletter", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, ...bot.fields() }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, ...bot.fields(), _s: e.nativeEvent.isTrusted ? 1 : 0, pow: await solvePow(email) }),
       });
       const d = await res.json().catch(() => ({}));
       if (res.ok) { setState("ok"); setMsg(d.message || "Teşekkürler! Kaydınız alındı."); setEmail(""); }

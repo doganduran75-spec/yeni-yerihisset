@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { rateLimited, clientIp, TOO_MANY } from "@/lib/rate-limit";
-import { botVerdict, botResponse } from "@/lib/bot-guard";
+import { botVerdict, botResponse, logBotBlock } from "@/lib/bot-guard";
+import { verifyPow } from "@/lib/pow";
+import { looksFakeBrowser } from "@/lib/bot-ua";
 import { marketingEligible } from "@/lib/marketing-mail";
 import { newsletterMessage, sendNewsletterConfirm, type NewsletterResult } from "@/lib/newsletter";
 import { formMailAllowed } from "@/lib/form-mail-quota";
@@ -14,6 +16,8 @@ import { formMailAllowed } from "@/lib/form-mail-quota";
 // kişi "izin verdi" sayılmaz, abonelikten çıkmış biri onun haberi olmadan yeniden abone edilemez.
 // Zaten izinliyse "zaten listemizde" (e-posta gitmez); kampanya iznini açıkça kapatmış üyeye Hesabım yönlendirmesi.
 // Aynı adrese son 24 saatte en fazla 3 form e-postası (src/lib/form-mail-quota.ts) — sınır dolsa da cevap aynı.
+// Görünmez doğrulama (2026-11-29, src/lib/pow-core.ts): tarayıcının bu adres için çözdüğü bulmaca yoksa kayıt açılmaz.
+// Ayrıca: düğmeye gerçekten basılmamış (betikle gönderilmiş) ya da çok eski / sahte tarayıcı → sessizce yok sayılır (src/lib/bot-ua.ts).
 export async function POST(req: NextRequest) {
   // Toplu kötüye kullanıma karşı IP başına sınır
   if (rateLimited("newsletter", clientIp(req), 5, 3600000)) return NextResponse.json(TOO_MANY, { status: 429 });
@@ -24,6 +28,13 @@ export async function POST(req: NextRequest) {
   const email = String(body.email || "").trim().toLowerCase();
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return NextResponse.json({ error: "Geçerli bir e-posta girin." }, { status: 400 });
+  }
+  if (!verifyPow(body.pow, email)) {
+    logBotBlock("newsletter", { kind: "retry", reason: "pow" }, clientIp(req));
+    return NextResponse.json({ error: "Gönderilemedi. Sayfayı yenileyip tekrar dener misin?" }, { status: 429 });
+  }
+  if (body._s !== 1 || looksFakeBrowser(req.headers.get("user-agent"))) {
+    return botResponse("newsletter", { kind: "silent", reason: body._s !== 1 ? "untrusted-submit" : "old-browser" }, clientIp(req))!;
   }
 
   const supabase = createAdminClient() as any;
