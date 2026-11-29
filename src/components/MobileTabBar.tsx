@@ -24,6 +24,25 @@ export default function MobileTabBar() {
   // Mağaza: hangi mağaza? Alttan açılan panel (Yetişkin / 0–4 Yaş İlkadım) — kullanıcı kararı 2026-10-18
   const [shopOpen, setShopOpen] = useState(false);
   useEffect(() => { setShopOpen(false); }, [pathname]); // eslint-disable-line react-hooks/set-state-in-effect
+  // Klavye açıkken (yazı kutusu odakta) alt menü gizlenir: iOS'ta sabit alt çubuk klavyenin üstüne çıkıp formu kapatıyordu
+  // (ziyaretçi videosu 2026-11-29 — giriş ve adres formu). body[data-typing] → globals.css gizler.
+  useEffect(() => {
+    const isField = (el: EventTarget | null) => {
+      const e = el as HTMLElement | null;
+      if (!e || !e.tagName) return false;
+      if (e.isContentEditable || e.tagName === "TEXTAREA" || e.tagName === "SELECT") return true;
+      if (e.tagName !== "INPUT") return false;
+      return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image"].includes((e as HTMLInputElement).type);
+    };
+    const onIn = (ev: FocusEvent) => { if (isField(ev.target)) document.body.dataset.typing = "1"; };
+    const onOut = () => {
+      // odak başka bir yazı kutusuna geçiyorsa gizli kalsın
+      setTimeout(() => { if (!isField(document.activeElement)) delete document.body.dataset.typing; }, 50);
+    };
+    document.addEventListener("focusin", onIn);
+    document.addEventListener("focusout", onOut);
+    return () => { document.removeEventListener("focusin", onIn); document.removeEventListener("focusout", onOut); delete document.body.dataset.typing; };
+  }, []);
 
   // Admin panelinde site alt menüsü gösterilmez (admin kendi menüsünü kullanır).
   if (pathname.startsWith("/admin")) return null;

@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { useCartStore } from "@/store/useCartStore";
 import AccountHeader from "@/components/account/AccountHeader";
+import { isFailedCardAttempt } from "@/lib/order-visibility";
 import { useSectionFlags } from "@/lib/section-flags-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -533,7 +534,9 @@ function AccountPageInner() {
     ]);
 
     setProfile(prof.data);
-    setOrders(ords.data || []);
+    // Ödemesi alınamamış kart denemeleri (yetersiz bakiye vb. → kapatılır) sipariş değildir; müşteriye gösterilmez
+    // (ziyaretçi videosu 2026-11-29: başarısız deneme "Alınmadı · Bekliyor" diye ikinci sipariş gibi duruyordu).
+    setOrders(((ords.data as any[]) || []).filter((o) => !isFailedCardAttempt(o)));
     setAddresses(addrs.data || []);
     setReviewedOrderIds(new Set(((revs.data as any[]) || []).map((r) => r.order_id)));
     setLoading(false);
@@ -951,38 +954,14 @@ function AccountPageInner() {
                            </div>
                         </div>
                         <CardContent className="p-4 md:p-6">
-                           <div className="flex flex-col gap-4">
-                              {order.order_items?.map((item: any, idx: number) => (
-                                <div key={idx} className="flex gap-4 items-center">
-                                   <div className="w-16 h-16 bg-slate-100 rounded-xl overflow-hidden shrink-0">
-                                      <Image
-                                        src={item.products?.images?.[0] || item.products?.image_url || "/placeholder.png"}
-                                        alt={item.products?.title || "Ürün"}
-                                        width={64}
-                                        height={64}
-                                        className="w-full h-full object-cover"
-                                      />
-                                   </div>
-                                   <div className="flex-1">
-                                      <h4 className="text-sm font-bold text-slate-900">{item.products?.title}</h4>
-                                      {item.variant_name && (
-                                        <span className="inline-block text-[11px] text-slate-500 bg-slate-100 rounded px-1.5 py-0.5 mt-0.5">
-                                          {item.variant_name}
-                                        </span>
-                                      )}
-                                      <p className="text-xs text-slate-400 mt-1">{item.quantity} Adet x ₺{item.unit_price.toLocaleString('tr-TR')}</p>
-                                   </div>
-                                </div>
-                              ))}
-                           </div>
-
+                           {/* Detaylar düğmenin hemen altında açılır (ürünlerin altında ekran dışında kalıyordu — ziyaretçi videosu 2026-11-29) */}
                            {expandedOrder === order.id && (() => {
                              const addr = parseShippingAddr(order.shipping_address);
                              const itemsTotal = (order.order_items || []).reduce((s: number, i: any) => s + (Number(i.unit_price) * Number(i.quantity)), 0);
                              const discount = Number(order.coupon_discount || 0);
                              const shipping = Math.max(0, Number(order.total_amount) - itemsTotal + discount);
                              return (
-                               <div className="mt-5 pt-5 border-t border-slate-100 grid sm:grid-cols-2 gap-5 text-sm animate-in fade-in slide-in-from-top-1">
+                               <div className="mb-5 pb-5 border-b border-slate-100 grid sm:grid-cols-2 gap-5 text-sm animate-in fade-in slide-in-from-top-1">
                                  {/* Teslimat */}
                                  <div>
                                    <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mb-1.5">Teslimat Adresi</p>
@@ -1034,6 +1013,30 @@ function AccountPageInner() {
                                </div>
                              );
                            })()}
+                           <div className="flex flex-col gap-4">
+                              {order.order_items?.map((item: any, idx: number) => (
+                                <div key={idx} className="flex gap-4 items-center">
+                                   <div className="w-16 h-16 bg-slate-100 rounded-xl overflow-hidden shrink-0">
+                                      <Image
+                                        src={item.products?.images?.[0] || item.products?.image_url || "/placeholder.png"}
+                                        alt={item.products?.title || "Ürün"}
+                                        width={64}
+                                        height={64}
+                                        className="w-full h-full object-cover"
+                                      />
+                                   </div>
+                                   <div className="flex-1">
+                                      <h4 className="text-sm font-bold text-slate-900">{item.products?.title}</h4>
+                                      {item.variant_name && (
+                                        <span className="inline-block text-[11px] text-slate-500 bg-slate-100 rounded px-1.5 py-0.5 mt-0.5">
+                                          {item.variant_name}
+                                        </span>
+                                      )}
+                                      <p className="text-xs text-slate-400 mt-1">{item.quantity} Adet x ₺{item.unit_price.toLocaleString('tr-TR')}</p>
+                                   </div>
+                                </div>
+                              ))}
+                           </div>
                         </CardContent>
                       </Card>
                     ))}
@@ -1112,7 +1115,7 @@ function AccountPageInner() {
                                   required
                                   value={passwordForm.password}
                                   onChange={e => setPasswordForm({...passwordForm, password: e.target.value})}
-                                  placeholder="••••••••"
+                                  placeholder="En az 6 karakter"
                                   className="h-12 font-bold"
                                  />
                               </div>
@@ -1123,7 +1126,7 @@ function AccountPageInner() {
                                   required
                                   value={passwordForm.confirmPassword}
                                   onChange={e => setPasswordForm({...passwordForm, confirmPassword: e.target.value})}
-                                  placeholder="••••••••"
+                                  placeholder="Yeni şifreni tekrar yaz"
                                   className="h-12 font-bold"
                                  />
                               </div>
@@ -1440,8 +1443,10 @@ function AccountPageInner() {
                         <Button
                           type="submit"
                           disabled={affiliateApplying}
-                          className="w-full h-14 rounded-2xl bg-olive-600 font-black text-lg shadow-lg shadow-olive-100"
+                          className="w-full h-auto min-h-14 py-3 whitespace-normal leading-tight rounded-2xl bg-olive-600 font-black text-base sm:text-lg shadow-lg shadow-olive-100"
+                          data-aff-apply
                         >
+                          {/* Telefonda yazı düğmeye sığmıyordu (ziyaretçi 2026-11-29) → küçük yazı + satıra kırılabilir */}
                           {affiliateApplying ? "Başvuruluyor..." : "Satış Ortağı Olmak İstiyorum"}
                         </Button>
                       </form>

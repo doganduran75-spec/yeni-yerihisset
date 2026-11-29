@@ -1,6 +1,7 @@
 "use client";
 
 import { useCartStore, CartItem, GiftVariant, PendingGift } from "@/store/useCartStore";
+import { pickSuggestions } from "@/lib/cart-suggest";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -885,22 +886,29 @@ export default function CartPage() {
   );
 }
 
-// Sepette ürün önerisi (upsell/cross-sell) — sepetteki ürünler hariç, en yeni 4 aktif ürün.
+// Sepette ürün önerisi (upsell/cross-sell) — sepetteki ürünler hariç, en yeni 4 aktif ürün; sepetteki ürünlerin
+// MAĞAZASINDAN (Yetişkin / 0–4 Yaş İlkadım — kategori segmenti). Yetişkin botunun yanında bebek ayakkabısı
+// öneriliyordu (ziyaretçi videosu 2026-11-29). Kural: src/lib/cart-suggest.ts.
 function CartSuggestions({ excludeIds }: { excludeIds: string[] }) {
   const [list, setList] = useState<any[]>([]);
   const key = excludeIds.join(",");
   useEffect(() => {
     let active = true;
     (async () => {
-      const { data } = await supabase
-        .from("products")
-        .select("id, title, slug, price, images, image_url")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false })
-        .limit(12);
+      const ids = key ? key.split(",") : [];
+      const [{ data }, { data: inCart }] = await Promise.all([
+        (supabase as any)
+          .from("products")
+          .select("id, title, slug, price, images, image_url, categories(segment)")
+          .eq("is_active", true)
+          .order("created_at", { ascending: false })
+          .limit(24),
+        ids.length
+          ? (supabase as any).from("products").select("id, categories(segment)").in("id", ids)
+          : Promise.resolve({ data: [] }),
+      ]);
       if (!active) return;
-      const ex = new Set(key ? key.split(",") : []);
-      setList(((data as any[]) || []).filter((p) => !ex.has(p.id)).slice(0, 4));
+      setList(pickSuggestions((data as any[]) || [], (inCart as any[]) || [], ids, 4));
     })();
     return () => { active = false; };
   }, [key]);

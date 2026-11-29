@@ -187,6 +187,8 @@ body {
 
 /* Kart ödeme formu açıkken mobil alt menü gizli (ödemenin ortasında çıkılmasın) — src/app/checkout/page.tsx */
 body[data-paying] .yh-tabbar { display: none; }
+/* Yazı kutusu odaktayken (telefonda klavye açık) alt menü formun üstüne binmesin — ziyaretçi videosu 2026-11-29 */
+body[data-typing] .yh-tabbar { display: none; }
 
 /* Dönen kapak görseli (src/components/RotatingCover.tsx): <html data-cv="0–5"> kök düzendeki betikle ilk açılışta yazılır;
    her kutuda yalnız sıradaki görsel görünür. Betik yoksa ilk görsel. */

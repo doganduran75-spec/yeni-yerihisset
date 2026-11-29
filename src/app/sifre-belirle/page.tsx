@@ -159,7 +159,7 @@ export default function SetPasswordPage() {
                   <Input
                     type={show ? "text" : "password"}
                     required
-                    placeholder="••••••••"
+                    placeholder="En az 6 karakter"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="h-12 pl-12 pr-12 rounded-xl bg-slate-50 border-slate-100 font-bold"
@@ -177,7 +177,7 @@ export default function SetPasswordPage() {
                   <Input
                     type={show ? "text" : "password"}
                     required
-                    placeholder="••••••••"
+                    placeholder="Yeni şifreni tekrar yaz"
                     value={password2}
                     onChange={(e) => setPassword2(e.target.value)}
                     className="h-12 pl-12 rounded-xl bg-slate-50 border-slate-100 font-bold"

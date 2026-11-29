@@ -98,11 +98,13 @@ export default function ProductPageClient({ product, initialSize = null, initial
 
   // Listeden numara filtresiyle gelindiyse (?beden=40) o numarayı önseç — stokta
   // olmasa da; müşteri doğru numaranın "haber ver" butonunu görür. Eşleşme yoksa
-  // ilk (en küçük) varyanta düşer.
+  // STOKTA OLAN ilk (en küçük) numaraya düşer — sayfa stokta olmayan 36 seçili, "stokta yok" uyarısıyla açılıyordu
+  // (ziyaretçi videosu 2026-11-29); hiç stok yoksa ilk numara.
   // Katalog/reklam bağlantısı (?variant=<id>) önce gelir: reklamdaki numara seçili açılır.
   const initialVariant =
     (initialVariantId && activeVariants.find((v) => v.id === initialVariantId))
     || (initialSize && activeVariants.find((v) => (v.variant_options?.value ?? "").trim() === initialSize.trim()))
+    || activeVariants.find((v) => (v.stock ?? 0) > 0)
     || (activeVariants.length > 0 ? activeVariants[0] : null);
 
   const [selectedImage, setSelectedImage] = useState<string>(images[0]);

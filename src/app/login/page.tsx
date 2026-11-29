@@ -42,6 +42,9 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  // Şifre hatalı → eski site üyesine ipucu + tek tıkla şifre belirleme bağlantısı (ziyaretçi videosu 2026-11-29:
+  // eski siteden aktarılan ~700 üyenin yeni sitede şifresi yok, eski şifreyle "hatalı" alıyordu)
+  const [wrongPass, setWrongPass] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   // Üyelik onayları (2026-11-12): sözleşme ZORUNLU (sunucu da ister + kaydeder), kampanya İSTEĞE BAĞLI (işaretsiz)
   const [termsOk, setTermsOk] = useState(false);
@@ -111,6 +114,25 @@ function LoginForm() {
   const showApple = socialFlag.includes("apple");
   const anySocial = showGoogle || showApple;
 
+  // Şifre sıfırlama bağlantısı — uygulama SMTP'si üzerinden (GoTrue'nun kendi SMTP'sine bağımlı değil).
+  // Route daima genel başarı döner (e-posta varlığı sızmaz).
+  async function sendResetLink() {
+    const res = await fetch("/api/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: formData.email, ...bot.fields() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || "İstek gönderilemedi.");
+    setSuccess("Bu e-posta kayıtlıysa şifre belirleme bağlantısı gönderildi. Lütfen gelen kutunu (ve spam / gereksiz klasörünü) kontrol et.");
+  }
+  async function resetFromHint() {
+    setLoading(true); setError(null); setSuccess(null);
+    try { setForgot(true); setWrongPass(false); await sendResetLink(); }
+    catch (err) { setError(trAuthError(err instanceof Error ? err.message : String(err))); }
+    finally { setLoading(false); }
+  }
+
   async function handleSocialLogin(provider: 'google' | 'apple') {
     // Kayıt sekmesinde Google / Apple ile üyelik de sözleşme onayı ister
     if (!isLogin && !termsOk) { setTermsError(true); return; }
@@ -138,17 +160,7 @@ function LoginForm() {
 
     try {
       if (forgot) {
-        // Şifre sıfırlama bağlantısı gönder — uygulama SMTP'si üzerinden
-        // (GoTrue'nun kendi SMTP'sine bağımlı değil). Route daima generic
-        // başarı döner (e-posta varlık sızdırma yok).
-        const res = await fetch("/api/auth/forgot-password", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: formData.email, ...bot.fields() }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data?.error || "İstek gönderilemedi.");
-        setSuccess("Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Lütfen gelen kutunuzu (ve spam) kontrol edin.");
+        await sendResetLink();
         return;
       }
 
@@ -157,7 +169,10 @@ function LoginForm() {
           email: formData.email,
           password: formData.password,
         });
-        if (error) throw error;
+        if (error) {
+          if (/invalid login credentials/i.test(error.message)) setWrongPass(true);
+          throw error;
+        }
         router.push(redirect);
       } else {
         if (!termsOk) { setTermsError(true); setLoading(false); return; }
@@ -356,7 +371,7 @@ function LoginForm() {
                   required
                   onInvalid={trInvalid}
                   onInput={trInput}
-                  placeholder="••••••••"
+                  placeholder="Şifren"
                   value={formData.password}
                   onChange={e => setFormData({...formData, password: e.target.value})}
                   className="h-12 pl-12 pr-12 rounded-xl bg-slate-50 border-slate-100 font-bold placeholder:font-normal placeholder:text-slate-400"
@@ -409,6 +424,18 @@ function LoginForm() {
                  <p className="text-xs font-bold text-red-700">{error}</p>
               </div>
             )}
+            {isLogin && !forgot && wrongPass && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-3" data-login-old-member>
+                <p className="text-[13px] text-amber-900 leading-relaxed">
+                  <b>Eski sitemizden üyeysen</b> yeni sitemizde şifren yok; bir kez yeni şifre belirlemen yeterli.
+                  E-postana şifre belirleme bağlantısı gönderelim.
+                </p>
+                <Button type="button" disabled={loading || !formData.email} onClick={resetFromHint}
+                  className="w-full h-auto min-h-11 py-2.5 whitespace-normal leading-tight rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">
+                  Şifre belirleme bağlantısı gönder
+                </Button>
+              </div>
+            )}
 
             {success && (
               <div className="bg-green-50 border-l-4 border-green-500 p-4 flex gap-3 animate-in zoom-in">
@@ -420,9 +447,10 @@ function LoginForm() {
             <Button 
               type="submit" 
               disabled={loading}
-              className="w-full h-14 rounded-2xl bg-olive-600 hover:bg-olive-700 text-sm font-black tracking-widest uppercase shadow-xl shadow-olive-100 group transition-all"
+              className="w-full h-auto min-h-14 py-3 whitespace-normal leading-tight rounded-2xl bg-olive-600 hover:bg-olive-700 text-sm font-black tracking-wide sm:tracking-widest uppercase shadow-xl shadow-olive-100 group transition-all"
             >
-              {loading ? "İŞLEM YAPILIYOR..." : forgot ? "SIFIRLAMA BAĞLANTISI GÖNDER" : (isLogin ? "GİRİŞ YAP" : "HESAP OLUŞTUR")}
+              {/* Uzun yazı telefonda düğmeye sığmıyordu ("IFIRLAMA…" — ziyaretçi videosu 2026-11-29): kısaltıldı + satıra kırılabilir */}
+              {loading ? "İŞLEM YAPILIYOR..." : forgot ? "BAĞLANTIYI GÖNDER" : (isLogin ? "GİRİŞ YAP" : "HESAP OLUŞTUR")}
               <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
             </Button>
 
