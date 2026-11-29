@@ -14,3 +14,12 @@ export function normalizeTrPhone(raw: unknown): string {
 export function isTrPhone(d: unknown): boolean {
   return /^[2-5]\d{9}$/.test(String(d ?? ""));
 }
+
+/** 10 haneyi "532 111 11 11" biçiminde gösterir (yazarken; müşteri doğru yazdığını görsün) */
+export function formatTrPhone(digits: unknown): string {
+  const d = String(digits ?? "").replace(/\D/g, "").slice(0, 10);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)} ${d.slice(3)}`;
+  if (d.length <= 8) return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`;
+  return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6, 8)} ${d.slice(8)}`;
+}

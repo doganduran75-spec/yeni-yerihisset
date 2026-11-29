@@ -18,11 +18,14 @@ export default {
         && n("544 978 03 77") === "5449780377" && n("0212 555 44 33") === "2125554433" && n("") === ""
         && P.isTrPhone("5449780377") && P.isTrPhone("2125554433") && !P.isTrPhone("0544978037") && !P.isTrPhone("544978037") && !P.isTrPhone("");
       t.add(ok ? "ok" : "fail", "Başta 0 / 90 / +90 yazılsa da 10 rakam doğru alınır; 0 ile başlayan / eksik numara geçmez", JSON.stringify([n("05449780377"), n("+90 (544) 978 03 77")]));
+      t.add(P.formatTrPhone("5321111111") === "532 111 11 11" && P.formatTrPhone("53211") === "532 11" && P.formatTrPhone("") === "" ? "ok" : "fail",
+        "Numara yazarken “532 111 11 11” biçiminde görünür");
     });
     await t.part("Ekranlar", async () => {
       const co = rd("src/app/checkout/page.tsx"), ac = rd("src/app/account/page.tsx"), kf = rd("src/lib/kargonomi-flow.ts"), dl = rd("src/components/admin/KargonomiDialog.tsx"), rt = rd("src/app/api/kargonomi/ship/route.ts");
       t.add(/phone: normalizeTrPhone\(e\.target\.value\)/.test(co) && /if \(!isTrPhone\(guestAddr\.phone\)\)/.test(co) && !/phone: e\.target\.value\.replace\(\/\D\/g, ""\)\.slice\(0, 10\)/.test(co)
-        && /const digits = normalizeTrPhone\(e\.target\.value\)/.test(ac) ? "ok" : "fail", "Kasa + Hesabım telefon kutuları son rakamı kesmez");
+        && /const digits = normalizeTrPhone\(e\.target\.value\)/.test(ac) && /value=\{formatTrPhone\(guestAddr\.phone\)\}/.test(co) && />\+90<\/span>/.test(co)
+        && /data-checkout-phone-hint/.test(co) ? "ok" : "fail", "Kasa + Hesabım telefon kutuları son rakamı kesmez; kasada +90 öneki, “532 111 11 11” biçimi, eksikse “N rakam kaldı”");
       t.add(/if \(!isTrPhone\(phone\)\) throw new KargonomiError\(422/.test(kf) && /export async function setOrderPhone/.test(kf) && /case "set_phone"/.test(rt)
         && /data-kargo-phone-edit/.test(dl) && /op: "set_phone"/.test(dl) ? "ok" : "fail", "Kargoya ver: hatalı telefon açık mesajla durur, “Telefonu düzelt” ile düzeltilir");
     });

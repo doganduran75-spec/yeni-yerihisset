@@ -1,6 +1,6 @@
 "use client";
 
-import { normalizeTrPhone, isTrPhone } from "@/lib/phone";
+import { normalizeTrPhone, isTrPhone, formatTrPhone } from "@/lib/phone";
 import { useBotTrap } from "@/components/BotTrap";
 import { useEffect, useState, useRef } from "react";
 import { useCartStore } from "@/store/useCartStore";
@@ -891,13 +891,23 @@ export default function CheckoutPage() {
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                      <div className="space-y-2" id="f-phone">
                        <label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] px-1">TELEFON</label>
-                       <Input
-                         type="tel" inputMode="numeric"
-                         value={guestAddr.phone}
-                         onChange={(e) => { setGuestAddr({ ...guestAddr, phone: normalizeTrPhone(e.target.value) }); clearErr("phone"); }}
-                         placeholder="5XX XXX XX XX"
-                         className={cn("h-12 rounded-2xl bg-white border-slate-200 font-bold tracking-wide", errCls("phone"))}
-                       />
+                       {/* Kullanıcı 2026-11-29 (YH36146): başta 0 yazılınca son rakam kesiliyordu. 0 / +90 kendiliğinden düşer,
+                           "+90" önek olarak görünür, numara "532 111 11 11" biçiminde yazılır, 10 hane olunca ✓ */}
+                       <div className="relative">
+                         <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-slate-400 pointer-events-none">+90</span>
+                         <Input
+                           type="tel" inputMode="numeric" autoComplete="tel-national"
+                           value={formatTrPhone(guestAddr.phone)}
+                           onChange={(e) => { setGuestAddr({ ...guestAddr, phone: normalizeTrPhone(e.target.value) }); clearErr("phone"); }}
+                           placeholder="532 111 11 11"
+                           className={cn("h-12 rounded-2xl bg-white border-slate-200 font-bold tracking-wide pl-14", errCls("phone"))}
+                           data-checkout-phone
+                         />
+                         {isTrPhone(guestAddr.phone) && <span className="absolute right-4 top-1/2 -translate-y-1/2 text-olive-600 font-black" aria-hidden>✓</span>}
+                       </div>
+                       {guestAddr.phone && !isTrPhone(guestAddr.phone) && (
+                         <p className="text-[11px] font-bold text-slate-500 px-1" data-checkout-phone-hint>Başında 0 olmadan 10 rakam — {10 - guestAddr.phone.length > 0 ? `${10 - guestAddr.phone.length} rakam kaldı` : "numarayı kontrol et"}</p>
+                       )}
                      </div>
                      <div className="space-y-2" id="f-city">
                        <label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] px-1">ŞEHİR (İL)</label>

@@ -1,6 +1,6 @@
 "use client";
 
-import { normalizeTrPhone } from "@/lib/phone";
+import { normalizeTrPhone, formatTrPhone } from "@/lib/phone";
 import { orderLabel } from "@/lib/order-label";
 import { useEffect, useState, Suspense } from "react";
 import { supabase } from "@/lib/supabase";
@@ -70,15 +70,7 @@ export default function AccountPage() {
   );
 }
 
-/** 10 haneli telefon numarasını "5XX XXX XX XX" formatında gösterir */
-function formatPhone(digits: string): string {
-  const d = digits.replace(/\D/g, "");
-  if (d.length === 0) return "";
-  if (d.length <= 3) return d;
-  if (d.length <= 6) return `${d.slice(0, 3)} ${d.slice(3)}`;
-  if (d.length <= 8) return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`;
-  return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6, 8)} ${d.slice(8, 10)}`;
-}
+const formatPhone = formatTrPhone; // src/lib/phone.ts
 
 // Sipariş "Detaylar" paneli yardımcıları
 function parseShippingAddr(raw: any): { name?: string; phone?: string; address?: string; district?: string; city?: string } | null {
