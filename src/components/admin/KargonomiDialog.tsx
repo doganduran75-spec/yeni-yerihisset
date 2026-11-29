@@ -134,14 +134,17 @@ export default function KargonomiDialog({ order, onClose, onChanged, exchange = 
             <div className="bg-slate-50 border rounded-lg p-3 text-xs text-muted-foreground space-y-0.5">
               <p className="font-semibold text-slate-700">{addr.name}</p>
               <p>{addr.address}</p>
-              <p>{addr.district && `${addr.district}, `}{addr.city} · {addr.phone}
-                {!exchange && !o.kargonomi_confirmed_at && !o.kargonomi_tracking_code && phoneEdit === null && (
-                  <button type="button" className="ml-2 underline text-purple-700 font-semibold" data-kargo-phone-edit onClick={() => setPhoneEdit(normalizeTrPhone(addr.phone))}>Telefonu düzelt</button>
-                )}
-              </p>
+              <p>{addr.district && `${addr.district}, `}{addr.city} · {addr.phone}</p>
+              {/* Yalnız numara eksik / hatalıysa (kasadaki eski hata, 2026-11-29): müşteriden tam numarayı al, buraya yaz */}
+              {!exchange && !o.kargonomi_confirmed_at && !o.kargonomi_tracking_code && !isTrPhone(normalizeTrPhone(addr.phone)) && phoneEdit === null && (
+                <p className="text-red-600 font-semibold pt-1">
+                  Telefon eksik ({normalizeTrPhone(addr.phone).length} rakam) — müşteriden tam numarayı al.{" "}
+                  <button type="button" className="underline text-purple-700" data-kargo-phone-edit onClick={() => setPhoneEdit(normalizeTrPhone(addr.phone))}>Doğru numarayı yaz</button>
+                </p>
+              )}
               {phoneEdit !== null && (
                 <div className="flex items-center gap-2 pt-2">
-                  <Input value={phoneEdit} inputMode="numeric" placeholder="5XX XXX XX XX" className="h-9 bg-white" onChange={(e) => setPhoneEdit(normalizeTrPhone(e.target.value))} />
+                  <Input value={phoneEdit} inputMode="numeric" placeholder="532 111 11 11 (başında 0 olmadan)" className="h-9 bg-white" onChange={(e) => setPhoneEdit(normalizeTrPhone(e.target.value))} />
                   <Button size="sm" disabled={!!busy || !isTrPhone(phoneEdit)} onClick={async () => { await run("phone", { op: "set_phone", phone: phoneEdit }); setPhoneEdit(null); }}>Kaydet</Button>
                   <Button size="sm" variant="outline" onClick={() => setPhoneEdit(null)}>Vazgeç</Button>
                 </div>

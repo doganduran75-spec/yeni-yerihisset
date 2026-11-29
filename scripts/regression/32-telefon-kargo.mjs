@@ -27,7 +27,18 @@ export default {
         && /const digits = normalizeTrPhone\(e\.target\.value\)/.test(ac) && /value=\{formatTrPhone\(guestAddr\.phone\)\}/.test(co) && />\+90<\/span>/.test(co)
         && /data-checkout-phone-hint/.test(co) ? "ok" : "fail", "Kasa + Hesabım telefon kutuları son rakamı kesmez; kasada +90 öneki, “532 111 11 11” biçimi, eksikse “N rakam kaldı”");
       t.add(/if \(!isTrPhone\(phone\)\) throw new KargonomiError\(422/.test(kf) && /export async function setOrderPhone/.test(kf) && /case "set_phone"/.test(rt)
-        && /data-kargo-phone-edit/.test(dl) && /op: "set_phone"/.test(dl) ? "ok" : "fail", "Kargoya ver: hatalı telefon açık mesajla durur, “Telefonu düzelt” ile düzeltilir");
+        && /data-kargo-phone-edit/.test(dl) && /!isTrPhone\(normalizeTrPhone\(addr\.phone\)\) && phoneEdit === null/.test(dl) && /op: "set_phone"/.test(dl) ? "ok" : "fail", "Kargoya ver: hatalı telefon açık mesajla durur, “Telefonu düzelt” ile düzeltilir");
+    });
+    // Sepet hatırlatması gece gitmez (kullanıcı 2026-11-29): TR 10:00–20:00; geceki ertesi sabah 10:00 turunda
+    await t.part("Sepet hatırlatma saati", async () => {
+      let W = null;
+      try { W = await import(new URL("../../src/lib/send-window.ts", import.meta.url)); } catch { /* eski Node */ }
+      if (W) {
+        const at = (h) => new Date(Date.UTC(2026, 10, 29, h - 3, 30)); // TR = UTC+3
+        const ok = !W.inSendWindow(at(23)) && !W.inSendWindow(at(9)) && W.inSendWindow(at(10)) && W.inSendWindow(at(19)) && !W.inSendWindow(at(20)) && W.trHour(at(23)) === 23;
+        t.add(ok ? "ok" : "fail", "Pazarlama e-postası yalnız Türkiye saatiyle 10:00–20:00");
+      } else t.add("warn", "Kural denenemedi", "Node TS yükleyemedi");
+      t.add(/if \(!inSendWindow\(\)\) return NextResponse\.json/.test(rd("src/app/api/cron/cart-abandonment/route.ts")) ? "ok" : "fail", "Sepet hatırlatma işi gece aday değerlendirmez (sabah 10:00'da)");
     });
   },
 };

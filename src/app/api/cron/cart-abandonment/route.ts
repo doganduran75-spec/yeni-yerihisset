@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cronSecretOk } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { renderEmailTemplate } from "@/lib/notifications";
+import { inSendWindow } from "@/lib/send-window";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -10,6 +11,7 @@ import { renderEmailTemplate } from "@/lib/notifications";
 // içinde aktifliği bitmiş, girişli oturumları tarar. Oturum başına bir kez;
 // aynı üyeye 7 günde bir defadan fazla mail atmaz.
 // CRON_SECRET korumalı. Saatte bir çalıştırılması önerilir.
+// Yalnız Türkiye saatiyle 10:00–20:00 (src/lib/send-window.ts): gece ayrılanınki ertesi sabah 10:00 turunda (2026-11-29).
 
 const HTML = (storeName: string, storeUrl: string, name: string, items: { name: string; price?: number }[]) => {
   const rows = items.slice(0, 6).map((it) =>
@@ -29,6 +31,8 @@ const HTML = (storeName: string, storeUrl: string, name: string, items: { name: 
 async function run(req: NextRequest) {
   const provided = req.headers.get("x-cron-secret") // yalnız başlık: adres satırındaki anahtar erişim loglarına düşer;
   if (!cronSecretOk(provided)) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 });
+
+  if (!inSendWindow()) return NextResponse.json({ ok: true, skipped: "gece — 10:00'da", checked: 0, queued: 0 });
 
   const supabase = createAdminClient();
   const nowMs = Date.now();
