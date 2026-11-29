@@ -115,6 +115,11 @@ function paymentMethod(o) {
 }
 
 const metaVal = (arr, key) => (arr || []).find((m) => m.key === key)?.value;
+/** Eski siparişin kuponlarından satış ortağı (sitede ortağa bağlı kupon kodu; harf farksız) — yoksa null */
+function affiliateFor(couponLines, affByCode) {
+  for (const c of couponLines || []) { const a = affByCode.get(String(c?.code || "").toUpperCase()); if (a) return a; }
+  return null;
+}
 // Satır adı "Ürün - 39" biçiminde gelir; ürün eski sitede silinmişse model adı buradan (numarasız) çıkar
 const stripSize = (name, size) => {
   const n = String(name || "").trim();
@@ -176,6 +181,11 @@ async function main() {
   const stockStat = { reduce: 0, restore: 0 };
   let seqBumped = false;
   const addrPlanned = new Set(); // aynı kişiye iki siteden iki adres eklenmesin
+  // SATIŞ ORTAĞI KODLARI (kullanıcı 2026-11-29: eski sitede "mert10" ile verilen siparişler Mert'e): sitede ortağa bağlı
+  // kuponun kodu (büyük / küçük harf farksız) eski siparişin kuponlarında varsa sipariş o ortağa bağlanır → hakediş.
+  const affByCode = new Map(((await sb.from("coupons").select("code, affiliate_id").not("affiliate_id", "is", null)).data || [])
+    .map((c) => [String(c.code).toUpperCase(), c.affiliate_id]));
+  const affStat = { linked: 0 };
 
   for (const site of sites) {
     console.log(`\n▶ ${site.label} (${site.url})`);
@@ -317,6 +327,9 @@ async function main() {
         let upErr = null;
         if (APPLY) {
           const { error } = await sb.from("orders").update({ ...fields, external_raw: { ...(prev.external_raw || {}), wc_status: o.status, wc_modified: wcModified } }).eq("id", prev.id);
+          // Ortak kodu sonradan tanımlandıysa daha önce aktarılmış sipariş de bağlanır (bağlı olan değişmez)
+          const aff = affiliateFor(o.coupon_lines, affByCode);
+          if (!error && aff) { const { data: l } = await sb.from("orders").update({ affiliate_id: aff }).eq("id", prev.id).is("affiliate_id", null).select("id"); if (l?.length) affStat.linked++; }
           if (error) console.log(`  ! #${o.number} güncellenemedi: ${error.message}`);
           upErr = error;
         }
@@ -360,6 +373,7 @@ async function main() {
         customer_note: o.customer_note || null,
         shipping_address: ship ? JSON.stringify(addressSnap(ship)) : null,
         billing_address: bill ? JSON.stringify(addressSnap(bill, true)) : null,
+        affiliate_id: affiliateFor(o.coupon_lines, affByCode),
         external_raw: {
           wc_status: o.status, wc_modified: wcModified,
           payment_title: o.payment_method_title || o.payment_method || null,
@@ -421,6 +435,7 @@ async function main() {
     log(`═══ ${site.label} → kanal: ${site.channel === "site" ? "YeriHisset" : "Attipas"} ═══`);
     log(`MÜŞTERİ: ${people.size} kişi · yeni hesap ${cStat.new} · var olan hesaba bağlanan ${cStat.linked} · adres eklenecek ${cStat.addr}${cStat.blocked ? ` · silinmiş sahte üye (atlandı) ${cStat.blocked}` : ""}${cStat.failed ? ` · HATA ${cStat.failed}` : ""}`);
     log(`SİPARİŞ: eklenecek ${oStat.insert} (${oStat.items} satır) · durumu güncellenecek ${oStat.update} · değişmeyen ${oStat.same}`);
+    if (affStat.linked) log(`SATIŞ ORTAĞI: ${affStat.linked} eski sipariş ortak koduyla bağlandı`);
     if (oStat.kept.length) log(`  Eski sitede değişti ama yeni sistemde işlendiği için dokunulmadı (${oStat.kept.length}): ${oStat.kept.join(", ")}`);
     log(`  Durumlar: ${[...statuses.entries()].map(([k, n]) => `${k} ${n}`).join(" · ") || "—"}`);
     log(`  Alınmayan: ${[...skipped.entries()].map(([k, n]) => `${k} ${n}`).join(" · ") || "—"}`);

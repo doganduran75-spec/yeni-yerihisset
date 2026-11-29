@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Users, TrendingUp, Banknote, CheckCircle2, XCircle, Clock, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PAYOUT_METHOD_LABEL, payoutMethodOf, type PayoutMethod } from "@/lib/affiliate-cash";
 
 type Affiliate = {
   id: string;
@@ -18,10 +19,14 @@ type Affiliate = {
   total_earnings: number;
   total_paid: number;
   credit_balance: number;
+  cash_balance: number;        // nakit / havale alacağı (src/lib/affiliate-cash.ts)
+  payout_method: string;
   created_at: string;
   application_answers: any;
   profiles: { first_name: string | null; last_name: string | null; email: string | null } | null;
 };
+
+const affName = (a: Affiliate) => `${a.profiles?.first_name ?? ""} ${a.profiles?.last_name ?? ""}`.trim() || "—";
 
 type Conversion = {
   id: string;
@@ -61,6 +66,48 @@ export default function AdminAffiliatesPage() {
   const [payoutMsg, setPayoutMsg] = useState<string | null>(null);
   // "Kendi siparişi olabilir" (ortağın telefonu / adresi / adı) — yönetici işaretlerse komisyon yine yazılır
   const [includeSuspects, setIncludeSuspects] = useState<Set<string>>(new Set());
+  // Ödeme şekli ortak başına (kullanıcı 2026-11-29): site kredisi ya da nakit / havale alacağı
+  const [methods, setMethods] = useState<Record<string, PayoutMethod>>({});
+
+  // ── Nakit / havale: "Ödeme yaptım" + hareketler ──────────────────────────
+  const tl = (n: number) => `₺${Number(n || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2 })}`;
+  const [payForm, setPayForm] = useState<{ id: string; amount: string; method: "havale" | "nakit"; paid_on: string; note: string } | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const [payMsg, setPayMsg] = useState<string | null>(null);
+  const [ledgerFor, setLedgerFor] = useState<string | null>(null);
+  const [ledger, setLedger] = useState<any[]>([]);
+
+  async function openLedger(id: string) {
+    if (ledgerFor === id) { setLedgerFor(null); return; }
+    setLedgerFor(id);
+    setLedger([]);
+    const { data } = await (supabase as any).from("affiliate_cash_ledger").select("*").eq("affiliate_id", id).order("created_at", { ascending: false }).limit(100);
+    setLedger(data || []);
+  }
+
+  async function savePayment() {
+    if (!payForm) return;
+    setPayBusy(true);
+    setPayMsg(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch("/api/admin/affiliate/payout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        body: JSON.stringify({ mode: "cash_payment", payment: { affiliate_id: payForm.id, amount: payForm.amount, method: payForm.method, paid_on: payForm.paid_on, note: payForm.note } }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { setPayMsg(data.error || "Kaydedilemedi."); return; }
+      const id = payForm.id;
+      setPayForm(null);
+      await fetchData();
+      if (ledgerFor === id) { setLedgerFor(null); void openLedger(id); }
+    } catch {
+      setPayMsg("Bağlantı hatası.");
+    } finally {
+      setPayBusy(false);
+    }
+  }
 
   async function runPayout(mode: "preview" | "commit") {
     setPayoutBusy(true);
@@ -74,7 +121,7 @@ export default function AdminAffiliatesPage() {
           "Content-Type": "application/json",
           ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
         },
-        body: JSON.stringify({ period, mode, include: [...includeSuspects] }),
+        body: JSON.stringify({ period, mode, include: [...includeSuspects], methods }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
@@ -84,9 +131,10 @@ export default function AdminAffiliatesPage() {
       if (mode === "preview") {
         setPayoutPreview(data);
         setIncludeSuspects(new Set(data.includedSuspects || []));
+        setMethods((prev) => Object.fromEntries((data.summary || []).map((x: any) => [x.affiliate_id, prev[x.affiliate_id] ?? payoutMethodOf(x.payout_method)])));
         if (!data.summary?.length && !data.suspects?.length) setPayoutMsg("Bu dönemde işlenecek hakediş bulunamadı.");
       } else {
-        setPayoutMsg(`✓ ${data.committed} sipariş işlendi, toplam ₺${Number(data.grandTotal).toLocaleString("tr-TR", { minimumFractionDigits: 2 })} hesaplara aktarıldı${data.emailed ? `; ${data.emailed} ortağa e-posta gönderildi` : ""}.`);
+        setPayoutMsg(`✓ ${data.committed} sipariş işlendi, toplam ₺${Number(data.grandTotal).toLocaleString("tr-TR", { minimumFractionDigits: 2 })}${data.cashTotal ? ` (₺${Number(data.cashTotal).toLocaleString("tr-TR", { minimumFractionDigits: 2 })} nakit / havale alacağına; ödeyince Satış Ortakları'nda “Ödeme yaptım”)` : " hesaplara aktarıldı"}${data.emailed ? `; ${data.emailed} ortağa e-posta gönderildi` : ""}.`);
         setPayoutPreview(null);
         setIncludeSuspects(new Set());
         fetchData();
@@ -282,7 +330,7 @@ export default function AdminAffiliatesPage() {
                     const differs = Number(aff.commission_rate) !== Number(String(defaultRate).replace(",", "."));
                     return (
                       <div key={aff.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
-                        <span className="font-semibold text-slate-900 min-w-[160px]">{aff.profiles?.first_name} {aff.profiles?.last_name}</span>
+                        <span className="font-semibold text-slate-900 min-w-[160px]">{affName(aff)}</span>
                         <span className="font-mono text-xs text-blue-600">{aff.code}</span>
                         {aff.status !== "active" && <Badge variant="secondary" className="text-[10px]">Askıda</Badge>}
                         <span className="ml-auto inline-flex items-center gap-2">
@@ -336,9 +384,7 @@ export default function AdminAffiliatesPage() {
                   <div className="flex flex-wrap items-start gap-4 justify-between">
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-black text-slate-900">
-                          {aff.profiles?.first_name} {aff.profiles?.last_name}
-                        </span>
+                        <span className="font-black text-slate-900">{affName(aff)}</span>
                         <span className="text-xs text-muted-foreground">{aff.profiles?.email}</span>
                         <Badge
                           className={cn(
@@ -386,7 +432,53 @@ export default function AdminAffiliatesPage() {
                         <span className="font-bold text-green-700">
                           ₺{Number(aff.credit_balance ?? 0).toLocaleString("tr-TR", { minimumFractionDigits: 2 })} YHK bakiye
                         </span>
+                        {(aff.payout_method === "cash" || Number(aff.cash_balance) !== 0) && (
+                          <span className="font-bold text-amber-700" data-aff-cash-balance>{tl(aff.cash_balance)} alacak (nakit / havale)</span>
+                        )}
                       </div>
+                      {(aff.payout_method === "cash" || Number(aff.cash_balance) !== 0) && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <Button size="sm" variant="outline" className="h-7 text-xs font-bold" data-aff-pay
+                            onClick={() => { setPayMsg(null); setPayForm({ id: aff.id, amount: Number(aff.cash_balance) > 0 ? String(aff.cash_balance) : "", method: "havale", paid_on: new Date().toISOString().slice(0, 10), note: "" }); }}>
+                            <Banknote size={13} className="mr-1" /> Ödeme yaptım
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => openLedger(aff.id)}>
+                            {ledgerFor === aff.id ? "Hareketleri gizle" : "Hesap hareketleri"}
+                          </Button>
+                        </div>
+                      )}
+                      {payForm?.id === aff.id && (
+                        <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm">
+                          <label className="space-y-1"><span className="block text-[11px] font-bold text-slate-500">Ödenen tutar (₺)</span>
+                            <input value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} inputMode="decimal" className="h-8 w-28 rounded-md border px-2" /></label>
+                          <label className="space-y-1"><span className="block text-[11px] font-bold text-slate-500">Yöntem</span>
+                            <select value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value === "nakit" ? "nakit" : "havale" })} className="h-8 rounded-md border px-2">
+                              <option value="havale">Havale</option><option value="nakit">Nakit</option>
+                            </select></label>
+                          <label className="space-y-1"><span className="block text-[11px] font-bold text-slate-500">Gün</span>
+                            <input type="date" value={payForm.paid_on} onChange={(e) => setPayForm({ ...payForm, paid_on: e.target.value })} className="h-8 rounded-md border px-2" /></label>
+                          <label className="space-y-1 flex-1 min-w-[160px]"><span className="block text-[11px] font-bold text-slate-500">Not (isteğe bağlı)</span>
+                            <input value={payForm.note} onChange={(e) => setPayForm({ ...payForm, note: e.target.value })} placeholder="ör. Ekim hakedişi" className="h-8 w-full rounded-md border px-2" /></label>
+                          <Button size="sm" className="h-8 font-bold" disabled={payBusy} onClick={savePayment}>{payBusy ? "Kaydediliyor…" : "Kaydet"}</Button>
+                          <Button size="sm" variant="ghost" className="h-8" onClick={() => setPayForm(null)}>Vazgeç</Button>
+                          {payMsg && <p className="w-full text-xs font-bold text-red-600">{payMsg}</p>}
+                        </div>
+                      )}
+                      {ledgerFor === aff.id && (
+                        <div className="mt-2 rounded-lg border border-slate-200 text-xs divide-y" data-aff-ledger>
+                          {ledger.length === 0 ? <p className="p-3 text-muted-foreground">Henüz hareket yok.</p> : ledger.map((l) => (
+                            <div key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2">
+                              <span className="text-slate-500 w-20">{new Date(l.paid_on || l.created_at).toLocaleDateString("tr-TR")}</span>
+                              <span className="font-semibold text-slate-800 flex-1 min-w-[140px]">
+                                {l.type === "earning" ? `Hakediş${l.period ? ` (${l.period})` : ""}` : `Ödeme — ${l.method === "nakit" ? "nakit" : "havale"}`}
+                                {l.note && l.type === "payment" && <span className="font-normal text-slate-500"> · {l.note}</span>}
+                              </span>
+                              <span className={cn("font-bold", Number(l.amount) >= 0 ? "text-green-700" : "text-slate-700")}>{Number(l.amount) >= 0 ? "+" : "−"}{tl(Math.abs(Number(l.amount)))}</span>
+                              <span className="text-slate-500 w-28 text-right">kalan {tl(l.balance_after)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {aff.application_answers && (
                         <div className="text-xs text-muted-foreground mt-1">
                           Platform: {aff.application_answers.platform} ·
@@ -431,8 +523,9 @@ export default function AdminAffiliatesPage() {
                 <h3 className="font-black text-slate-900">Dönemsel Hakediş Hesaplama</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   Seçilen ay içinde <b>ödeme + sevkiyat + fatura tamamlanan</b>, iade edilmemiş, atıflı
-                  (link veya affiliate kuponu) siparişlerden komisyonu hesaplar. “Hesaba İşle” ile
-                  affiliate’lerin YeriHisset Kredisi bakiyesine ekler. Aynı sipariş iki kez işlenmez.
+                  (link veya affiliate kuponu) siparişlerden komisyonu hesaplar. Önizlemede her ortak için ödeme şeklini seç:
+                  <b> site kredisi</b> (YeriHisset Kredisi bakiyesine eklenir) ya da <b>nakit / havale</b> (ortağın alacağına yazılır;
+                  ödeyince Satış Ortakları&apos;nda “Ödeme yaptım”). Aynı sipariş iki kez işlenmez.
                 </p>
               </div>
               <div className="flex flex-wrap items-end gap-3">
@@ -512,9 +605,16 @@ export default function AdminAffiliatesPage() {
                           <span className="font-mono text-blue-600">?ref={s.code}</span> · {s.order_count} sipariş
                         </p>
                       </div>
-                      <p className="font-black text-green-600 shrink-0">
-                        +₺{Number(s.total_commission).toLocaleString("tr-TR", { minimumFractionDigits: 2 })}
-                      </p>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <select value={methods[s.affiliate_id] ?? payoutMethodOf(s.payout_method)} data-payout-method
+                          onChange={(e) => setMethods((m) => ({ ...m, [s.affiliate_id]: payoutMethodOf(e.target.value) }))}
+                          className="h-8 rounded-md border border-slate-200 px-2 text-xs font-bold">
+                          {(["credit", "cash"] as const).map((k) => <option key={k} value={k}>{PAYOUT_METHOD_LABEL[k]}</option>)}
+                        </select>
+                        <p className="font-black text-green-600">
+                          +₺{Number(s.total_commission).toLocaleString("tr-TR", { minimumFractionDigits: 2 })}
+                        </p>
+                      </div>
                     </div>
                   ))}
                 </div>

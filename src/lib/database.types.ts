@@ -132,11 +132,13 @@ export type Database = {
       affiliate_profiles: {
         Row: {
           application_answers: Json | null
+          cash_balance: number
           code: string
           commission_rate: number
           created_at: string
           credit_balance: number
           id: string
+          payout_method: string
           status: string
           total_clicks: number
           total_earnings: number
@@ -147,11 +149,13 @@ export type Database = {
         }
         Insert: {
           application_answers?: Json | null
+          cash_balance?: number
           code: string
           commission_rate?: number
           created_at?: string
           credit_balance?: number
           id?: string
+          payout_method?: string
           status?: string
           total_clicks?: number
           total_earnings?: number
@@ -162,11 +166,13 @@ export type Database = {
         }
         Update: {
           application_answers?: Json | null
+          cash_balance?: number
           code?: string
           commission_rate?: number
           created_at?: string
           credit_balance?: number
           id?: string
+          payout_method?: string
           status?: string
           total_clicks?: number
           total_earnings?: number

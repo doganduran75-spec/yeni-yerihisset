@@ -3,6 +3,7 @@ import { sendCreditLoadedEmail } from "@/lib/affiliate-mail";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
 import { commissionOwner, selfOrderSuspect, parseShip, type CommissionAffiliate, type AffIdentity } from "@/lib/affiliate-commission";
+import { parseCashPayment, payoutMethodOf, type PayoutMethod } from "@/lib/affiliate-cash";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -16,6 +17,10 @@ import { commissionOwner, selfOrderSuspect, parseShip, type CommissionAffiliate,
 // mode:"commit"  → affiliate_conversions + ledger yazar, cüzdan bakiyesini artırır,
 //                  siparişleri run'a bağlar (idempotent: run_id NULL filtresi +
 //                  affiliate_conversions.order_id UNIQUE guard).
+// ÖDEME ŞEKLİ (kullanıcı 2026-11-29): her ortak için commit'te seçilir (methods[affiliate_id]; yoksa ortağın son
+// seçimi affiliate_profiles.payout_method): "credit" = YeriHisset Kredisi (eskisi gibi, e-posta gider); "cash" =
+// nakit / havale → ortağın ALACAĞINA (cash_balance) + affiliate_cash_ledger, e-posta GİTMEZ.
+// mode:"cash_payment" → "Ödeme yaptım": alacaktan düşer (havale / nakit, gün, not) — src/lib/affiliate-cash.ts
 
 function round2(n: number) { return Math.round(n * 100) / 100; }
 
@@ -143,9 +148,22 @@ export async function POST(req: NextRequest) {
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
   if ((profile as any)?.role !== "admin") return NextResponse.json({ error: "Yetkisiz" }, { status: 403 });
 
-  const body = await req.json() as { period?: string; mode?: "preview" | "commit"; include?: string[] };
+  const body = await req.json() as { period?: string; mode?: "preview" | "commit" | "cash_payment"; include?: string[]; methods?: Record<string, string>; payment?: unknown };
   const period = body.period || "";
   const mode = body.mode || "preview";
+
+  // ── "Ödeme yaptım" (nakit / havale) → alacaktan düş ─────────────────────────
+  if (mode === "cash_payment") {
+    const p = parseCashPayment(body.payment);
+    if ("error" in p) return NextResponse.json({ error: p.error }, { status: 400 });
+    const { data: aff } = await supabase.from("affiliate_profiles").select("id, cash_balance, total_paid").eq("id", p.affiliateId).maybeSingle();
+    if (!aff) return NextResponse.json({ error: "Satış ortağı bulunamadı." }, { status: 404 });
+    const bal = round2(Number((aff as any).cash_balance || 0) - p.amount);
+    await supabase.from("affiliate_profiles").update({ cash_balance: bal, total_paid: round2(Number((aff as any).total_paid || 0) + p.amount) } as any).eq("id", p.affiliateId);
+    await (supabase as any).from("affiliate_cash_ledger").insert({ affiliate_id: p.affiliateId, type: "payment", amount: -p.amount, balance_after: bal,
+      method: p.method, paid_on: p.paidOn, note: p.note, created_by: user.id });
+    return NextResponse.json({ ok: true, mode, balance: bal });
+  }
   // Önizlemede "kendi siparişi olabilir" işaretlenip yönetici "yine de dahil et" dediği siparişler
   const include = new Set((Array.isArray(body.include) ? body.include : []).map(String));
 
@@ -168,24 +186,27 @@ export async function POST(req: NextRequest) {
   if (affIds.length) {
     const { data: affs } = await supabase
       .from("affiliate_profiles")
-      .select("id, code, credit_balance, total_earnings, profiles(first_name, last_name, email)")
+      .select("id, code, credit_balance, cash_balance, payout_method, total_earnings, profiles(first_name, last_name, email)")
       .in("id", affIds);
     for (const a of (affs as any[]) || []) affInfo[a.id] = a;
   }
+  const affName = (a: any) => `${a?.profiles?.first_name ?? ""} ${a?.profiles?.last_name ?? ""}`.trim();
   const summary = Object.values(byAff).map((g) => ({
     affiliate_id: g.affiliate_id,
     code: affInfo[g.affiliate_id]?.code ?? null,
-    name: `${affInfo[g.affiliate_id]?.profiles?.first_name ?? ""} ${affInfo[g.affiliate_id]?.profiles?.last_name ?? ""}`.trim(),
+    name: affName(affInfo[g.affiliate_id]),
     email: affInfo[g.affiliate_id]?.profiles?.email ?? null,
     order_count: g.order_count,
     total_commission: g.total_commission,
+    payout_method: payoutMethodOf(affInfo[g.affiliate_id]?.payout_method),
+    cash_balance: Number(affInfo[g.affiliate_id]?.cash_balance || 0),
   }));
   const grandTotal = round2(summary.reduce((s, g) => s + g.total_commission, 0));
 
   const suspectList = suspects.map((x) => ({
     order_id: x.orderId, label: x.label, reason: x.suspect, commission: x.commission,
     code: affInfo[x.affiliateId]?.code ?? null,
-    name: `${affInfo[x.affiliateId]?.profiles?.first_name ?? ""} ${affInfo[x.affiliateId]?.profiles?.last_name ?? ""}`.trim(),
+    name: affName(affInfo[x.affiliateId]),
   }));
   const includedSuspects = rows.filter((r) => r.suspect).map((r) => r.orderId);
 
@@ -241,10 +262,22 @@ export async function POST(req: NextRequest) {
   const committedTotal = round2(Object.values(done).reduce((a, d) => a + d.sum, 0));
   await supabase.from("affiliate_payout_runs").update({ order_count: committed, total_commission: committedTotal }).eq("id", runId);
 
-  // Affiliate başına cüzdan bakiyesi + ledger + bilgilendirme e-postası
+  // Affiliate başına: site kredisi (cüzdan + ledger + e-posta) YA DA nakit / havale alacağı (cash_balance + defter)
   let emailed = 0;
+  let cashTotal = 0;
   for (const g of Object.values(byAff)) {
     if (g.total_commission <= 0) continue;
+    const method: PayoutMethod = payoutMethodOf(body.methods?.[g.affiliate_id] ?? affInfo[g.affiliate_id]?.payout_method);
+    const prevEarn0 = Number(affInfo[g.affiliate_id]?.total_earnings || 0);
+    if (method === "cash") {
+      const cashBal = round2(Number(affInfo[g.affiliate_id]?.cash_balance || 0) + g.total_commission);
+      await supabase.from("affiliate_profiles").update({ cash_balance: cashBal, total_earnings: round2(prevEarn0 + g.total_commission), payout_method: "cash" } as any).eq("id", g.affiliate_id);
+      await (supabase as any).from("affiliate_cash_ledger").insert({ affiliate_id: g.affiliate_id, type: "earning", amount: g.total_commission, balance_after: cashBal,
+        period, run_id: runId, note: `${period} dönemi hakedişi (${g.order_count} sipariş)`, created_by: user.id });
+      cashTotal = round2(cashTotal + g.total_commission);
+      continue;
+    }
+    if (affInfo[g.affiliate_id]?.payout_method !== "credit") await supabase.from("affiliate_profiles").update({ payout_method: "credit" } as any).eq("id", g.affiliate_id);
     const prevBal = Number(affInfo[g.affiliate_id]?.credit_balance || 0);
     const newBal = round2(prevBal + g.total_commission);
     const prevEarn = Number(affInfo[g.affiliate_id]?.total_earnings || 0);
@@ -270,5 +303,5 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, period, mode, committed, grandTotal: committedTotal, runId, summary, emailed });
+  return NextResponse.json({ ok: true, period, mode, committed, grandTotal: committedTotal, runId, summary, emailed, cashTotal });
 }
