@@ -36,3 +36,38 @@ Kaynak: Google Search Console, son 12 ay (2025-11-28 → 2026-11-27), web aramas
 
 Diğer platformların verisi (ör. Google Ads anahtar kelime planlayıcı, Trendyol / Hepsiburada site içi arama, kendi sitemizin
 "sonuçsuz arama" kayıtları, Meta) gelince bu tabloyla birleştirilecek.
+
+---
+
+# Google Merchant Center (ücretsiz ürün listeleri + reklam) — 2 Haz – 28 Kas 2026
+
+Kaynak: Merchant Center › Performans dışa aktarımı (günlük + ürün), Genel bakış / Analytics ekranları (2026-11-29).
+
+- **6 ay:** 394.688 gösterim, 2.384 tıklama, tıklama oranı %0,60. Aylık tıklama: Haz 831 · Tem 368 · Ağu 361 · Eyl 348 · Eki 259 · Kas 217 (düşüş eğilimi).
+- **Son 28 gün:** 520 tıklama (%-16); ücretsiz (organik) mağaza tıklaması 303 (%-35), ürün tıklaması (reklam + organik) 217 (%+38). 18 Kasım'da tek günlük sıçrama (86 tıklama).
+- **"Satın alma 0":** dönüşüm ölçümü Merchant'a bağlı değil — gerçek satış sıfır değil.
+- **Ürün sayısı:** Merchant'ta 37 ürün (36 onaylı, 1 onaylanmadı); yeni sitede 58 ürün → ~21 ürün (Attipas Robot, Sneaker, Little Star, New Sneakers, Corsage, Crystal, Marine Arrow, Dodura yeni babetler…) Google alışverişte YOK.
+- **Başlıklar eski site adlandırması** (sonda model kodu, ör. DDRBSS01), aynı ürün birden çok satırda (numara başına ayrı kayıt) ve 4.803 gösterimlik başlıksız satırlar → besleme hâlâ **eski WooCommerce** kaynaklı. Yeni sitenin beslemesi hazır: `https://yerihisset.com/feed/google-merchant` (numaralar tek ürün altında gruplu, bağlantılar doğrudan yeni ürün sayfası).
+- **Canlıya geçişten (29.11) sonra** eski besleme bağlantıları eski adreslere gidiyor; eski ürün adresleri bu tarihe kadar marka sayfasına düşüyordu (a59733a ile düzeldi, deploy bekliyor).
+
+## En çok tıklanan ürünler (6 ay, aynı ürünün satırları toplandı)
+
+| Ürün | Tıklama | Gösterim | TO |
+|---|---|---|---|
+| Dodura Babet Siyah-Siyah | 251 | 29.723 | %0,84 |
+| Attipas Cool Summer Pembe | 162 | 12.300 | %1,32 |
+| Dodura Ayakkabı Siyah-Turuncu | 146 | 25.416 | %0,57 |
+| Dodura Bot Koyu Yeşil-Krep | 127 | 11.532 | %1,10 |
+| Dodura Ayakkabı Koyu Yeşil-Krep | 124 | 25.297 | %0,49 |
+| Dodura Babet Koyu Kırmızı-Turuncu | 115 | 21.689 | %0,53 |
+| Dodura Babet Koyu Kırmızı-Krep | 111 | 20.063 | %0,55 |
+| YeriHisset Denge Barı 90 cm | 96 | 3.474 | **%2,76** |
+| Attipas Whale Mavi | 91 | 9.640 | %0,94 |
+| Attipas Fruit Blueberry Mavi | 86 | 12.795 | %0,67 |
+
+En düşük tıklama oranı (çok gösterilip az tıklanan): Dodura Mercan-Beyaz %0,13, Babet Koyu Yeşil-Krep %0,19, Babet Çelik-Siyah %0,31, Ayakkabı Beyaz-Beyaz / Beyaz-Turuncu %0,34 → görsel / fiyat / başlık gözden geçirilebilir.
+
+## Search Console ile birlikte
+
+- Search Console'daki "www" mülkünde 62 sayfa "yönlendirmeli", yalnız 6 parametreli adres dizinde (rapor 23.11, canlı öncesi) → www'li mülk artık anlamlı veri vermiyor; **alan adı mülkü** kurulunca birleşik görünecek. Kayıtlı site haritası eski `/wp-sitemap.xml` (son okuma Mart 2025) → yeni `https://yerihisset.com/sitemap.xml` eklenecek.
+- Search Console'da 2. en çok tıklanan sayfa (Dodura Siyah-Turuncu, 64 tıklama) Merchant'ta da 3. sırada → ana sayfa / reklam vitrini için güçlü aday; Babet Siyah-Siyah Merchant'ta 1. ama organik aramada görünmüyor (içerik / başlık fırsatı).
