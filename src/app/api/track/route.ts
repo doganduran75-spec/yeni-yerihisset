@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
     // Oturum: ilk temasta oluştur (UTM/kaynak/IP burada dondurulur),
     // sonraki flush'larda yalnız last_seen/sayaç ve dolan kimlik güncellenir.
     const existing = await (supabase as any)
-      .from("analytics_sessions").select("session_id, user_id, contact_id, event_count, utm_source").eq("session_id", sessionId).maybeSingle();
+      .from("analytics_sessions").select("session_id, user_id, contact_id, event_count, utm_source, referrer, landing_path").eq("session_id", sessionId).maybeSingle();
 
     const userId = body?.user_id || null;
 
@@ -136,6 +136,9 @@ export async function POST(req: NextRequest) {
         event_count: (existing.data.event_count || 0) + events.length,
         user_id: existing.data.user_id || userId,   // ilk dolanı koru
       };
+      // Giriş sayfası / geldiği site ilk kayıtta boş kaldıysa sonraki gönderimde doldur (2026-11-30)
+      if (!existing.data.landing_path && body?.landing_path) upd.landing_path = body.landing_path;
+      if (!existing.data.referrer && body?.referrer) upd.referrer = body.referrer;
       // Kaynaksız (doğrudan) oturum sonradan ref/kampanya linkiyle devam ettiyse
       // kaynağı sonradan işle → aynı kişi tek kayıt ("anonim → ref → üye").
       if (!existing.data.utm_source && body?.utm?.source) {

@@ -24,6 +24,17 @@ let queue: QueuedEvent[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let currentUserId: string | null = null;
 let bootstrapped = false;
+// Sayfa yüklenişinin giriş sayfası + geldiği site — ilk temasta bir kez alınır (2026-11-30: ilk sayfada çerez modu henüz
+// bilinmediği için kaynak yakalanmıyor, yeni oturum açılınca da siliniyordu → canlının ilk haftasında 91 ziyaretin 90'ı
+// "doğrudan", giriş sayfası boş görünüyordu). Oturumun ilk kaynağı bu anlık görüntüden yazılır.
+let loadLanding: string | null = null;
+let loadRef = "";
+let loadUsed = false;
+function snapshotLoad() {
+  if (loadLanding !== null || typeof window === "undefined") return;
+  try { loadLanding = location.pathname + location.search; loadRef = document.referrer || ""; } catch { loadLanding = ""; }
+}
+snapshotLoad(); // modül tarayıcıda ilk yüklendiğinde (giriş sayfası henüz değişmeden)
 
 function uuid(): string {
   try {
@@ -53,7 +64,7 @@ function getSessionId(): string {
     sid = uuid();
     try {
       store?.setItem(SID_KEY, sid);
-      // Yeni oturum: kaynak/landing'i sıfırla (bir sonraki bootstrap yeniden yakalar)
+      // Yeni oturum: kaynak/landing'i sıfırla ve HEMEN yeniden yakala (eskiden bir sonraki sayfayı giriş sayfası sanıyordu)
       sessionStorage.removeItem(UTM_KEY);
       sessionStorage.removeItem(LANDING_KEY);
       sessionStorage.removeItem(REF_KEY);
@@ -61,6 +72,7 @@ function getSessionId(): string {
       /* yut */
     }
     bootstrapped = false;
+    bootstrapSession();
   }
   try {
     store?.setItem(SID_TS_KEY, String(now));
@@ -86,8 +98,12 @@ function bootstrapSession() {
     };
     const hasUtm = Object.values(utm).some(Boolean);
     if (!sessionStorage.getItem(LANDING_KEY)) {
-      sessionStorage.setItem(LANDING_KEY, location.pathname + location.search);
-      sessionStorage.setItem(REF_KEY, document.referrer || "");
+      // Sayfa yüklenişinin ilk oturumu: yüklenişteki giriş sayfası + geldiği site; sonraki (30 dk sonra açılan) oturum: o anki sayfa
+      snapshotLoad();
+      const first = !loadUsed && loadLanding;
+      loadUsed = true;
+      sessionStorage.setItem(LANDING_KEY, first ? (loadLanding as string) : location.pathname + location.search);
+      sessionStorage.setItem(REF_KEY, first ? loadRef : "");
     }
     if (hasUtm) applyCampaign(utm);
   } catch {
@@ -118,6 +134,8 @@ function flush(useBeacon = false) {
     return;
   }
   if (!fullTracking()) { flushAnon(queue.splice(0, queue.length), useBeacon); return; }
+  getSessionId();
+  bootstrapSession(); // ilk sayfada mod geç öğrenildiyse kaynak burada yakalanır
 
   const payload = {
     cs: consentFor("stats") === true ? "1" : "", // sunucu KVKK modunda izinsiz tam kaydı kimliksize çevirir
@@ -229,10 +247,11 @@ export function sendConsent(choice: ConsentChoice) {
 export function track(type: string, meta?: unknown) {
   if (typeof window === "undefined") return;
   try {
+    snapshotLoad();
     loadMode();
     if (fullTracking()) {
+      getSessionId(); // ts tazele (yeni oturumsa kaynağı da yakalar)
       bootstrapSession();
-      getSessionId(); // ts tazele
     }
     queue.push({ type, path: location.pathname, meta, ts: Date.now() });
     if (!flushTimer) flushTimer = setTimeout(() => flush(false), 2500);
