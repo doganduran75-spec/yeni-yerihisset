@@ -2,6 +2,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { qualifiesFreeShipping } from "@/lib/free-shipping-rule";
+import { giftBadgeCategories } from "@/lib/gift-stock";
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -133,11 +134,15 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
   // dönüşte varyant stokları DB'den okunup ürünlerin üstüne yazılır; böylece numara
   // filtresi "stokta" / "stokta değil" ayrımını güncel stokla yapar.
   const [liveVariants, setLiveVariants] = useState<Map<string, number> | null>(null);
-  // Hediye kuralı tetikleyen kategoriler → kartta "Hediyeli" rozeti
+  // Hediye kuralı tetikleyen kategoriler → kartta "Hediyeli" rozeti — YALNIZ hediye stoktaysa (ürün sayfasındaki
+  // hediye kutusuyla aynı kural, src/lib/gift-stock.ts; rozet vardı ama sayfada hediye yoktu — kullanıcı 2026-11-29)
   const [giftCats, setGiftCats] = useState<Set<string>>(new Set());
   useEffect(() => {
-    (supabase as any).from("free_gift_rules").select("trigger_category_id").eq("is_active", true)
-      .then(({ data }: any) => setGiftCats(new Set(((data as any[]) ?? []).map((r) => r.trigger_category_id))));
+    (supabase as any).from("free_gift_rules")
+      .select("trigger_category_id, gift_product:products!gift_product_id(has_variants, stock, product_variants(stock))")
+      .eq("is_active", true)
+      .or(`valid_until.is.null,valid_until.gte.${new Date().toISOString().slice(0, 10)}`) // sepetteki kuralla aynı (süresi geçen kural)
+      .then(({ data }: any) => setGiftCats(giftBadgeCategories((data as any[]) ?? [])));
   }, []);
   const [stockMsg, setStockMsg] = useState<string | null>(null);
   const productIdsKey = cachedProducts.map((p) => p.id).join(",");

@@ -47,5 +47,24 @@ export default {
       const sp = rd("src/app/sepet/page.tsx");
       t.add(/pickSuggestions\(/.test(sp) && /categories\(segment\)/.test(sp) ? "ok" : "fail", "Sepet önerisi aynı mağazadan");
     });
+    // "Hediyeli" rozeti (kullanıcı 2026-11-29: kartta "Hediyeli" var, ürün sayfasında hediye yok — "olta gibi"):
+    // rozet ve ürün sayfası hediye kutusu aynı kural — hediye görünür (aktif) + stokta + kural süresi geçmemiş
+    await t.part("Hediyeli rozeti = ürün sayfası hediye kutusu", async () => {
+      let g = null;
+      try { g = await import(new URL("../../src/lib/gift-stock.ts", import.meta.url)); } catch { /* eski Node */ }
+      if (g) {
+        const cats = g.giftBadgeCategories([
+          { trigger_category_id: "ayk", gift_product: null },                                   // hediye pasif → görünmez
+          { trigger_category_id: "bot", gift_product: { has_variants: false, stock: 0 } },      // stok yok
+          { trigger_category_id: "bab", gift_product: { has_variants: true, product_variants: [{ stock: 0 }, { stock: 2 }] } },
+        ]);
+        const ok = !cats.has("ayk") && !cats.has("bot") && cats.has("bab") && g.giftInStockCount({ has_variants: false, stock: 3 }) === 1;
+        t.add(ok ? "ok" : "fail", "Hediye pasif / stoksuzsa kartta “Hediyeli” rozeti yok", JSON.stringify([...cats]));
+      } else t.add("warn", "Kural denenemedi", "Node TS yükleyemedi");
+      const sf = rd("src/components/SizeFilterGrid.tsx"), gp = rd("src/components/products/GiftPromo.tsx");
+      const exp = /valid_until\.is\.null,valid_until\.gte\./;
+      t.add(/giftBadgeCategories\(/.test(sf) && /gift_product:products!gift_product_id/.test(sf) && exp.test(sf) && /giftInStockCount\(g\)/.test(gp) && exp.test(gp) ? "ok" : "fail",
+        "Kart rozeti ve ürün sayfası hediye kutusu aynı kural (görünür + stokta + süresi geçmemiş)");
+    });
   },
 };

@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Gift } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { giftInStockCount } from "@/lib/gift-stock";
 
 type Promo = { id: string; title: string; image: string | null; price: number; needsChoice: boolean; group: string | null };
 
@@ -22,19 +23,18 @@ export default function GiftPromo({ categoryId }: { categoryId: string | null | 
         .from("free_gift_rules")
         .select("id, selection_group, gift_product:products!gift_product_id(id, title, image_url, images, price, has_variants, stock, product_variants(id, stock))")
         .eq("trigger_category_id", categoryId)
-        .eq("is_active", true);
+        .eq("is_active", true)
+        .or(`valid_until.is.null,valid_until.gte.${new Date().toISOString().slice(0, 10)}`); // sepetteki kuralla aynı
       if (!alive) return;
       const list: Promo[] = [];
       for (const r of (data as any[]) ?? []) {
         const g = r.gift_product;
         if (!g) continue;
-        const inStock = g.has_variants
-          ? (g.product_variants ?? []).filter((v: any) => Number(v.stock ?? 0) > 0)
-          : Number(g.stock ?? 0) > 0 ? [1] : [];
-        if (!inStock.length) continue; // hediye stokta yoksa vaat etme
+        const inStock = giftInStockCount(g); // kart rozetiyle aynı kural (src/lib/gift-stock.ts)
+        if (!inStock) continue; // hediye stokta yoksa vaat etme
         list.push({
           id: r.id, title: g.title, image: g.images?.[0] ?? g.image_url ?? null, price: Number(g.price ?? 0),
-          needsChoice: g.has_variants && inStock.length > 1, group: r.selection_group ?? null,
+          needsChoice: !!g.has_variants && inStock > 1, group: r.selection_group ?? null,
         });
       }
       setPromos(list);

@@ -43,7 +43,7 @@ export default {
         && at('"Yolda olan iade"') > at('title: "Süreçte') && at('label: "Süren değişim"') > at('title: "Süreçte');
       t.add(okOrder && okRows ? "ok" : "fail", "Bugünün işleri: Acil → Bugün içinde → Bekleyebilir → Süreçte; mesaj / soru ve sevk üstte, yolda iade / süren değişim en altta");
       t.add(/n: msgCount \+ qnaCount, label: "Cevaplanacak mesaj \/ soru"/.test(dash) && !/"Cevapsız müşteri mesajı"/.test(dash) && !/"Cevapsız Trendyol sorusu"/.test(dash)
-        && /threads\.filter\(\(t\) => t\.last_role === "user"\)\.length/.test(msg) ? "ok" : "fail",
+        && /threads\.filter\(\(t\) => needsReply\(t\)\)\.length/.test(msg) ? "ok" : "fail", // "Cevaplamaya gerek yok" kuralı (29-…)
         "Site mesajı + pazaryeri sorusu tek satır; Mesajlar'da iki sekmede de cevapsız sayısı");
       const hide = ["\"Onay bekleyen e-posta\"", "\"Pazaryeri stok görevi\"", "\"Değişim — senin adımın\""].every((l) => new RegExp(`${l}[^\\n]*hideZero: true`).test(dash))
         && /hideZero: !!t.rare/.test(dash) && /\.filter\(\(x\) => x\.n \|\| !x\.hideZero\)/.test(dash);
