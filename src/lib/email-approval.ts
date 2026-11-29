@@ -2,9 +2,11 @@
 // E-POSTA ONAYI (kullanıcı 2026-11-15): bekleyen e-postayı gönder / gönderme, türü onayla / onayı geri al.
 // Bekletme kuralı: src/lib/mail-guard.ts (holdForApproval). Tablo: MIG 20261185. Ekran: /admin/email-onay.
 // "Gönder" = bu e-posta gider + tür onaylanır + aynı türde bekleyen diğer e-postalar da gider (aynı şablon).
+// Aynı kişiye aynı türden birden çok bekleyen varsa yalnız en yenisi gider, eskiler gönderilmez (2026-11-29).
 import { createAdminClient } from "./supabase-admin";
 import { createMailTransport, resetMailGuardCache } from "./mail-guard";
 import { buildSmtpConfig } from "./smtp-config";
+import { pickLatestPerRecipient } from "./email-approval-pick";
 
 type Sb = any;
 
@@ -55,15 +57,19 @@ export async function approveAndSend(id: string, adminId: string | null, sb: Sb 
   if (!row) return { error: "Kayıt bulunamadı" };
   if (row.status !== "pending") return { error: "Bu e-posta zaten işlenmiş" };
   const t = await transport(sb);
-  const ok = await sendRow(sb, t, row, adminId);
+  // Aynı türde bekleyenler (aynı şablon) — onaylandığı için gider; aynı kişiye birden çoksa yalnız en yenisi
+  const { data: pend } = await sb.from("email_approvals").select("*").eq("kind", row.kind).eq("status", "pending").order("created_at").limit(100);
+  const all = ((pend as any[]) || []).some((r) => r.id === row.id) ? (pend as any[]) : [row, ...((pend as any[]) || [])];
+  const { send, skip } = pickLatestPerRecipient(all);
+  const first = send.find((r) => String(r.payload?.to ?? "").toLowerCase() === String(row.payload?.to ?? "").toLowerCase()) ?? row;
+  const ok = await sendRow(sb, t, first, adminId);
   if (!ok) return { error: "Gönderilemedi — Sistem ekranında e-posta durumuna bak", sent: 0 };
   await sb.from("email_approved_kinds").upsert({ kind: row.kind, label: kindLabel(row.kind), approved_by: adminId, approved_at: new Date().toISOString() });
   resetMailGuardCache();
-  // Aynı türde bekleyenler (aynı şablon) — onaylandığı için gider
-  const { data: rest } = await sb.from("email_approvals").select("*").eq("kind", row.kind).eq("status", "pending").order("created_at").limit(100);
+  for (const r of skip) await discard(r.id, adminId, sb);
   let more = 0;
-  for (const r of (rest as any[]) || []) if (await sendRow(sb, t, r, adminId)) more++;
-  return { ok: true, sent: 1 + more };
+  for (const r of send) if (r.id !== first.id && await sendRow(sb, t, r, adminId)) more++;
+  return { ok: true, sent: 1 + more, skipped: skip.length };
 }
 
 export async function discard(id: string, adminId: string | null, sb: Sb = createAdminClient()) {

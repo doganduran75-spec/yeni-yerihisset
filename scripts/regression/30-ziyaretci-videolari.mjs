@@ -73,6 +73,24 @@ export default {
         && /SOCIAL_LINKS\.map/.test(ft) && /data-footer-social/.test(ft) && !/italic">(f|ig|x)<\/div>/.test(ft)
         && /sameAs: SOCIAL_LINKS\.map/.test(sd) ? "ok" : "fail", "Footer: Instagram + Facebook simgeleri hesaplara gider (yazı / X yok); Google kurum bilgisinde aynı hesaplar");
     });
+    // E-posta onayı (kullanıcı 2026-11-29): "türü onayla" aynı kişiye bekleyen 3 doğrulama e-postasının üçünü de gönderdi
+    await t.part("E-posta onayı: kişi başına en yeni", async () => {
+      let e = null;
+      try { e = await import(new URL("../../src/lib/email-approval-pick.ts", import.meta.url)); } catch { /* eski Node */ }
+      if (e) {
+        const rows = [
+          { id: "1", created_at: "2026-11-29T18:24:00Z", payload: { to: "A@x.com" } },
+          { id: "2", created_at: "2026-11-29T18:25:00Z", payload: { to: "a@x.com" } },
+          { id: "3", created_at: "2026-11-29T18:26:00Z", payload: { to: "a@x.com" } },
+          { id: "4", created_at: "2026-11-29T18:20:00Z", payload: { to: "b@x.com" } },
+        ];
+        const r = e.pickLatestPerRecipient(rows);
+        const ok = r.send.map((x) => x.id).join("") === "34" && r.skip.map((x) => x.id).join("") === "12";
+        t.add(ok ? "ok" : "fail", "Aynı kişiye aynı türden birden çok bekleyen e-posta: yalnız en yenisi gider", JSON.stringify(r.send.map((x) => x.id)));
+      } else t.add("warn", "Kural denenemedi", "Node TS yükleyemedi");
+      t.add(/pickLatestPerRecipient\(all\)/.test(rd("src/lib/email-approval.ts")) && /for \(const r of skip\) await discard\(/.test(rd("src/lib/email-approval.ts")) ? "ok" : "fail",
+        "“Gönder ve türü onayla” bu kuralı kullanır (eskiler “gönderilmedi”)");
+    });
     await t.part("Canlı alan adı izleniyor", async () => {
       const sh = rd("scripts/server-health.sh");
       t.add(/DOMAINS="\$\{HEALTH_DOMAINS:-yerihisset\.com dev\.yerihisset\.com\}"/.test(sh) ? "ok" : "fail", "Sunucu sağlık kontrolü canlı alan adını (yerihisset.com) da izler");
