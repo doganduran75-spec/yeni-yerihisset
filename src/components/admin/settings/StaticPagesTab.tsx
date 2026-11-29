@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -110,6 +110,9 @@ function Editor({ slug, row, onClose, onSaved }: { slug: StaticPageSlug; row: Ro
   const [body, setBody] = useState(row?.body ?? def.body);
   const [draft, setDraft] = useState(row ? row.draft : def.draftDefault);
   const [saving, setSaving] = useState(false);
+  // Düzenleyici listenin ALTINDA açılır — ekranda görünmüyordu ("Düzenle'ye basınca açılmıyor", 2026-11-29) → kendine kaydır
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { boxRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, []);
 
   async function save() {
     setSaving(true);
@@ -137,6 +140,7 @@ function Editor({ slug, row, onClose, onSaved }: { slug: StaticPageSlug; row: Ro
   }
 
   return (
+    <div ref={boxRef} className="scroll-mt-20" data-static-page-editor>
     <Card className="shadow-sm border-blue-200">
       <CardHeader className="flex flex-row items-center justify-between space-y-0">
         <CardTitle className="text-base">Düzenle: {def.title}</CardTitle>
@@ -175,6 +179,7 @@ function Editor({ slug, row, onClose, onSaved }: { slug: StaticPageSlug; row: Ro
         </div>
       </CardContent>
     </Card>
+    </div>
   );
 }
 

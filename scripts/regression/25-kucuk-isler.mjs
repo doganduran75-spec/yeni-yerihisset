@@ -84,5 +84,11 @@ export default {
         && /"\.next-build\/types\/\*\*\/\*\.ts"/.test(ts) && /\/\.next-build\//.test(gi) && /\/\.next-old\//.test(gi);
       t.add(ok ? "ok" : "fail", "Deploy kesintisiz: yeni sürüm site açıkken ayrı klasörde, düşük öncelikle; hata olursa eski sürüm çalışır (site yalnız npm ci'de durur)");
     });
+    // Ayarlar › Sayfalar (kullanıcı 2026-11-29: "Düzenle'ye tıkladığımda sayfa açılmıyor"): düzenleyici listenin altında
+    // açılıyordu, ekranda görünmüyordu → açılınca kendine kaydırır.
+    await t.part("Sayfalar düzenleyici", async () => {
+      const sp = rd("src/components/admin/settings/StaticPagesTab.tsx");
+      t.add(/boxRef\.current\?\.scrollIntoView/.test(sp) && /ref=\{boxRef\}/.test(sp) ? "ok" : "fail", "Ayarlar › Sayfalar: Düzenle'ye basınca düzenleyici ekrana kayar");
+    });
   },
 };
