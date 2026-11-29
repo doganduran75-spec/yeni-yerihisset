@@ -39,6 +39,14 @@ export default {
         t.add(ok ? "ok" : "fail", "Pazarlama e-postası yalnız Türkiye saatiyle 10:00–20:00");
       } else t.add("warn", "Kural denenemedi", "Node TS yükleyemedi");
       t.add(/if \(!inSendWindow\(\)\) return NextResponse\.json/.test(rd("src/app/api/cron/cart-abandonment/route.ts")) ? "ok" : "fail", "Sepet hatırlatma işi gece aday değerlendirmez (sabah 10:00'da)");
+      let C = null;
+      try { C = await import(new URL("../../src/lib/cart-reminder-html.ts", import.meta.url)); } catch { /* eski Node */ }
+      if (C) {
+        const h = C.cartItemsHtml([{ name: "Dodura <Bot>", size: "42", price: 3650 }, { name: "Attipas", size: null, price: 0 }]);
+        t.add(/width:72%/.test(h) && /Numara: <b>42<\/b>/.test(h) && /₺3\.650/.test(h) && /&lt;Bot>/.test(h) && (h.match(/<li /g) || []).length === 2 ? "ok" : "fail",
+          "Sepet e-postası ürün satırı: dar ad sütunu (2 satıra kayar), altında numara, sağda fiyat");
+      } else t.add("warn", "Kural denenemedi", "Node TS yükleyemedi");
+      t.add(/m\?\.size \|\| m\?\.variant/.test(rd("src/app/api/cron/cart-abandonment/route.ts")) ? "ok" : "fail", "Ürün sayfasından eklenen ürünün numarası da e-postada (meta.variant)");
     });
   },
 };
