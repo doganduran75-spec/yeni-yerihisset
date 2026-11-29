@@ -66,5 +66,9 @@ export default {
       t.add(/giftBadgeCategories\(/.test(sf) && /gift_product:products!gift_product_id/.test(sf) && exp.test(sf) && /giftInStockCount\(g\)/.test(gp) && exp.test(gp) ? "ok" : "fail",
         "Kart rozeti ve ürün sayfası hediye kutusu aynı kural (görünür + stokta + süresi geçmemiş)");
     });
+    await t.part("Canlı alan adı izleniyor", async () => {
+      const sh = rd("scripts/server-health.sh");
+      t.add(/DOMAINS="\$\{HEALTH_DOMAINS:-yerihisset\.com dev\.yerihisset\.com\}"/.test(sh) ? "ok" : "fail", "Sunucu sağlık kontrolü canlı alan adını (yerihisset.com) da izler");
+    });
   },
 };

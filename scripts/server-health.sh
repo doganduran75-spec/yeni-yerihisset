@@ -22,7 +22,7 @@ for d in /root/.nvm/versions/node/*/bin; do [ -d "$d" ] && PATH="$PATH:$d"; done
 DB_CONTAINER="${DB_CONTAINER:-supabase-db}"
 APP_DIR="${APP_DIR:-/opt/yerihisset-app}"
 STATE_DIR="${STATE_DIR:-/var/lib/yerihisset-health}"
-DOMAINS="${HEALTH_DOMAINS:-dev.yerihisset.com}"
+DOMAINS="${HEALTH_DOMAINS:-yerihisset.com dev.yerihisset.com}" # canlı (2026-11-29) + staging: sertifika / erişim
 APP_URL="${HEALTH_APP_URL:-http://127.0.0.1:3000}"
 QUIET=false; [ "${1:-}" = "--quiet" ] && QUIET=true
 
