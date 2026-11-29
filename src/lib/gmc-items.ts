@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Google ürün kalemleri — TEK KAYNAK: hem XML beslemesi (/feed/google-merchant, /feed/meta) hem Merchant API
 // anlık gönderimi (src/lib/gmc-sync.ts) bu kalemleri kullanır. Kimlik (offerId) ikisinde AYNI olmalı:
-// varyantlı ürün "<ürün id>_<varyant id>", varyantsız ürün "<ürün id>" — yoksa Google'da çift ürün oluşur.
+// varyantlı ürün "<varyant id>", varyantsız ürün "<ürün id>" — yoksa Google'da çift ürün oluşur. Google kimliği en fazla
+// 50 karakter (2026-11-29 Merchant: "id değeri çok uzun", 332 ürün reddedildi — eski "<ürün>_<varyant>" 73 karakterdi);
+// ürün gruplaması item_group_id (ürün id) ile, Meta Pixel de onu kullanır.
 
 import { feedAttrs } from "@/config/product-specs";
 import type { createAdminClient } from "@/lib/supabase-admin";
@@ -125,7 +127,7 @@ export async function buildGmcItems(sb: Sb, opts: { productIds?: string[]; setti
         const code = gtinOf(variant.barcode);
         items.push({
           ...common,
-          id: `${product.id}_${variant.id}`,
+          id: String(variant.id), // 36 karakter (sınır 50)
           title: `${product.title} - ${value}`,
           link: `${productUrl}?variant=${variant.id}`, // ürün sayfası bu numarayı seçili açar
           availability: (variant.stock ?? 0) > 0 ? "in_stock" : "out_of_stock",

@@ -36,5 +36,11 @@ export default {
         && /ilk-\?adim/.test(lib) && /attribute_pa_numara/.test(rt) && /\?beden=\$\{num\}/.test(rt) ? "ok" : "fail",
         "Uç yeni kuralları kullanır; eski numara bağlantısı ?beden ile o numarayı seçer");
     });
+    // Google Merchant (2026-11-29): ürün kimliği en fazla 50 karakter — "<ürün>_<varyant>" (73) 332 ürünü reddettirdi
+    await t.part("Google ürün kimliği", async () => {
+      const gi = rd("src/lib/gmc-items.ts");
+      t.add(/id: String\(variant\.id\), \/\/ 36 karakter/.test(gi) && !/id: `\$\{product\.id\}_\$\{variant\.id\}`/.test(gi) ? "ok" : "fail",
+        "Google / Meta ürün listesinde kimlik ≤ 50 karakter (numara kimliği)");
+    });
   },
 };
