@@ -20,6 +20,7 @@ import {
   findStateId, findCityId, stateCount, trackingOf, carrierTrackingOf, listShipments, matchShipments, phone10, FAILED_STATUSES, MOVING_STATUS, DELIVERED_STATUS, PROBLEM_STATUSES, type KargonomiOffer,
 } from "@/lib/kargonomi";
 import * as bk from "@/lib/basitkargo";
+import { normalizeTrPhone, isTrPhone } from "@/lib/phone";
 import { markPickedUp, markDelivered } from "@/lib/order-ship-events";
 
 type Sb = ReturnType<typeof createAdminClient>;
@@ -103,7 +104,7 @@ export function recipient(o: any) {
   const phone = phone10(addr.phone || o.customer_phone || p.phone);
   const address = String(addr.address || "").trim();
   if (name.split(/\s+/).length < 2 || name.length < 5) throw new KargonomiError(422, "Alıcı adı soyadıyla birlikte olmalı (sipariş adresi).");
-  if (phone.length !== 10) throw new KargonomiError(422, "Alıcı telefonu 10 haneli olmalı (sipariş adresi).");
+  if (!isTrPhone(phone)) throw new KargonomiError(422, `Alıcı telefonu eksik / hatalı (${phone || "yok"}) — “Telefonu düzelt” ile doğru numarayı gir.`);
   if (address.length < 10) throw new KargonomiError(422, "Açık adres çok kısa (sipariş adresi).");
   if (!addr.city || !addr.district) throw new KargonomiError(422, "Sipariş adresinde il / ilçe eksik.");
   return { name, phone, address, city: String(addr.city), district: String(addr.district), email: o.customer_email || p.email || null };
@@ -254,6 +255,24 @@ export async function confirmOrder(sb: Sb, orderId: string, providerId: string) 
 
 /** Taslağı sil / gönderiyi iptal et → sipariş yeniden teklif alabilir.
  *  Basit Kargo: kurye almadıysa barkod iptal edilir (ücret iade), kod siparişten silinir. */
+/** Alıcı telefonunu düzelt (kullanıcı 2026-11-29: kasada son rakamı kesilmiş numara kargoda reddedildi). Sipariş adresindeki
+ *  telefon güncellenir; firma seçilmemiş taslak varsa silinir (yeni teklif doğru numarayla açılır). Firma seçildiyse değişmez. */
+export async function setOrderPhone(sb: Sb, orderId: string, raw: unknown) {
+  const phone = normalizeTrPhone(raw);
+  if (!isTrPhone(phone)) throw new KargonomiError(400, "Telefon 10 haneli olmalı (ör. 5XX XXX XX XX).");
+  const o = await loadOrder(sb, orderId);
+  if (o.kargonomi_confirmed_at || o.kargonomi_tracking_code) throw new KargonomiError(409, "Kargo firması seçildi — telefon artık buradan değişmez; önce gönderiyi iptal et.");
+  if (o.kargonomi_shipment_id) await cancelOrderShipment(sb, orderId);
+  let addr: any = {};
+  const wasString = typeof o.shipping_address === "string";
+  try { addr = wasString ? JSON.parse(o.shipping_address) : o.shipping_address || {}; } catch { addr = {}; }
+  const old = addr.phone || o.customer_phone || "";
+  addr.phone = phone;
+  await update(sb, orderId, { shipping_address: wasString ? JSON.stringify(addr) : addr, customer_phone: phone });
+  await note(sb, orderId, `Alıcı telefonu düzeltildi (${String(old) || "yok"} → ${phone})`);
+  return { ok: true, phone };
+}
+
 export async function cancelOrderShipment(sb: Sb, orderId: string) {
   const c = await cargoConfig(sb);
   const o = await loadOrder(sb, orderId);

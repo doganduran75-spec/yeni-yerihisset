@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeTrPhone } from "@/lib/phone";
 import { orderLabel } from "@/lib/order-label";
 import { useEffect, useState, Suspense } from "react";
 import { supabase } from "@/lib/supabase";
@@ -1064,7 +1065,7 @@ function AccountPageInner() {
                                  inputMode="numeric"
                                  value={formatPhone(profile?.phone || "")}
                                  onChange={e => {
-                                   const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+                                   const digits = normalizeTrPhone(e.target.value); // başta 0 / +90 yazılınca kutu kilitlenmesin
                                    if (digits.length > 0 && digits[0] !== "5") return;
                                    setProfile({...profile, phone: digits});
                                  }}
@@ -1194,7 +1195,7 @@ function AccountPageInner() {
                               inputMode="numeric"
                               value={formatPhone(addressForm.phone)}
                               onChange={e => {
-                                const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+                                const digits = normalizeTrPhone(e.target.value); // başta 0 / +90 yazılınca kutu kilitlenmesin
                                 if (digits.length > 0 && digits[0] !== "5") return;
                                 setAddressForm({...addressForm, phone: digits});
                               }}

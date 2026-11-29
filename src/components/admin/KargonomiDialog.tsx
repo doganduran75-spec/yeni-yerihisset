@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { siteConfirm } from "@/components/ui/site-dialog";
 import { supabase } from "@/lib/supabase";
 import { orderLabel } from "@/lib/order-label";
+import { normalizeTrPhone, isTrPhone } from "@/lib/phone";
 import { printBasitLabel } from "@/lib/basit-label-print";
 import { printShippingLabels, printExchangeLabel } from "@/lib/shipping-label";
 import { Truck, Loader2, AlertCircle, CheckCircle, Copy, RefreshCw, Send, Printer } from "lucide-react";
@@ -55,6 +56,7 @@ export default function KargonomiDialog({ order, onClose, onChanged, exchange = 
   const [active, setActive] = useState<{ provider: string; name: string; available: { provider: string; name: string }[] } | null>(null);
   const [want, setWant] = useState<string | null>(null); // ikisi de hazırsa seçilen sağlayıcı
   const [hint, setHint] = useState<string | null>(null); // değişim: ilk gönderinin kargo firması (öneri)
+  const [phoneEdit, setPhoneEdit] = useState<string | null>(null); // alıcı telefonunu düzelt (2026-11-29)
   const api = useCallback((body: Record<string, unknown>) => call(exchange ? { ...body, exchange: true } : body), [exchange]);
   useEffect(() => { if (order && !active) call({ op: "info" }).then((j) => setActive({ provider: j.provider, name: j.name, available: j.available || [] })).catch(() => {}); }, [order, active]);
 
@@ -132,7 +134,18 @@ export default function KargonomiDialog({ order, onClose, onChanged, exchange = 
             <div className="bg-slate-50 border rounded-lg p-3 text-xs text-muted-foreground space-y-0.5">
               <p className="font-semibold text-slate-700">{addr.name}</p>
               <p>{addr.address}</p>
-              <p>{addr.district && `${addr.district}, `}{addr.city} · {addr.phone}</p>
+              <p>{addr.district && `${addr.district}, `}{addr.city} · {addr.phone}
+                {!exchange && !o.kargonomi_confirmed_at && !o.kargonomi_tracking_code && phoneEdit === null && (
+                  <button type="button" className="ml-2 underline text-purple-700 font-semibold" data-kargo-phone-edit onClick={() => setPhoneEdit(normalizeTrPhone(addr.phone))}>Telefonu düzelt</button>
+                )}
+              </p>
+              {phoneEdit !== null && (
+                <div className="flex items-center gap-2 pt-2">
+                  <Input value={phoneEdit} inputMode="numeric" placeholder="5XX XXX XX XX" className="h-9 bg-white" onChange={(e) => setPhoneEdit(normalizeTrPhone(e.target.value))} />
+                  <Button size="sm" disabled={!!busy || !isTrPhone(phoneEdit)} onClick={async () => { await run("phone", { op: "set_phone", phone: phoneEdit }); setPhoneEdit(null); }}>Kaydet</Button>
+                  <Button size="sm" variant="outline" onClick={() => setPhoneEdit(null)}>Vazgeç</Button>
+                </div>
+              )}
             </div>
 
             {o.kargonomi_tracking_code ? (

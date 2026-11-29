@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeTrPhone, isTrPhone } from "@/lib/phone";
 import { useBotTrap } from "@/components/BotTrap";
 import { useEffect, useState, useRef } from "react";
 import { useCartStore } from "@/store/useCartStore";
@@ -305,7 +306,7 @@ export default function CheckoutPage() {
     if (!personalInfo.firstName.trim()) e.firstName = true;
     if (!personalInfo.lastName.trim()) e.lastName = true;
     if (isGuest) {
-      if (guestAddr.phone.length !== 10) e.phone = true;
+      if (!isTrPhone(guestAddr.phone)) e.phone = true; // başta 0 yazılsa da son rakam kesilmez (src/lib/phone.ts)
       if (!guestAddr.city) e.city = true;
       if (!guestAddr.district) e.district = true;
       if (!guestAddr.addressDetail.trim()) e.address = true;
@@ -893,7 +894,7 @@ export default function CheckoutPage() {
                        <Input
                          type="tel" inputMode="numeric"
                          value={guestAddr.phone}
-                         onChange={(e) => { setGuestAddr({ ...guestAddr, phone: e.target.value.replace(/\D/g, "").slice(0, 10) }); clearErr("phone"); }}
+                         onChange={(e) => { setGuestAddr({ ...guestAddr, phone: normalizeTrPhone(e.target.value) }); clearErr("phone"); }}
                          placeholder="5XX XXX XX XX"
                          className={cn("h-12 rounded-2xl bg-white border-slate-200 font-bold tracking-wide", errCls("phone"))}
                        />
