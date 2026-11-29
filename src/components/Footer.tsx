@@ -7,6 +7,21 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useBotTrap } from "@/components/BotTrap";
+import { SOCIAL_LINKS } from "@/config/social";
+
+// Marka simgeleri satır içi SVG (lucide marka ikonlarını kaldırdı)
+function SocialIcon({ name }: { name: string }) {
+  if (name === "instagram") return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.4H8v3h2.6V21h2.9z" />
+    </svg>
+  );
+}
 
 // Bülten kaydı (ana sayfadaki DesktopFooter ile aynı uç: /api/newsletter + bot tuzağı)
 function NewsletterForm() {
@@ -55,10 +70,12 @@ export default function Footer() {
             Doğal ayak anatomisini koruyan, sıfır düşüş ve geniş burun tasarımlı barefoot ayakkabılarla yeri hissedin.
           </p>
           <div className="flex gap-4">
-             {/* Social placeholders - in a real app these would be icons */}
-             <div className="w-10 h-10 rounded-xl bg-slate-200 hover:bg-olive-600 hover:text-white transition-all cursor-pointer flex items-center justify-center font-black italic">f</div>
-             <div className="w-10 h-10 rounded-xl bg-slate-200 hover:bg-olive-600 hover:text-white transition-all cursor-pointer flex items-center justify-center font-black italic">ig</div>
-             <div className="w-10 h-10 rounded-xl bg-slate-200 hover:bg-olive-600 hover:text-white transition-all cursor-pointer flex items-center justify-center font-black italic">x</div>
+            {SOCIAL_LINKS.map((s) => (
+              <a key={s.key} href={s.url} target="_blank" rel="noopener noreferrer" aria-label={s.label} title={s.label} data-footer-social={s.key}
+                className="w-10 h-10 rounded-xl bg-slate-200 text-slate-700 hover:bg-olive-600 hover:text-white transition-all flex items-center justify-center">
+                <SocialIcon name={s.key} />
+              </a>
+            ))}
           </div>
         </div>
         

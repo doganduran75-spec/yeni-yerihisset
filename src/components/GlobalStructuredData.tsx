@@ -9,6 +9,7 @@ const safeJsonLd = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 import { getCompany } from "@/lib/static-pages";
 import { TRIAL_DAYS } from "@/lib/order-next-step";
+import { SOCIAL_LINKS } from "@/config/social";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://yerihisset.com";
 
@@ -48,11 +49,7 @@ export default async function GlobalStructuredData() {
       width: 1200,
       height: 630,
     },
-    sameAs: [
-      // Sosyal medya profilleri eklenebilir:
-      // "https://www.instagram.com/yerihisset",
-      // "https://www.facebook.com/yerihisset",
-    ],
+    sameAs: SOCIAL_LINKS.map((s) => s.url),
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "customer service",

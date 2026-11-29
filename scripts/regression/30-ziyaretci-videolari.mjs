@@ -66,6 +66,13 @@ export default {
       t.add(/giftBadgeCategories\(/.test(sf) && /gift_product:products!gift_product_id/.test(sf) && exp.test(sf) && /giftInStockCount\(g\)/.test(gp) && exp.test(gp) ? "ok" : "fail",
         "Kart rozeti ve ürün sayfası hediye kutusu aynı kural (görünür + stokta + süresi geçmemiş)");
     });
+    // Footer sosyal medya (kullanıcı 2026-11-29): "f / ig / x" yazılı, bağlantısız kutular yerine simge + gerçek hesap; X yok
+    await t.part("Footer sosyal medya", async () => {
+      const ft = rd("src/components/Footer.tsx"), so = rd("src/config/social.ts"), sd = rd("src/components/GlobalStructuredData.tsx");
+      t.add(/instagram\.com\/yerihisset"/.test(so) && /facebook\.com\/YeriHisset\.com"/.test(so) && !/twitter|x\.com/.test(so)
+        && /SOCIAL_LINKS\.map/.test(ft) && /data-footer-social/.test(ft) && !/italic">(f|ig|x)<\/div>/.test(ft)
+        && /sameAs: SOCIAL_LINKS\.map/.test(sd) ? "ok" : "fail", "Footer: Instagram + Facebook simgeleri hesaplara gider (yazı / X yok); Google kurum bilgisinde aynı hesaplar");
+    });
     await t.part("Canlı alan adı izleniyor", async () => {
       const sh = rd("scripts/server-health.sh");
       t.add(/DOMAINS="\$\{HEALTH_DOMAINS:-yerihisset\.com dev\.yerihisset\.com\}"/.test(sh) ? "ok" : "fail", "Sunucu sağlık kontrolü canlı alan adını (yerihisset.com) da izler");
