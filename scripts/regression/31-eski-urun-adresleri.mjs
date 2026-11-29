@@ -1,0 +1,40 @@
+// ESKİ ÜRÜN / YAZI ADRESLERİ (kullanıcı 2026-11-29, Search Console verisi): Google'daki eski ürün bağlantılarının çoğu
+// (…-ddrst01 gibi sonda model kodu, Attipas'ta "cocuk-ayakkabisi" → "ilk-adim-ayakkabisi", değişen renk adları) ürün yerine
+// marka sayfasına düşüyordu; adı değişen eski yazılar (ör. "barefoot-bir-ciplak-ayaklinin-ozgecmisi", 1.868 gösterim, 1. sıra)
+// makale yerine Bilgi Bankası listesine. Eski bağlantıdaki numara (?attribute_pa_numara=44) yeni sayfada seçili açılır.
+import { readFileSync } from "node:fs";
+
+const rd = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+
+export default {
+  name: "Eski ürün / yazı adresleri doğru sayfaya",
+  async run(t) {
+    await t.part("Kural", async () => {
+      let L = null;
+      try { L = await import(new URL("../../src/lib/legacy-redirect.ts", import.meta.url)); } catch { /* eski Node */ }
+      if (!L) { t.add("warn", "Kural denenemedi", "Node TS yükleyemedi"); return; }
+      const first = (o, want) => L.legacyProductCandidates(o).includes(want);
+      const cases = [
+        ["dodura-barefoot-ayakkabi-premium-deri-siyah-turuncu-ddrst01", "dodura-barefoot-ayakkabi-premium-deri-siyah-turuncu"],
+        ["dodura-barefoot-ayakkabi-premium-deri-beyaz-beyaz-ddrbb01", "dodura-barefoot-ayakkabi-premium-deri-beyaz-beyaz-ddrbb01"],
+        ["attipas-cutie-barefoot-cocuk-ayakkabisi-gri-a17c", "attipas-cutie-barefoot-ilk-adim-ayakkabisi-gri"],
+        ["attipas-sports-barefoot-cocuk-ayakkabisi-gri-a20sp", "attipas-sports-barefoot-cocuk-ayakkabisi-gri"],
+        ["dodura-barefoot-babet-premium-deri-celik-siyah-ddrbcs01", "dodura-barefoot-babet-premium-deri-celik-siyah"],
+        ["dodura-barefoot-ayakkabi-premium-deri-mavi-naturel-ddrmn01", "dodura-barefoot-ayakkabi-premium-deri-mavi-naturel-ddrmk01"],
+        ["yerihisset-denge-bari-90cm", "yerihisset-denge-bari"],
+      ];
+      const bad = cases.filter(([o, w]) => !first(o, w)).map(([o]) => o);
+      const exactFirst = L.legacyProductCandidates("dodura-barefoot-ayakkabi-premium-deri-beyaz-beyaz-ddrbb01")[0] === "dodura-barefoot-ayakkabi-premium-deri-beyaz-beyaz-ddrbb01";
+      t.add(!bad.length && exactFirst ? "ok" : "fail", "Eski ürün adı → yeni ürün (model kodu atılır, ilk-adim adı, değişen renk adları)", bad.join(" · "));
+      t.add(L.LEGACY_POST_MAP["barefoot-bir-ciplak-ayaklinin-ozgecmisi"] === "/bilgi-bankasi/bir-ciplak-ayaklinin-ozgecmisi"
+        && L.LEGACY_POST_MAP["blog-2-ciplak-ayakli-yurume-sebepleri"] === "/bilgi-bankasi/ciplak-ayakli-yurume-sebepleri"
+        && L.LEGACY_POST_MAP["attipas-hakkinda-bilgi"] === "/marka/attipas" ? "ok" : "fail", "Adı değişen eski yazılar doğru makaleye");
+    });
+    await t.part("Yönlendirme ucu", async () => {
+      const lib = rd("src/lib/legacy-redirect.ts"), rt = rd("src/app/eski-adres/[...path]/route.ts");
+      t.add(/const cands = legacyProductCandidates\(slug\)/.test(lib) && /if \(LEGACY_POST_MAP\[slug\]\) return LEGACY_POST_MAP\[slug\]/.test(lib)
+        && /ilk-\?adim/.test(lib) && /attribute_pa_numara/.test(rt) && /\?beden=\$\{num\}/.test(rt) ? "ok" : "fail",
+        "Uç yeni kuralları kullanır; eski numara bağlantısı ?beden ile o numarayı seçer");
+    });
+  },
+};
