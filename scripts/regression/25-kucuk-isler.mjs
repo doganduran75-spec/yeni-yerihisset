@@ -90,5 +90,10 @@ export default {
       const sp = rd("src/components/admin/settings/StaticPagesTab.tsx");
       t.add(/boxRef\.current\?\.scrollIntoView/.test(sp) && /ref=\{boxRef\}/.test(sp) ? "ok" : "fail", "Ayarlar › Sayfalar: Düzenle'ye basınca düzenleyici ekrana kayar");
     });
+    // Yorum kaynağı etiketi (kullanıcı 2026-11-29): eski siteden gelen yorumda "Eski sitemizden" değil "yerihisset.com"
+    await t.part("Yorum kaynağı etiketi", async () => {
+      const ro = rd("src/config/review-origins.ts");
+      t.add(/eski_site: \{[^}]*badge: "yerihisset\.com"/.test(ro) && !/Eski sitemizden/.test(ro) ? "ok" : "fail", "Eski siteden gelen yorumun etiketi “yerihisset.com”");
+    });
   },
 };
