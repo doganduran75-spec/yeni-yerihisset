@@ -7,6 +7,7 @@ import { ibanNameMatches } from "@/lib/name-match";
 import { parseShip } from "@/lib/affiliate-commission";
 import { sendAdminCaseEmail, sendReturnRequestedEmail, sendExchangeRequestedEmail, RETURN_METHOD_LABEL } from "@/lib/after-sale-mail";
 import { autoInvoiceSiteOrder } from "@/lib/parasut-invoice";
+import { notifyFitOk } from "@/lib/telegram";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -68,6 +69,8 @@ export async function POST(req: NextRequest) {
     await sb.from("order_events").insert({ order_id: orderId, type: "note", note: "Müşteri: ayakkabı oldu 👍" });
     // Karar net → fatura kendiliğinden (müşteri beklemesin; hata siparişe yazılır)
     void autoInvoiceSiteOrder(sb, orderId, "müşteri “oldu” dedi");
+    // Telegram: "👍 Oldu" (yönetici müşteri adına işaretlediyse gönderilmez)
+    if (!view.admin) void notifyFitOk(sb, orderId);
     return NextResponse.json({ ok: true, fitStatus: "ok" });
   }
 

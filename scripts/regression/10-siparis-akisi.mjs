@@ -2034,6 +2034,11 @@ export default {
         // Talep mesajında ürün adı + numara + ürün kodu (2026-11-06)
         const tg = (await import("node:fs")).readFileSync(new URL("../../src/lib/telegram.ts", import.meta.url), "utf8");
         ok(/Talepteki ürünler/.test(tg) && /from\("product_variants"\)\.select\("id, sku"\)/.test(tg), "İade / değişim talebi mesajında ürün adı, numara ve ürün kodu var", "telegram.ts after_sale_request ürün satırı yok");
+        // Müşteri "oldu" dedi → Telegram "👍 Oldu" (kullanıcı 2026-11-30); yönetici müşteri adına işaretlerse gitmez, sipariş başına bir kez
+        const asr = (await import("node:fs")).readFileSync(new URL("../../src/app/api/after-sale/route.ts", import.meta.url), "utf8");
+        ok(/export async function notifyFitOk/.test(tg) && /on\(cfg, "after_sale_request"\)/.test(tg) && /fit_ok:\$\{orderId\}/.test(tg) && /o\.test\) return false/.test(tg)
+          && /if \(!view\.admin\) void notifyFitOk\(sb, orderId\)/.test(asr),
+          "Müşteri “oldu” deyince Telegram’a “👍 Oldu” gelir (iade / değişim konusuyla; yönetici işaretlerse ve test siparişinde gelmez)", "notifyFitOk bağlı değil");
         ok(k.includes("stok:1"), "Yeni stok talebi kuyruğa giriyor", k.join(" / "));
         const dl = await api("/api/admin/telegram", { token: F.admin.token, body: { op: "preview_daily" } });
         ok(dl.status === 200 && /Günlük özet/.test(dl.json?.text || "") && /Dünkü satış/.test(dl.json?.text || ""), "Günlük özet hazırlanıyor (dünkü satış + bekleyen işler)", why(dl));

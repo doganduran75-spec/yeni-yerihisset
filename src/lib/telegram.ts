@@ -19,7 +19,7 @@ type SB = any;
 export const TELEGRAM_TOPICS = [
   { key: "new_order", label: "Yeni sipariş", desc: "Sipariş no, müşteri, ürünler, stok kaçtan kaça düştü, siparişten sonra güncellenen entegrasyonlar", ready: true },
   { key: "stock_request", label: "Yeni stok talebi", desc: "Müşteri “stoğa gelince haber ver” dedi: ürün, numara, o numarayı bekleyen kişi sayısı (elle eklediğin hariç)", ready: true },
-  { key: "after_sale_request", label: "İade / değişim talebi", desc: "Müşteri siparişinde iade ya da değişim istedi: sebep, istenen numara, not", ready: true },
+  { key: "after_sale_request", label: "İade / değişim talebi + “oldu”", desc: "Müşteri siparişinde iade ya da değişim istedi (sebep, istenen numara, not) ya da “ayakkabı oldu” dedi (hangi ürün, numara)", ready: true },
   { key: "customer_message", label: "Müşteri mesajı", desc: "Müşteri sipariş ekranından mesaj yazdı", ready: true },
   { key: "integration_error", label: "Entegrasyon hatası", desc: "Paraşüt faturası, pazaryeri fatura yükleme, Trendyol işleme al, kargo (Basit Kargo / Kargonomi), pazaryeri stok, Google gönderimi hata verdi", ready: true },
   { key: "site_error", label: "Site hatası (müşteri)", desc: "Müşterinin karşılaştığı hata dakikasında: kart / havale başlatılamadı, ödeme başarısız ya da siparişle eşleşmedi, sayfa çöktü, sunucu hatası. Ayrıca gündüz saatlerinde ziyaretçi ödeme adımına geldiği halde 4 saattir site siparişi yoksa uyarı. Varsayılan açık", ready: true },
@@ -254,6 +254,19 @@ async function setState(sb: SB, key: string, value: string) {
 }
 const short = (s: unknown, n = 160) => esc(String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n));
 const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+
+/** Müşteri teslimden sonra “oldu” dedi (kullanıcı 2026-11-30: "telegram mesajı gelse çok iyi olur, merak ediyorum").
+ *  Konu: after_sale_request (iade / değişim ile aynı aç-kapa). Sipariş başına bir kez; test siparişi gönderilmez. */
+export async function notifyFitOk(sb: SB, orderId: string): Promise<boolean> {
+  const cfg = await getTelegramConfig(sb);
+  if (!on(cfg, "after_sale_request")) return false;
+  const o = await orderIdentity(sb, orderId);
+  if (!o || o.test) return false;
+  const { data: its } = await sb.from("order_items").select("title, variant_name, size_label, quantity").eq("order_id", orderId);
+  const lines = ((its as any[]) || []).map((r) => `• ${esc(r.title || "Ürün")}${(r.size_label || r.variant_name) ? ` · <b>${esc(r.size_label || r.variant_name)}</b>` : ""}${Number(r.quantity) > 1 ? ` · ${r.quantity} adet` : ""}`);
+  const text = ["👍 <b>Oldu</b> — müşteri ayakkabıdan memnun", `<b>${esc(o.no)}</b> — ${esc(o.name)}`, ...lines, "", `<a href="${o.link}">Siparişi aç</a>`].join("\n");
+  try { return await sendDirect(sb, cfg, "after_sale_request", text, `fit_ok:${orderId}`); } catch (e: any) { console.error("[telegram/fit_ok]", e?.message || e); return false; }
+}
 
 /** Sunucu sağlığı uyarısı (src/lib/server-health-alerts.ts — e-postayla aynı an). Gönderildiyse true. */
 export async function notifyServerAlert(sb: SB, subject: string, problems: { key: string; label: string; status: string; value: string; hint: string }[], fresh: string[] = []): Promise<boolean> {
