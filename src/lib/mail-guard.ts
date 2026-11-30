@@ -10,6 +10,7 @@
 // Ayar okunamazsa kilit KAPALI sayılmaz (güvenli taraf): yalnız yöneticilere gider.
 
 import nodemailer, { type SendMailOptions } from "nodemailer";
+import { tagEmailLinks } from "./email-utm";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createAdminClient } from "./supabase-admin";
 
@@ -130,6 +131,8 @@ export function createMailTransport(config: any, mode: { approved?: boolean } = 
         const kind = mailKind(opts);
         if (customers.length && !st.approvedKinds.has(kind)) return holdForApproval(opts, kind, customers);
       }
+      // Site bağlantılarına e-posta işareti (utm) — istatistikte kaynak "E-posta", kampanya = e-posta türü (src/lib/email-utm.ts)
+      if (typeof opts.html === "string") opts = { ...opts, html: tagEmailLinks(opts.html, mailKind(opts)) };
       try {
         const h: any = opts.headers;
         if (h && !Array.isArray(h) && TEMPLATE_HEADER in h) { const { [TEMPLATE_HEADER]: _k, ...rest } = h; void _k; opts = { ...opts, headers: rest }; }

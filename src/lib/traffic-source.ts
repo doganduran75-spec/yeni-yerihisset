@@ -6,7 +6,7 @@
 type SessionLike = { utm_source?: string | null; referrer?: string | null; landing_path?: string | null };
 type EventLike = { event_type?: string | null; created_at?: string | null };
 
-const UTM_NAMES: Record<string, string> = { ig: "Instagram", instagram: "Instagram", fb: "Facebook", facebook: "Facebook", google: "Google", "chatgpt.com": "ChatGPT", "perplexity.ai": "Perplexity" };
+const UTM_NAMES: Record<string, string> = { eposta: "E-posta", ig: "Instagram", instagram: "Instagram", fb: "Facebook", facebook: "Facebook", google: "Google", "chatgpt.com": "ChatGPT", "perplexity.ai": "Perplexity" };
 
 function refLabel(raw: string): string {
   let host = "";

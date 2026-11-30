@@ -27,6 +27,9 @@ export function captureAdSource() {
       landing: window.location.pathname.slice(0, 200), ts: Date.now(),
     };
     if (!src.utm_source && !src.fbclid && !src.gclid) return;
+    // E-postadaki bağlantı (utm_medium=email, src/lib/email-utm.ts) önceki reklam tıklamasının kimliğini silmesin:
+    // Meta / Google dönüşümü (fbclid → _fbc) reklama yazılmaya devam etsin; kaynak yine "son tıklama" (e-posta)
+    if (src.utm_medium === "email") { const prev = readSource(); if (prev) { src.fbclid ??= prev.fbclid; src.gclid ??= prev.gclid; } }
     window.localStorage.setItem(KEY, JSON.stringify(src));
   } catch { /* takip kritik değil */ }
 }
