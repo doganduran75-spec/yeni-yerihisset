@@ -62,10 +62,14 @@ export default function Navbar({ variant = "default" }: NavbarProps) {
     );
   }
 
+  // Dış kabuk sabit yükseklikte (h-16 md:h-24) yapışkan durur; menü yalnız İÇİNDE kısalır. Menü akışta kısalınca sayfa
+  // 32 px yukarı kayıyor, tarayıcı kaydırmayı geri çekiyor, menü yine uzuyordu → 20–50 px aralığında titreme
+  // (kullanıcı 2026-11-30, masaüstü video). Kısalınca açılan boşluk tıklamayı geçirir (pointer-events-none).
   return (
+    <div className="sticky top-0 z-50 h-16 md:h-24 pointer-events-none" data-navbar-shell>
     <header
       className={cn(
-        "sticky top-0 z-50 transition-all duration-300 border-b",
+        "relative pointer-events-auto transition-all duration-300 border-b",
         // Mobil her zaman kompakt (h-16); masaüstünde üstteyken uzun, kaydırınca kısalır
         scrolled ? "bg-white/90 backdrop-blur-md h-16" : "bg-white h-16 md:h-24"
       )}
@@ -172,5 +176,6 @@ export default function Navbar({ variant = "default" }: NavbarProps) {
         )}
       </div>
     </header>
+    </div>
   );
 }
