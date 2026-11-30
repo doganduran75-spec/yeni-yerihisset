@@ -71,3 +71,37 @@ En düşük tıklama oranı (çok gösterilip az tıklanan): Dodura Mercan-Beyaz
 
 - Search Console'daki "www" mülkünde 62 sayfa "yönlendirmeli", yalnız 6 parametreli adres dizinde (rapor 23.11, canlı öncesi) → www'li mülk artık anlamlı veri vermiyor; **alan adı mülkü** kurulunca birleşik görünecek. Kayıtlı site haritası eski `/wp-sitemap.xml` (son okuma Mart 2025) → yeni `https://yerihisset.com/sitemap.xml` eklenecek.
 - Search Console'da 2. en çok tıklanan sayfa (Dodura Siyah-Turuncu, 64 tıklama) Merchant'ta da 3. sırada → ana sayfa / reklam vitrini için güçlü aday; Babet Siyah-Siyah Merchant'ta 1. ama organik aramada görünmüyor (içerik / başlık fırsatı).
+
+---
+
+# Google Analytics (GA4) — 1 Oca – 30 Kas 2026 (eski WordPress sitesi)
+
+Kaynak: GA4 › Raporlar anlık görüntüsü dışa aktarımı (2026-11-30). Yeni site 29.11'de açıldı; ayardaki kimlik "G-" yerine
+mülk numarasıydı → **29.11'den sonra GA'ya veri gitmedi** (düzeltme: 32728b9, kullanıcı doğru ölçüm kimliğini girecek).
+
+- **50.061 kullanıcı**, 362 bin etkinlik, ortalama etkileşim 36 sn.
+- **Kaynak (ilk geliş):** Instagram reklam 24.320 (%49) · Facebook reklam 8.531 (%17) · Google Ads 6.312 (%13) ·
+  doğrudan 3.886 (%8) · Instagram organik 3.792 (%8) · **Google organik 2.119 (%4)** · ChatGPT ~60 · Gemini ~20.
+  → Trafiğin ~%80'i ücretli; reklam durunca ziyaret düşüyor (aylık yeni kullanıcı: Haz 14.264 · Ağu 8.096 · Eyl 5.828 ·
+  Eki 2.380 · Kas 1.325). Organik arama küçük ama ücretsiz → bölüm A'daki içerikler (ölçü / bebek numarası) uzun vadeli kazanç.
+- **Şehir:** İstanbul 15.927 · Ankara 6.481 · İzmir 4.790 · Bursa 2.401 · Antalya 1.695.
+- **Ana sayfa hemen çıkma %54** (reklamın açıldığı sayfa); ürün sayfalarında %5–25. Reklam doğrudan mağaza / ürün
+  sayfasına bağlanırsa (Ayarlar › Reklam linkleri) çıkma azalır.
+- **En çok görüntülenen ürünler:** Babet Koyu Yeşil-Krep 3.825 · Bot Siyah-Siyah 3.386 · Bot Koyu Kahve-Natürel 3.073 ·
+  Ayakkabı Koyu Yeşil-Krep 3.050 · Ayakkabı Siyah-Turuncu 2.903 · Babet Siyah-Siyah 2.549.
+- **iyzico dönüşü "yönlendirme" sayılıyor** (api.iyzipay.com 132 oturum, ode.iyzico.com 32) → satış iyzico'ya yazılıyor.
+  GA › Yönetici › Veri akışları › akış › Etiketleme ayarları › **İstenmeyen yönlendirmeler**: iyzipay.com, iyzico.com.
+- Dışa aktarımda satış / ciro yok (dönüşüm ölçümü bu rapora gelmiyor).
+
+## Üç kaynak birlikte (Search Console + Merchant + GA)
+
+| Bulgu | Neden önemli |
+|---|---|
+| **Babet Koyu Yeşil-Krep** GA'da en çok bakılan ürün (3.825), Merchant'ta tıklama oranı en düşüklerden (%0,19) | Ürün ilgi görüyor ama Google alışverişte görseli / başlığı çekmiyor → Merchant'taki ana görselini değiştir |
+| **Babet Siyah-Siyah** Merchant'ta 1. (251 tık), GA'da 6., organik aramada yok | Reklam/alışveriş ürünü; ürün sayfası metni arama için güçlendirilebilir |
+| **Siyah-Turuncu** üçünde de üst sıralarda | Vitrin / reklam görseli için en güvenli ürün |
+| Organik Google GA'da %4, Search Console'da ~100 tık/ay | İçerik (ölçü tablosu, bebek numarası, markalar) en ucuz büyüme yolu; ölçüm alan adı mülkünde |
+| Yapay zekâ (ChatGPT + Gemini) ~80 kullanıcı | Küçük ama var; SEO-GEO düzeltmeleri bunu büyütür |
+
+Yeni sitede kendi istatistiğimiz (Panel › İstatistik) çerez seçiminden bağımsız tüm ziyaretleri sayar; GA yalnız çerezi
+kabul edenleri görür (KVKK) — iki sayı birbirini tutmaz, bu beklenen durum.
