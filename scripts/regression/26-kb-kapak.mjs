@@ -37,6 +37,13 @@ export default {
       const adm = rd("src/components/admin/KBArticlesManager.tsx"), pick = rd("src/components/admin/KbCoverPicker.tsx");
       t.add(/<KbCoverPicker/.test(adm) && /cover_pos_y: clampPos\(cover\.cover_pos_y\)/.test(adm) && /<KbCover cover=\{cover\}/.test(pick) && /Sitede böyle görünecek/.test(pick) ? "ok" : "fail",
         "Panelde kapak seçimi + sitedeki kartın canlı önizlemesi, kayıtta saklanıyor");
+      // Kullanıcı 2026-11-30: eski siteden gelen küçük görsel (245 px) yazı genişliğine büyüyüp bulanıklaşıyordu; içerikteki
+      // bağlantısız dev Instagram / YouTube ikonları (eski sitenin sosyal medya kutusu) gizlenir.
+      const art = rd("src/app/bilgi-bankasi/[slug]/page.tsx");
+      t.add(/\.kb-content img \{ width: auto; height: auto; max-width: 100%;[^}]*margin: 1\.25em auto/.test(art) ? "ok" : "fail",
+        "Yazı içi görsel kendi boyundan büyütülmez (bulanıklaşmaz), ortalanır");
+      t.add(/img\[src\*="\/icon-instagram"\], \.kb-content img\[src\*="\/icon-youtube"\] \{ display: none; \}/.test(art) ? "ok" : "fail",
+        "Eski sitenin dev Instagram / YouTube ikonları yazıda görünmez");
     });
   },
 };
