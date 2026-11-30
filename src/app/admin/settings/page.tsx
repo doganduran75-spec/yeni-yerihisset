@@ -681,14 +681,14 @@ function SettingsPageInner() {
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Merchant Center ID</label>
-                <Input
-                  value={settings.gmc_merchant_id}
-                  onChange={(e) => set({ gmc_merchant_id: e.target.value })}
-                  placeholder="123456789"
-                />
-                <p className="text-xs text-muted-foreground">GMC Hesap Yönetimi &gt; Hesap Bilgileri'ndeki ID</p>
+              {/* Merchant Center no burada kaydedilmiyordu (kayıtta hariç tutulur; kullanıcı 2026-11-30 "girilmemiş mi, gizli mi?")
+                  — tek yeri Entegrasyonlar › Google Merchant (Merchant API) kartı */}
+              <div className="space-y-2" data-gmc-id-note>
+                <label className="text-sm font-medium">Merchant Center no</label>
+                <p className="text-xs text-muted-foreground rounded-lg border bg-slate-50 p-3">
+                  Besleme için gerekmez (Merchant Center beslemeyi adresinden okur). Anlık ürün gönderimi için no:
+                  Ayarlar › Entegrasyonlar › Google Merchant kartında girilir.
+                </p>
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Feed Gizli Anahtarı (Opsiyonel)</label>

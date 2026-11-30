@@ -45,6 +45,11 @@ export default {
       t.add(/\^G-\[A-Z0-9\]\{4,\}\$/.test(ga) && /data-ga-id-warning/.test(se) && /Google Analytics kimliği yanlış/.test(rd("scripts/regression.mjs")) ? "ok" : "fail",
         "“G-” ile başlamayan kimlik (ör. mülk numarası) panelde kırmızı uyarı, sitede yüklenmez, regresyonda HATA");
     });
+    await t.part("Merchant ayar kartı", async () => {
+      const se = rd("src/app/admin/settings/page.tsx");
+      t.add(/data-gmc-id-note/.test(se) && !/onChange=\{\(e\) => set\(\{ gmc_merchant_id/.test(se) ? "ok" : "fail",
+        "Genel ayarlardaki kaydedilmeyen Merchant no kutusu yerine Entegrasyonlar kartına yönlendirme");
+    });
     await t.part("Canlı kontrolleri kendiliğinden", async () => {
       const r = rd("scripts/regression.mjs");
       t.add(/const LIVE = process\.argv\.includes\("--canli"\)\s*\n\s*\|\| \/\^https\?:/.test(r) && /NEXT_PUBLIC_SITE_URL/.test(r.slice(r.indexOf("const LIVE"), r.indexOf("const QUICK"))) ? "ok" : "fail",
