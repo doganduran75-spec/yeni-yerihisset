@@ -36,7 +36,10 @@ const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
-const LIVE = process.argv.includes("--canli");
+// Canlı kontrolleri (e-posta kilidi, iyzico, arama motoru engeli, hukuki metin taslağı…): site adresi canlı alan adıysa
+// kendiliğinden açık — ayrıca --canli yazmaya gerek yok (kullanıcı 2026-11-30: "bendeki işleri azaltmak istiyorum").
+const LIVE = process.argv.includes("--canli")
+  || /^https?:\/\/(www\.)?yerihisset\.com\/?$/i.test(String(process.env.NEXT_PUBLIC_SITE_URL || "").trim());
 const QUICK = process.argv.includes("--hizli") || process.env.SKIP_FUNCTIONAL === "1";
 const results = [];
 let section = "";

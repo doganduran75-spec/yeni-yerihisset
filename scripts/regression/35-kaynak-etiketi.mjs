@@ -40,5 +40,11 @@ export default {
       t.add(/timeZone: "Europe\/Istanbul"/.test(rd("scripts/regression.mjs")) && /bitiş \$\{trNow\} \(TR\)/.test(rd("scripts/regression.mjs")) ? "ok" : "fail",
         "Sonuç satırında Türkiye saatiyle bitiş saati");
     });
+    await t.part("Canlı kontrolleri kendiliğinden", async () => {
+      const r = rd("scripts/regression.mjs");
+      t.add(/const LIVE = process\.argv\.includes\("--canli"\)\s*
+\s*\|\| \/\^https\?:/.test(r) && /NEXT_PUBLIC_SITE_URL/.test(r.slice(r.indexOf("const LIVE"), r.indexOf("const QUICK"))) ? "ok" : "fail",
+        "Site adresi canlı alan adıysa canlı kontrolleri her deploy'da çalışır (--canli gerekmez)");
+    });
   },
 };

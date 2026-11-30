@@ -19,11 +19,9 @@ cevaplamak. Üç katman var; sıkça yapılan kısım otomatik, elle yapılanlar
 cd /opt/yerihisset-app && node scripts/regression.mjs
 ```
 
-Canlıya geçiş günü (e-posta kilidi kapalı, iyzico canlı, arama motoru engeli kalkmış olmalı):
-
-```bash
-node scripts/regression.mjs --canli
-```
+Canlı kontrolleri (e-posta kilidi kapalı, iyzico canlı, arama motoru engeli kalkmış olmalı): site adresi
+(`NEXT_PUBLIC_SITE_URL`) `https://yerihisset.com` ise her deploy'daki regresyonda **kendiliğinden** çalışır (2026-11-30);
+ayrıca `--canli` yazmaya gerek yok (test sitesinde elle zorlamak için hâlâ geçerli).
 
 **Çıktı:** her bölüm tek satır. Sorun yoksa `PASS`; varsa ✗ HATA / ! uyarı, açıklamasıyla.
 En altta `SONUÇ: ✓ PASS` ya da `✗ N HATA`. **HATA varsa çıktıyı Claude'a ilet.** Uyarılar acil değildir.
