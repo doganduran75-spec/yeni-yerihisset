@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/lib/supabase";
-import { ServerCog, CheckCircle2, AlertTriangle, XCircle, Loader2, ChevronDown, ChevronUp, Copy, Check as CheckIcon, LifeBuoy } from "lucide-react";
+import { ServerCog, CheckCircle2, AlertTriangle, XCircle, Loader2, ChevronDown, ChevronUp, Copy, Check as CheckIcon, LifeBuoy, History as HistoryIcon } from "lucide-react";
 
 type Check = { key: string; label: string; status: "ok" | "warn" | "fail"; value: string; hint: string };
 
@@ -108,8 +108,126 @@ function Guide({ c }: { c: Check }) {
   );
 }
 
+// ── SON 24 SAAT (kullanıcı 2026-11-30: "farklı günlerde bakıp senden analiz isteyebilirim") ──
+// 15 dakikalık ölçümler: işlemci ve bellek için tek seriden çubuk grafik (tek eksen, %0–100), gün içindeki uyarılar,
+// müşterinin gördüğü site hataları ve "Analiz için kopyala" (Claude'a yapıştırılacak düz metin). src/lib/server-health.ts
+type HPoint = { t: string; status: "ok" | "warn" | "fail"; cpu: number | null; mem: number | null; disk: number | null; issues: string[] };
+type History = { points: HPoint[]; siteErrors: { total: number; byKind: { kind: string; label: string; count: number }[]; recent: { t: string; label: string; path: string }[] } };
+const hm = (iso: string) => new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Istanbul" });
+const dt = (iso: string) => new Date(iso).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Istanbul" });
+
+/** Aynı uyarının art arda gelen ölçümlerini tek satırda topla: "05:15–08:45 · Güncellemeler: …" */
+function issueSpans(points: HPoint[]): { from: string; to: string; text: string; n: number }[] {
+  const out: { from: string; to: string; text: string; n: number }[] = [];
+  const open = new Map<string, { from: string; to: string; text: string; n: number }>();
+  for (const p of points) {
+    const now = new Set(p.issues);
+    for (const [k, v] of open) if (!now.has(k)) { out.push(v); open.delete(k); }
+    for (const i of p.issues) { const o = open.get(i); if (o) { o.to = p.t; o.n++; } else open.set(i, { from: p.t, to: p.t, text: i, n: 1 }); }
+  }
+  for (const v of open.values()) out.push(v);
+  return out.sort((a, b) => a.from.localeCompare(b.from));
+}
+
+function historyText(h: History): string {
+  const L: string[] = [`Sunucu — son 24 saat (${h.points.length} ölçüm, 15 dk'da bir; saat TR)`, "saat | işlemci % | bellek % | disk % | uyarı"];
+  for (const p of h.points) L.push(`${hm(p.t)} | ${p.cpu ?? "-"} | ${p.mem ?? "-"} | ${p.disk ?? "-"} | ${p.issues.join(" ; ")}`);
+  L.push("", `Site hataları (müşteri): ${h.siteErrors.total}`);
+  for (const k of h.siteErrors.byKind) L.push(`- ${k.label}: ${k.count}`);
+  for (const r of h.siteErrors.recent) L.push(`  ${dt(r.t)} ${r.label} ${r.path}`);
+  return L.join("\n");
+}
+
+function Bars({ points, pick, label }: { points: HPoint[]; pick: (p: HPoint) => number | null; label: string }) {
+  const vals = points.map(pick);
+  const nums = vals.filter((v): v is number => v !== null);
+  const max = nums.length ? Math.max(...nums) : null;
+  const maxAt = max !== null ? points[vals.indexOf(max)] : null;
+  const avg = nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : null;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between text-[11px] text-slate-500 mb-1">
+        <span className="font-semibold text-slate-700">{label}</span>
+        <span>ort. %{avg ?? "-"} · en yüksek %{max ?? "-"}{maxAt ? ` (${hm(maxAt.t)})` : ""}</span>
+      </div>
+      <div className="relative h-14 rounded-md bg-slate-50 border border-slate-100 overflow-hidden" role="img" aria-label={`${label}: ortalama %${avg ?? "-"}, en yüksek %${max ?? "-"}`}>
+        {/* %90 uyarı çizgisi */}
+        <div className="absolute inset-x-0 border-t border-dashed border-amber-300" style={{ top: "10%" }} />
+        <div className="absolute inset-0 flex items-end gap-px px-px">
+          {points.map((p, i) => {
+            const v = vals[i];
+            const tone = v === null ? "bg-slate-200" : v >= 90 ? "bg-red-500" : v >= 70 ? "bg-amber-400" : "bg-emerald-500/70";
+            return (
+              <div key={p.t} className="group relative flex-1 h-full flex items-end" title={`${hm(p.t)} · %${v ?? "-"}`}>
+                <div className={`w-full rounded-t-[2px] ${tone} group-hover:opacity-70`} style={{ height: `${Math.max(2, Math.min(100, v ?? 0))}%` }} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {points.length > 0 && (
+        <div className="flex justify-between text-[10px] text-slate-400 mt-0.5"><span>{hm(points[0].t)}</span><span>{hm(points[points.length - 1].t)}</span></div>
+      )}
+    </div>
+  );
+}
+
+function Last24({ h }: { h: History }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const spans = issueSpans(h.points);
+  const cpus = h.points.map((p) => p.cpu).filter((v): v is number => v !== null);
+  const mems = h.points.map((p) => p.mem).filter((v): v is number => v !== null);
+  return (
+    <div className="rounded-xl border border-slate-100 p-2.5" data-server-history>
+      <button type="button" onClick={() => setOpen((v) => !v)} className="w-full flex items-center justify-between gap-2 text-xs text-slate-600 hover:text-slate-800">
+        <span className="flex items-center gap-1.5 font-semibold"><HistoryIcon size={13} /> Son 24 saat</span>
+        <span className="flex items-center gap-2 text-[11px] text-slate-500 text-right">
+          işlemci en çok %{cpus.length ? Math.max(...cpus) : "-"} · bellek en çok %{mems.length ? Math.max(...mems) : "-"} · {spans.length} uyarı · {h.siteErrors.total} site hatası
+          {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </span>
+      </button>
+      {open && (
+        <div className="mt-2.5 space-y-3">
+          {h.points.length === 0 ? <p className="text-xs text-slate-500">Son 24 saatte ölçüm yok.</p> : (
+            <>
+              <Bars points={h.points} pick={(p) => p.cpu} label="İşlemci" />
+              <Bars points={h.points} pick={(p) => p.mem} label="Bellek" />
+            </>
+          )}
+          <div>
+            <p className="text-[11px] font-semibold text-slate-700 mb-1">Uyarılar</p>
+            {spans.length === 0 ? <p className="text-xs text-slate-500">Yok — gün boyu sağlıklı.</p> : (
+              <ul className="space-y-1">
+                {spans.map((x, i) => (
+                  <li key={i} className="flex gap-2 text-xs"><AlertTriangle size={13} className="text-amber-500 shrink-0 mt-0.5" />
+                    <span><b className="text-slate-700">{hm(x.from)}{x.to !== x.from ? `–${hm(x.to)}` : ""}</b> <span className="text-slate-600">{x.text}</span></span></li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold text-slate-700 mb-1">Müşterinin gördüğü site hataları</p>
+            {h.siteErrors.total === 0 ? <p className="text-xs text-slate-500">Yok.</p> : (
+              <ul className="space-y-0.5 text-xs text-slate-600">
+                {h.siteErrors.byKind.map((k) => <li key={k.kind}>{k.label}: <b>{k.count}</b></li>)}
+                {h.siteErrors.recent.map((r, i) => <li key={`r${i}`} className="text-[11px] text-slate-400">{dt(r.t)} · {r.label}{r.path ? ` · ${r.path}` : ""}</li>)}
+              </ul>
+            )}
+          </div>
+          <button type="button" onClick={() => { navigator.clipboard?.writeText(historyText(h)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); }}
+            className="flex items-center gap-1.5 rounded-md border bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" data-history-copy>
+            {copied ? <><CheckIcon size={13} className="text-emerald-600" /> Kopyalandı</> : <><Copy size={13} /> Analiz için kopyala</>}
+          </button>
+          <p className="text-[10px] text-slate-400">Kopyalanan metni Claude&apos;a yapıştırıp “bunu analiz et” demen yeterli.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ServerHealthCard() {
-  const [d, setD] = useState<{ status: "ok" | "warn" | "fail"; checkedAt: string | null; checks: Check[] } | null>(null);
+  const [d, setD] = useState<{ status: "ok" | "warn" | "fail"; checkedAt: string | null; checks: Check[]; history?: History | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [showOk, setShowOk] = useState(false);
 
@@ -182,6 +300,7 @@ export default function ServerHealthCard() {
                 ))}
               </div>
             )}
+            {d.history && <Last24 h={d.history} />}
             <p className="text-[11px] text-slate-400">
               {d.checkedAt
                 ? `Son kontrol: ${new Date(d.checkedAt).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })} (${ago(d.checkedAt)}) · 15 dakikada bir`

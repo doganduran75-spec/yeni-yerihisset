@@ -88,3 +88,55 @@ export async function getServerHealth(sb: any): Promise<ServerHealth> {
 export function alertKeys(h: ServerHealth): string[] {
   return h.checks.filter((c) => c.status === "fail" || c.alert).map((c) => c.key).sort();
 }
+
+// ── SON 24 SAAT (kullanıcı 2026-11-30: "bugün sunucuda ne yaşanmış … farklı günlerde bakıp senden analiz isteyebilirim") ──
+// server_health_runs (15 dk'da bir) → saat saat işlemci / bellek / disk + gün içindeki uyarılar; client_errors → müşterinin
+// gördüğü site hataları. Pano › Ayarlar › Sistem › Sunucu Sağlığı kartında grafik + "Analiz için kopyala".
+export type HistoryPoint = { t: string; status: HealthStatus; cpu: number | null; mem: number | null; disk: number | null; issues: string[] };
+export type ServerHistory = {
+  points: HistoryPoint[];
+  siteErrors: { total: number; byKind: { kind: string; label: string; count: number }[]; recent: { t: string; label: string; path: string }[] };
+};
+
+const SITE_ERROR_LABELS: Record<string, string> = {
+  checkout: "Ödeme başlatılamadı", payment_failed: "Kart ödemesi başarısız", payment_unmatched: "Ödeme alındı, sipariş bulunamadı",
+  crash: "Sayfa çöktü", server: "Sunucu hatası", stock: "Stok", after_sale: "İade / değişim", other: "Diğer",
+};
+
+/** "%45 (0.9 / 2 çekirdek)" → 45 (saf — regresyon) */
+export function pctOf(value: unknown): number | null {
+  const m = String(value ?? "").match(/%\s?(\d{1,4})/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Bir sağlık çalışmasını grafik noktasına çevir (saf — regresyon) */
+export function historyPoint(run: { created_at: string; status?: string | null; checks?: unknown }): HistoryPoint {
+  const checks = (Array.isArray(run.checks) ? run.checks : []) as HealthCheck[];
+  const v = (k: string) => pctOf(checks.find((c) => c?.key === k)?.value);
+  return {
+    t: run.created_at,
+    status: (["ok", "warn", "fail"].includes(String(run.status)) ? run.status : "ok") as HealthStatus,
+    cpu: v("load"), mem: v("memory"), disk: v("disk"),
+    issues: checks.filter((c) => c && c.status !== "ok").map((c) => `${c.label}: ${String(c.value || "").slice(0, 90)}`),
+  };
+}
+
+export async function getServerHistory(sb: any, hours = 24): Promise<ServerHistory> {
+  const since = new Date(Date.now() - hours * 3600_000).toISOString();
+  const [{ data: runs }, { data: errs }] = await Promise.all([
+    sb.from("server_health_runs").select("created_at, status, checks").gte("created_at", since).order("created_at").limit(400),
+    sb.from("client_errors").select("kind, created_at, path, message").gte("created_at", since).order("created_at", { ascending: false }).limit(500),
+  ]);
+  // Regresyon testinin bilerek ürettiği hatalar sayılmaz
+  const real = ((errs as any[]) || []).filter((e) => !/REGRESYON/i.test(String(e.message || "")));
+  const byKind = new Map<string, number>();
+  for (const e of real) byKind.set(e.kind, (byKind.get(e.kind) || 0) + 1);
+  return {
+    points: ((runs as any[]) || []).map(historyPoint),
+    siteErrors: {
+      total: real.length,
+      byKind: [...byKind.entries()].sort((a, b) => b[1] - a[1]).map(([kind, count]) => ({ kind, label: SITE_ERROR_LABELS[kind] || kind, count })),
+      recent: real.slice(0, 5).map((e) => ({ t: e.created_at, label: SITE_ERROR_LABELS[e.kind] || e.kind, path: String(e.path || "").slice(0, 80) })),
+    },
+  };
+}
