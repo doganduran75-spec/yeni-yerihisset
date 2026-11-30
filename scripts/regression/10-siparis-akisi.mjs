@@ -674,6 +674,25 @@ export default {
           const n0 = await cust(pend.json.orderId, { action: "ok" });
           ok(n0.status === 400, "Teslim edilmemiş siparişte 'oldu' denemiyor", why(n0));
         }
+        // Deneme süreci yalnız ayakkabıda (kullanıcı 2026-11-30, MIG 20261213): yalnız YeriHisset ürünü olan sipariş teslimde
+        // "deniyor" olmaz → "oldu mu?" kutusu / hatırlatma / 14 gün takibi yok; Dodura / Attipas / markasız ürün varsa olur
+        if (pend.json?.orderId) {
+          const pid = lit(pend.json.orderId);
+          const tr = sql(`BEGIN;
+            UPDATE public.orders SET shipment_status = 'delivered' WHERE id = ${pid};
+            SELECT 'ayakkabi:' || coalesce(fit_status, '-') FROM public.orders WHERE id = ${pid};
+            ROLLBACK;
+            BEGIN;
+            UPDATE public.products SET brand_id = (SELECT id FROM public.brands WHERE slug = 'yerihisset')
+              WHERE id IN (SELECT product_id FROM public.order_items WHERE order_id = ${pid});
+            UPDATE public.orders SET shipment_status = 'delivered' WHERE id = ${pid};
+            SELECT 'yerihisset:' || coalesce(fit_status, '-') FROM public.orders WHERE id = ${pid};
+            ROLLBACK;`).flat().map(String).filter((x) => /^(ayakkabi|yerihisset):/.test(x));
+          ok(tr.includes("ayakkabi:trial") && tr.includes("yerihisset:-"), "Teslimde “oldu mu?” süreci yalnız ayakkabıda (yalnız YeriHisset ürünü olan siparişte başlamaz)", tr.join(" / "));
+          const nt = (await import("node:fs")).readFileSync(new URL("../../src/lib/notifications.ts", import.meta.url), "utf8");
+          ok(/order\.fit_status === "trial"[^\n]*fitBoxHtml\(order\.id\) : returnLineHtml\(order\.id\)/.test(nt) && /delivered_at, fit_status,/.test(nt),
+            "Teslim e-postası: ayakkabıda “oldu mu?” kutusu, yalnız YeriHisset ürününde kısa iade / değişim satırı", "notifications.ts kuralı yok");
+        }
 
         // ── Oldu ──
         const A = await delivered();

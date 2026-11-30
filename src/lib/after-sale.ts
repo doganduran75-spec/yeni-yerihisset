@@ -168,6 +168,14 @@ export async function exchangeOptions(orderId: string, itemId: string, dir: "up"
  * Teslim e-postasına eklenen kutu: acele etmeden evde dene + Oldu / Değişim / İade düğmeleri.
  * Metin canlıya almadan önce kullanıcıyla gözden geçirilecek (go-live listesi).
  */
+/** Deneme süreci olmayan sipariş (yalnız YeriHisset ürünü — ayakkabı değil; MIG 20261213): teslim e-postasında "oldu mu?" yerine
+ *  yalnız kısa iade / değişim satırı (14 günlük cayma hakkı bağlantısı). Kullanıcı 2026-11-30. */
+export function returnLineHtml(orderId: string): string {
+  return `
+    <p style="margin:18px 0 0;font-size:13px;color:#64748b;line-height:1.6;text-align:center">Bir sorun olursa
+      <a href="${afterSaleUrl(orderId)}" style="color:#4d7c0f;font-weight:700">iade ve değişim için buraya tıkla</a> (${TRIAL_DAYS} gün).</p>`;
+}
+
 export function fitBoxHtml(orderId: string): string {
   const btn = (href: string, label: string, bg: string, fg = "#fff", border = bg) =>
     `<a href="${href}" style="display:inline-block;margin:4px;background:${bg};color:${fg};border:1px solid ${border};text-decoration:none;padding:11px 18px;border-radius:12px;font-weight:700;font-size:14px">${label}</a>`;

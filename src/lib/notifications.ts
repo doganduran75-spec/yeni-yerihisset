@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto";
 import { createMailTransport, isTestEmail, mailRedirectActive, TEMPLATE_HEADER } from "./mail-guard";
 import { consentUrl } from "./marketing-consent";
-import { fitBoxHtml } from "./after-sale";
+import { fitBoxHtml, returnLineHtml } from "./after-sale";
 import { afterSaleHere } from "./order-next-step";
 import { cancelReason } from "./cancel-reasons";
 import { applyHavalePending, orderStepsHtml } from "./havale-email";
@@ -336,7 +336,7 @@ export async function sendOrderNotification(
   // 1. Sipariş + ilişkileri EMBED'SİZ getir (self-host PostgREST embed kırılgan)
   const { data: order, error: orderError } = await (supabase
     .from("orders")
-    .select("id, order_number, total_amount, status, created_at, shipping_address, payment_method, user_id, channel, payment_status, refunded_amount, refund_method, credit_used, auto_expired, import_source, kargonomi_shipment_id, kargonomi_tracking_code, delivered_at, cancel_reason, cancel_customer_note, iyzico_payment_id, shipment_status, cargo_tracking_number, parasut_pdf_path, parasut_invoice_no, invoice_emailed_at")
+    .select("id, order_number, total_amount, status, created_at, shipping_address, payment_method, user_id, channel, payment_status, refunded_amount, refund_method, credit_used, auto_expired, import_source, kargonomi_shipment_id, kargonomi_tracking_code, delivered_at, fit_status, cancel_reason, cancel_customer_note, iyzico_payment_id, shipment_status, cargo_tracking_number, parasut_pdf_path, parasut_invoice_no, invoice_emailed_at")
     .eq("id", context.orderId)
     .maybeSingle() as any) as { data: any; error: any };
 
@@ -508,8 +508,10 @@ export async function sendOrderNotification(
   }
   // Teslim edildi: "acele yok, evde dene — oldu mu?" + Oldu / Değişim / İade (site siparişi; src/lib/after-sale.ts)
   // (E-posta denemesinde eski siteden aktarılmış sipariş seçilse de kutu görünür — gerçek site siparişindeki hâli)
+  // Yalnız denenecek ürün (ayakkabı) varsa (fit_status 'trial' — teslim tetikleyicisi, MIG 20261213); yalnız YeriHisset
+  // ürünü olan siparişte "oldu mu?" sorulmaz, kısa iade / değişim satırı (kullanıcı 2026-11-30)
   if (trigger === "order_delivered" && (afterSaleHere(order) || ((order.channel || "site") === "site" && mailRedirectActive()))) {
-    bodyHtml += fitBoxHtml(order.id);
+    bodyHtml += (order.fit_status === "trial" || (!afterSaleHere(order) && mailRedirectActive())) ? fitBoxHtml(order.id) : returnLineHtml(order.id);
   }
   // Mesafeli Sözleşmeler Yönetmeliği: sözleşme + ön bilgilendirme tüketiciye kalıcı veri saklayıcısıyla (e-posta)
   // iletilmeli → site siparişinin onay e-postasına sözleşme bağlantıları (docs/HUKUKI-METINLER-NOTLAR.md C4)
