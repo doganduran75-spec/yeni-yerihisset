@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { sessionSource } from "@/lib/traffic-source";
 import {
   Activity, Globe, Layers, Footprints, Search, ShoppingCart, Ticket, CreditCard,
   MousePointerClick, ChevronDown, ChevronRight, Loader2,
@@ -96,7 +97,7 @@ export default function MemberJourney({ userId }: { userId: string }) {
                 <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
                   <span className="text-slate-600 font-medium">{new Date(s.started_at).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
                   <span className="text-slate-400">· {evs.length} adım</span>
-                  <span className="text-slate-400">· {s.utm_source || s.referrer || "doğrudan"}{s.utm_campaign ? ` / ${s.utm_campaign}` : ""}</span>
+                  <span className="text-slate-400">· {sessionSource(s)}{s.utm_campaign ? ` / ${s.utm_campaign}` : ""}</span>
                   {bought && <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-bold">satın aldı</span>}
                   {cartNoBuy && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-bold">sepette bıraktı</span>}
                 </div>

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
 import NoResultSearches, { fetchNoResultSearches } from "@/components/admin/NoResultSearches";
+import { sessionSource, isCrawlerSession } from "@/lib/traffic-source";
 import {
   Activity, Users, ShoppingCart, Ticket, Database, ChevronDown, ChevronRight,
   Globe, Loader2, MousePointerClick, Search, Footprints, Layers, CreditCard, Bot,
@@ -151,7 +152,11 @@ export default function AdminAnalyticsPage() {
     })();
   }, [period]);
 
-  const humanSessions = useMemo(() => sessions.filter((s) => showBots || !s.is_bot), [sessions, showBots]);
+  // Bot: tarayıcı kimliğinden (sunucu) ya da saniyede bir sayfa gezen hızlı tarayıcı (src/lib/traffic-source.ts)
+  const isBotS = (s: any) => !!s.is_bot || isCrawlerSession(eventsBySession[s.session_id] || []);
+  const humanSessions = useMemo(() => sessions.filter((s) => showBots || !isBotS(s)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sessions, showBots, eventsBySession]);
 
   // Özet
   const summary = useMemo(() => {
@@ -173,7 +178,7 @@ export default function AdminAnalyticsPage() {
   const campaigns = useMemo(() => {
     const map: Record<string, any> = {};
     for (const s of humanSessions) {
-      const src = s.utm_source || "(doğrudan/organik)";
+      const src = sessionSource(s);
       const camp = s.utm_campaign || "—";
       const key = src + " · " + camp;
       const row = (map[key] ??= { src, camp, sessions: 0, addToCart: 0, coupon: 0, purchases: 0, revenue: 0 });
@@ -197,7 +202,7 @@ export default function AdminAnalyticsPage() {
     return humanSessions.filter((s) => {
       const evs = eventsBySession[s.session_id] || [];
       if (kind === "member" && !s.user_id) return false;
-      if (kind === "source" && !s.utm_source) return false;
+      if (kind === "source" && sessionSource(s) === "doğrudan") return false;
       if (kind === "cart" && !evs.some((e) => e.event_type === "add_to_cart" || e.event_type === "quick_buy")) return false;
       if (kind === "purchase" && !evs.some((e) => e.event_type === "purchase")) return false;
       if (!needle) return true;
@@ -240,12 +245,12 @@ export default function AdminAnalyticsPage() {
         return {
           Başlangıç: new Date(s.started_at).toLocaleString("tr-TR"),
           Kişi: personName(s) || "anonim", "E-posta": pr?.email || "",
-          Kaynak: s.utm_source || "doğrudan", Kampanya: s.utm_campaign || "", "Gelinen site": s.referrer || "",
+          Kaynak: sessionSource(s), Kampanya: s.utm_campaign || "", "Gelinen site": s.referrer || "",
           "Giriş sayfası": s.landing_path || "", Adım: evs.length,
           "Sepete ekleme": evs.filter((e) => e.event_type === "add_to_cart" || e.event_type === "quick_buy").length,
           "Satın alma": evs.filter((e) => e.event_type === "purchase").length,
           "Ciro (₺)": evs.filter((e) => e.event_type === "purchase").reduce((a, e) => a + Number(e.meta?.value || 0), 0),
-          Cihaz: s.device || "", IP: s.ip || (s.consent === "rejected" ? "(reddetti — silindi)" : ""), "Çerez seçimi": consentTxt(s.consent), Bot: s.is_bot ? "evet" : "",
+          Cihaz: s.device || "", IP: s.ip || (s.consent === "rejected" ? "(reddetti — silindi)" : ""), "Çerez seçimi": consentTxt(s.consent), Bot: isBotS(s) ? "evet" : "",
         };
       }), "Ziyaretçiler");
       const steps: any[] = [];
@@ -424,9 +429,9 @@ export default function AdminAnalyticsPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           {name ? <Badge className="bg-olive-100 text-olive-700">{name}</Badge> : <span className="text-xs text-slate-400">anonim</span>}
-                          {s.is_bot && <Badge className="bg-amber-100 text-amber-700">bot</Badge>}
+                          {isBotS(s) && <Badge className="bg-amber-100 text-amber-700">bot</Badge>}
                           <Badge className={CONSENT_LABEL[s.consent]?.cls ?? "bg-slate-100 text-slate-500"}>{CONSENT_LABEL[s.consent]?.txt ?? "çerez: seçim yok"}</Badge>
-                          <span className="text-xs text-slate-500">{s.utm_source || s.referrer || "doğrudan"}{s.utm_campaign ? ` · ${s.utm_campaign}` : ""}</span>
+                          <span className="text-xs text-slate-500">{sessionSource(s)}{s.utm_campaign ? ` · ${s.utm_campaign}` : ""}</span>
                           {bought && <Badge className="bg-green-100 text-green-700">satın aldı</Badge>}
                         </div>
                         <p className="text-[11px] text-slate-400 truncate">{fmtTime(s.started_at)} · {evs.length} adım · {s.device || "?"} · IP {s.ip || (s.consent === "rejected" ? "silindi (reddetti)" : "—")}</p>

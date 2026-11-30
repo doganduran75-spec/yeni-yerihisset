@@ -853,7 +853,11 @@ async function main() {
   flush();
   // Özet
   const f = results.filter((r) => r.status === "fail"), w = results.filter((r) => r.status === "warn");
-  console.log(`\n== SONUÇ: ${f.length ? `✗ ${f.length} HATA` : "✓ PASS"}${w.length ? ` · ${w.length} uyarı` : ""} (${results.length} kontrol) ==`);
+  // Bitiş saati Türkiye saatiyle (sunucu UTC; kullanıcı 2026-11-30: deploy ne zaman bitti görünsün)
+  let trNow = "";
+  try { trNow = new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  catch { trNow = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 16).replace("T", " "); }
+  console.log(`\n== SONUÇ: ${f.length ? `✗ ${f.length} HATA` : "✓ PASS"}${w.length ? ` · ${w.length} uyarı` : ""} (${results.length} kontrol) · bitiş ${trNow} (TR) ==`);
   if (f.length) console.log("HATA var → bu çıktıyı Claude'a ilet.");
 
   try {
