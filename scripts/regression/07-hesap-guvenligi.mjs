@@ -54,6 +54,21 @@ export default {
         add(mv2?.json?.reason === "no-email-proof" && !!rb2.json?.access_token ? "ok" : "fail",
           "Şifreyle girilen oturum e-posta kanıtı sayılmıyor (başkasının oturumunu kapatamıyor)",
           `cevap ${JSON.stringify(mv2?.json)}; e-posta bağlantılı oturum HTTP ${rb2.status}`);
+
+        // Şifre sıfırlama e-postasındaki bağlantı sitenin kendisine dönüyor mu? (kullanıcı 2026-11-16 elle kontrol listesi:
+        // bağlantı yanlış siteye gitmişti). Supabase izin listesinde olmayan dönüş adresini sessizce kendi varsayılanına
+        // çevirir — e-posta gönderilmeden aynı bağlantı üretilip dönüş adresi okunur.
+        const site = String(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/+$/, "");
+        if (site) {
+          const gl3 = await auth("admin/generate_link", { method: "POST", service: true, body: { type: "recovery", email, redirect_to: `${site}/sifre-belirle` } });
+          const link = gl3.json?.action_link ?? gl3.json?.properties?.action_link ?? "";
+          let back = "";
+          try { back = new URL(link).searchParams.get("redirect_to") || ""; } catch { /* boş */ }
+          let same = false;
+          try { same = !!back && new URL(back).host === new URL(site).host && new URL(back).pathname.startsWith("/sifre-belirle"); } catch { /* boş */ }
+          add(same ? "ok" : "fail", "Şifre sıfırlama e-postasındaki bağlantı bu siteye döner",
+            same ? back : `dönüş: ${back || "(yok)"} — beklenen ${site}/sifre-belirle (Supabase GOTRUE_URI_ALLOW_LIST / SITE_URL)`);
+        }
       } finally {
         if (userId) drop(`id = ${lit(userId)}`);
       }
