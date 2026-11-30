@@ -18,6 +18,10 @@ export default {
       const hk = rd("src/app/hakkimizda/page.tsx");
       t.add(/data-principle-grid/.test(hk) && /principles\.length >= 5 \? "lg:grid-cols-5"/.test(hk) && !/lg:grid-cols-5 gap-4">\s*\n\s*\{principles\.map/.test(hk) ? "ok" : "fail",
         "Hakkımızda prensip kartları: sütun sayısı kart sayısı kadar");
+      const sp = rd("src/config/static-pages.ts");
+      const blk = sp.slice(sp.indexOf('"hakkimizda-bilgi": {'), sp.indexOf('"barefoot-nedir": {'));
+      t.add(/draftDefault: false/.test(blk) && !/\[[A-ZÇĞİÖŞÜa-zçğıöşü][^\]]{3,}\]/.test(blk.slice(blk.indexOf("body:"))) && (blk.match(/<h2>/g) || []).length === 4 ? "ok" : "fail",
+        "Hakkımızda › Ayakkabılarımız hakkında: 4 sekme dolu, köşeli parantezli not yok, yayında");
     });
   },
 };
