@@ -15,7 +15,8 @@ const getGaMeasurementId = unstable_cache(
         .select("ga_measurement_id")
         .limit(1)
         .single();
-      return data?.ga_measurement_id || null;
+      const id = String(data?.ga_measurement_id || "").trim();
+      return /^G-[A-Z0-9]{4,}$/i.test(id) ? id : null; // "G-" ile başlamayan (ör. mülk numarası) Google'a gitmez
     } catch {
       return null;
     }

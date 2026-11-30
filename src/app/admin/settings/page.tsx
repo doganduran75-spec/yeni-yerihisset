@@ -580,6 +580,12 @@ function SettingsPageInner() {
                 placeholder="G-XXXXXXXXXX"
                 className="max-w-sm"
               />
+              {/* Kullanıcı 2026-11-30: buraya mülk numarası (311161105) girilmişti — Google hiç veri almıyordu */}
+              {settings.ga_measurement_id.trim() && !/^G-[A-Z0-9]{4,}$/i.test(settings.ga_measurement_id.trim()) && (
+                <p className="text-xs font-semibold text-red-600" data-ga-id-warning>
+                  Bu bir ölçüm kimliği değil — “G-” ile başlamalı. Google Analytics › Yönetici › Veri akışları › web akışı › “Ölçüm kimliği”.
+                </p>
+              )}
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border text-xs text-slate-600 space-y-1">
               <p><strong>Email linklerine eklenen UTM parametreleri:</strong></p>

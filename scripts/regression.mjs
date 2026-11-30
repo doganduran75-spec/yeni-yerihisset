@@ -707,7 +707,10 @@ async function main() {
   st.contact || st.notify ? add("ok", "İletişim / bildirim e-postası", st.notify || st.contact)
     : add("fail", "İletişim e-postası boş", "yönetici bildirimleri gidecek adres yok → Ayarlar › Genel");
   st.bank === "true" ? add("ok", "Havale bilgisi") : add("fail", "Havale açık ama banka bilgisi boş");
-  st.ga ? add("ok", "Google Analytics kimliği", st.ga) : add("warn", "Google Analytics kimliği boş");
+  // Kullanıcı 2026-11-30: ölçüm kimliği yerine mülk numarası (311161105) girilmişti → Google hiç veri almıyordu
+  !st.ga ? add("warn", "Google Analytics kimliği boş")
+    : /^G-[A-Z0-9]{4,}$/i.test(st.ga.trim()) ? add("ok", "Google Analytics kimliği", st.ga)
+    : add("fail", "Google Analytics kimliği yanlış", `${st.ga} — “G-” ile başlamalı (Ayarlar › Google Analytics; GA › Yönetici › Veri akışları › Ölçüm kimliği)`);
   liveOnly(st.lock !== "true", "E-posta kilidi açık", "canlıda müşterilere e-posta gitmez → Ayarlar › Genel › E-posta Kilidi'ni kapat");
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "";
   /^https:\/\//.test(siteUrl) ? add("ok", "Site adresi") : add("fail", "Site adresi (NEXT_PUBLIC_SITE_URL) ayarlı değil / https değil", siteUrl || "boş");

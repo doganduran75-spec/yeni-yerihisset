@@ -40,10 +40,14 @@ export default {
       t.add(/timeZone: "Europe\/Istanbul"/.test(rd("scripts/regression.mjs")) && /bitiş \$\{trNow\} \(TR\)/.test(rd("scripts/regression.mjs")) ? "ok" : "fail",
         "Sonuç satırında Türkiye saatiyle bitiş saati");
     });
+    await t.part("Google Analytics kimliği", async () => {
+      const ga = rd("src/components/GoogleAnalytics.tsx"), se = rd("src/app/admin/settings/page.tsx");
+      t.add(/\^G-\[A-Z0-9\]\{4,\}\$/.test(ga) && /data-ga-id-warning/.test(se) && /Google Analytics kimliği yanlış/.test(rd("scripts/regression.mjs")) ? "ok" : "fail",
+        "“G-” ile başlamayan kimlik (ör. mülk numarası) panelde kırmızı uyarı, sitede yüklenmez, regresyonda HATA");
+    });
     await t.part("Canlı kontrolleri kendiliğinden", async () => {
       const r = rd("scripts/regression.mjs");
-      t.add(/const LIVE = process\.argv\.includes\("--canli"\)\s*
-\s*\|\| \/\^https\?:/.test(r) && /NEXT_PUBLIC_SITE_URL/.test(r.slice(r.indexOf("const LIVE"), r.indexOf("const QUICK"))) ? "ok" : "fail",
+      t.add(/const LIVE = process\.argv\.includes\("--canli"\)\s*\n\s*\|\| \/\^https\?:/.test(r) && /NEXT_PUBLIC_SITE_URL/.test(r.slice(r.indexOf("const LIVE"), r.indexOf("const QUICK"))) ? "ok" : "fail",
         "Site adresi canlı alan adıysa canlı kontrolleri her deploy'da çalışır (--canli gerekmez)");
     });
   },
