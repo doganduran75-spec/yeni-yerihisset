@@ -679,13 +679,13 @@ export default {
         if (pend.json?.orderId) {
           const pid = lit(pend.json.orderId);
           const tr = sql(`BEGIN;
-            UPDATE public.orders SET shipment_status = 'delivered' WHERE id = ${pid};
+            UPDATE public.orders SET payment_status = 'paid', shipment_status = 'delivered' WHERE id = ${pid};
             SELECT 'ayakkabi:' || coalesce(fit_status, '-') FROM public.orders WHERE id = ${pid};
             ROLLBACK;
             BEGIN;
             UPDATE public.products SET brand_id = (SELECT id FROM public.brands WHERE slug = 'yerihisset')
               WHERE id IN (SELECT product_id FROM public.order_items WHERE order_id = ${pid});
-            UPDATE public.orders SET shipment_status = 'delivered' WHERE id = ${pid};
+            UPDATE public.orders SET payment_status = 'paid', shipment_status = 'delivered' WHERE id = ${pid};
             SELECT 'yerihisset:' || coalesce(fit_status, '-') FROM public.orders WHERE id = ${pid};
             ROLLBACK;`).flat().map(String).filter((x) => /^(ayakkabi|yerihisset):/.test(x));
           ok(tr.includes("ayakkabi:trial") && tr.includes("yerihisset:-"), "Teslimde “oldu mu?” süreci yalnız ayakkabıda (yalnız YeriHisset ürünü olan siparişte başlamaz)", tr.join(" / "));
