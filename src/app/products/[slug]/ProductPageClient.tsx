@@ -394,12 +394,13 @@ export default function ProductPageClient({ product, initialSize = null, initial
               )}
             </div>
             {images.length > 1 && (
-              <div className="grid grid-cols-4 gap-4">
+              // Küçük fotoğraflar tek satır: 4'ü görünür, fazlası yana kayar (kullanıcı 2026-11-29: 5. foto tek başına alt satırdaydı)
+              <div className="flex gap-3 overflow-x-auto snap-x pb-1 [scrollbar-width:thin]" data-gallery-thumbs>
                 {images.map((img, idx) => (
                   <button
                     key={idx}
                     onClick={() => setSelectedImage(img)}
-                    className={`aspect-square rounded-xl overflow-hidden border-2 transition-all bg-slate-100 ${
+                    className={`shrink-0 snap-start w-[calc((100%-2.25rem)/4)] aspect-square rounded-xl overflow-hidden border-2 transition-all bg-slate-100 ${
                       selectedImage === img
                         ? "border-olive-600 ring-2 ring-olive-100"
                         : "border-transparent hover:border-slate-200"

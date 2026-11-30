@@ -89,7 +89,9 @@ export default function ProductReviews({ productId, categoryId }: { productId: s
     <div className="space-y-8 mt-16 pt-16 border-t border-slate-100">
       <div className="space-y-2">
         <h3 className="text-2xl font-black text-slate-900">Müşteri Yorumları</h3>
-        <div className="flex items-center gap-3">
+        {/* Yorum yokken boş yıldız + "0.0 (0 Değerlendirme)" yazmasın; aşağıda "Henüz yorum yapılmamış" yeter (kullanıcı 2026-11-29) */}
+        {reviews.length > 0 && (
+        <div className="flex items-center gap-3" data-review-summary>
           <div className="flex items-center text-yellow-500">
             {[1, 2, 3, 4, 5].map((s) => (
               <Star
@@ -103,6 +105,7 @@ export default function ProductReviews({ productId, categoryId }: { productId: s
           <span className="text-lg font-bold">{averageRating.toFixed(1)}</span>
           <span className="text-slate-400">({reviews.length} Değerlendirme)</span>
         </div>
+        )}
       </div>
 
       <div className="space-y-6">

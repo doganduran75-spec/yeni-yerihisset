@@ -71,7 +71,8 @@ export default async function HakkimizdaPage() {
             <div className="container mx-auto px-4 py-14 md:py-20 max-w-6xl">
               <p className="text-xs font-black uppercase tracking-[0.25em] text-olive-600 mb-3">Neyi seçiyoruz</p>
               <h2 className="text-3xl md:text-4xl font-black tracking-tight italic text-slate-900 mb-10">Her ayakkabıda aradığımız {principles.length} şey</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              {/* Sütun sayısı kart sayısı kadar (kullanıcı 2026-11-30: 4 kart 5 sütunda, sağda boşluk kalıyordu) */}
+              <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${principles.length >= 5 ? "lg:grid-cols-5" : principles.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"}`} data-principle-grid>
                 {principles.map((x, i) => (
                   <div key={x.title} className="rounded-3xl bg-cream p-5 flex flex-col">
                     {/* Ana sayfadaki prensip kartlarıyla aynı kural: dik görsel kartı doldurur, görünen kısım panelden
