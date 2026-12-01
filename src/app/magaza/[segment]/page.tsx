@@ -11,6 +11,7 @@ import { getFreeShippingOver, qualifiesFreeShipping } from "@/lib/free-shipping-
 import { getMinPrice } from "@/lib/product-price";
 import TrustStrip from "@/components/TrustStrip";
 import { SEGMENTS, isSegment, otherSegment, type Segment } from "@/config/segments";
+import { resolveStoreAlias, brandSegments, type StoreTarget } from "@/lib/store-alias";
 
 // SEGMENT MAĞAZASI: /magaza/yetiskin, /magaza/ilkadim (kullanıcı kararları 2026-10-18). Önce numara, sonra kategori;
 // marka süzgeci yalnız segmentte iki marka varsa görünür. Kategori → segment: categories.segment (Ayarlar › Kategoriler).
@@ -22,17 +23,33 @@ export function generateStaticParams() {
   return [{ segment: "yetiskin" }, { segment: "ilkadim" }];
 }
 
+// Kısa adres (/magaza/yetiskin-ayakkabi, /magaza/dodura — src/lib/store-alias.ts) → mağaza + önseçili süzgeç
+async function storeTarget(slug: string): Promise<StoreTarget | null> {
+  if (isSegment(slug)) return { seg: slug, cat: null, brand: null };
+  if (!/^[a-z0-9-]{2,60}$/.test(slug)) return null;
+  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!) as any;
+  const [{ data: cats }, { data: rows }] = await Promise.all([
+    sb.from("categories").select("slug, segment"),
+    sb.from("products").select("brands(slug, name), categories(segment)").eq("is_active", true),
+  ]);
+  return resolveStoreAlias(slug, cats ?? [], brandSegments(rows ?? []));
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ segment: string }> }): Promise<Metadata> {
   const { segment } = await params;
-  if (!isSegment(segment)) return {};
-  const S = SEGMENTS[segment];
-  return { title: S.title, description: S.intro, alternates: { canonical: `${SITE}${S.path}` } };
+  const t = await storeTarget(segment);
+  if (!t) return {};
+  const S = SEGMENTS[t.seg];
+  // Kısa adres Google'a ayrı sayfa olarak verilmez: asıl sayfa mağaza (kategori / marka için /kategori, /marka sayfaları var)
+  const alias = segment !== t.seg;
+  return { title: S.title, description: S.intro, alternates: { canonical: `${SITE}${S.path}` }, ...(alias ? { robots: { index: false, follow: true } } : {}) };
 }
 
 export default async function SegmentPage({ params }: { params: Promise<{ segment: string }> }) {
   const { segment } = await params;
-  if (!isSegment(segment)) notFound();
-  const seg: Segment = segment;
+  const target = await storeTarget(segment);
+  if (!target) notFound();
+  const seg: Segment = target.seg;
   const S = SEGMENTS[seg];
   const other = SEGMENTS[otherSegment(seg)];
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
@@ -93,7 +110,7 @@ export default async function SegmentPage({ params }: { params: Promise<{ segmen
             <p className="hidden md:block text-sm text-slate-500 mt-1 max-w-2xl">{S.intro}</p>
           </header>
           <TrustStrip freeLabel={freeLabel} />
-          <SizeFilterGrid products={list} freeOver={freeOver} segment={seg} hideFreeBadge={allFree} />
+          <SizeFilterGrid products={list} freeOver={freeOver} segment={seg} hideFreeBadge={allFree} initialCat={target.cat} initialBrand={target.brand} />
           <div className="md:hidden mt-12 space-y-3">
             <p className="text-sm text-slate-500">{S.intro}</p>
             {crumbNav}

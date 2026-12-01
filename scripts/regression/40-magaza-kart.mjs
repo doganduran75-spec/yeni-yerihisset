@@ -35,7 +35,7 @@ export default {
       t.add(/data-card-title/.test(g) && /tp\.brand && <span className="text-olive-600 uppercase">/.test(g) && /data-card-color/.test(g) && /tp\.material/.test(g)
         && !/uppercase italic">\{product\.title\}/.test(g) ? "ok" : "fail", "Kart başlığı: MARKA (yeşil) + model, renk noktaları, malzeme küçük; büyük harf eğik tam ad yok");
       t.add(!/\{brand\.name\}<\/span>/.test(g) && /!hideFreeBadge && qualifiesFreeShipping/.test(g) ? "ok" : "fail", "Kartta marka etiketi yok; ücretsiz kargo etiketi yalnız şerit yokken");
-      t.add(/useState<string\[\] \| null>\(null\)/.test(g) && /function toggleCat/.test(g) && /if \(!cur\) next = \[id\]/.test(g) && /data-cat-chips/.test(g)
+      t.add(/useState<string\[\] \| null>\(\(\) =>/.test(g) && /function toggleCat/.test(g) && /if \(!cur\) next = \[id\]/.test(g) && /data-cat-chips/.test(g)
         && !/setSheet\("cat"\)/.test(g) ? "ok" : "fail", "Kategori çipleri: açılışta hepsi seçili, ilk dokunuş tek seçer, sonra ekle / çıkar (açılır menü yok)");
       const pg = rd("src/app/magaza/[segment]/page.tsx");
       t.add(/<TrustStrip freeLabel=\{freeLabel\} \/>/.test(pg) && /hideFreeBadge=\{allFree\}/.test(pg) && /TL üzeri ücretsiz kargo/.test(pg) ? "ok" : "fail",

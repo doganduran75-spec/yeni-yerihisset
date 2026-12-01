@@ -136,9 +136,11 @@ function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQui
 }
 
 
-export default function SizeFilterGrid({ products: cachedProducts, categoryName, freeOver = null, segment, hideFreeBadge = false }: {
+export default function SizeFilterGrid({ products: cachedProducts, categoryName, freeOver = null, segment, hideFreeBadge = false, initialCat = null, initialBrand = null }: {
   products: any[]; categoryName?: string; freeOver?: number | null;
   hideFreeBadge?: boolean; // üstte "Ücretsiz Kargo" şeridi var (her ürün ücretsiz kargolu)
+  initialCat?: string | null;   // kısa adres /magaza/yetiskin-ayakkabi → bu kategori (adresi) seçili açılır (src/lib/store-alias.ts)
+  initialBrand?: string | null; // kısa adres /magaza/dodura → bu marka seçili açılır
   segment?: Segment; // segment mağazası: önce numara, sonra kategori; numara segment başına hatırlanır
 }) {
   // Sayfa ISR ile önbellekli → stok birkaç dk eski olabilir. Açılışta ve sekmeye
@@ -188,8 +190,12 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
   // Kategoriler çoklu seçim (kullanıcı 2026-12-01: "Ayakkabı-Bot-Babet seçili gelsin, müşteri tıklayarak değiştirsin").
   // null = hepsi seçili. Hepsi seçiliyken dokunulan kategori TEK başına seçilir (müşteri "Bot"a dokununca bot görmek ister);
   // sonra dokunuşlar ekler / çıkarır; hepsi seçilince ya da hiçbiri kalmayınca yine "hepsi".
-  const [catSel, setCatSel] = useState<string[] | null>(null);
-  const [brand, setBrand] = useState<string | null>(null); // seçili marka slug'ı
+  const [catSel, setCatSel] = useState<string[] | null>(() => {
+    if (!initialCat) return null;
+    const ids = [...new Set(cachedProducts.filter((p: any) => p.categories?.slug === initialCat).map((p: any) => p.categories.id as string))];
+    return ids.length ? ids : null;
+  });
+  const [brand, setBrand] = useState<string | null>(initialBrand ?? null); // seçili marka slug'ı
   // "Haber Ver" modalı hedefi (stokta olmayan kart tıklanınca)
   const [notifyTarget, setNotifyTarget] = useState<{ productId: string; productTitle: string; variantId?: string; variantName?: string } | null>(null);
 
