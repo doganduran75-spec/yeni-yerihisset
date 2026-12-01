@@ -60,6 +60,7 @@ export default async function SegmentPage({ params }: { params: Promise<{ segmen
         id, title, slug, price, stock, images, image_url, has_variants,
         categories!inner(id, name, slug, segment, sort_order),
         brands(name, slug),
+        saya:variant_options!products_saya_option_id_fkey(value), taban:variant_options!products_taban_option_id_fkey(value),
         product_variants(id, price, is_active, stock, variant_options(value, variant_groups(name)))
       `)
       .eq("is_active", true)

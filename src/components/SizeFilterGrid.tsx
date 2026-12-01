@@ -49,6 +49,11 @@ function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQui
   const priceText = formatPriceDisplay(product);
   const brand = product.brands as any;
   const tp = splitTitle(product.title, brand?.name);
+  // Renk noktaları: önce üründeki Saya + Taban verisi (Ürün › Yapı), yoksa addaki renkler (kullanıcı 2026-12-01: "Siyah-Turuncu =
+  // üstü siyah deri, tabanı turuncu"; adda da önce saya, sonra taban). 1. nokta saya, 2. nokta taban.
+  const saya = String(product.saya?.value || "").trim(), taban = String(product.taban?.value || "").trim();
+  const dots = saya && taban ? [saya, taban] : tp.colors;
+  const dotTitle = saya && taban ? `Saya: ${saya} · Taban: ${taban}` : tp.color ?? "";
   // Numara filtresi aktifse ürün sayfası o numarayı önseçsin
   const href = size ? `/products/${product.slug}?beden=${encodeURIComponent(size)}` : `/products/${product.slug}`;
   return (
@@ -123,8 +128,8 @@ function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQui
           </h3>
         </Link>
         {tp.color && (
-          <p data-card-color className="flex items-center gap-1.5 text-xs md:text-sm text-slate-600">
-            {tp.colors.map((c, i) => { const h = colorHex(c); return h ? <span key={i} aria-hidden className="w-3 h-3 rounded-full border border-slate-300 shrink-0" style={{ background: h }} /> : null; })}
+          <p data-card-color title={dotTitle} className="flex items-center gap-1.5 text-xs md:text-sm text-slate-600">
+            {dots.map((c, i) => { const h = colorHex(c); return h ? <span key={i} aria-hidden className="w-3 h-3 rounded-full border border-slate-300 shrink-0" style={{ background: h }} /> : null; })}
             <span>{tp.color}</span>
           </p>
         )}
@@ -305,7 +310,10 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
     setCatSel(next && next.length && next.length < cats.length ? next : null);
     track("category_click", { category_id: id, category: name });
   }
-  const brands = useMemo(() => listOf(products.filter(inCat), "brands"), [products, effSel]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Numara seçiliyken markalar yalnız o numarası olan ürünlerden (kullanıcı 2026-12-01: 42 seçince "YeriHisset" markası çıkıyordu;
+  // numarasız aksesuar numara seçiliyken listelenmiyor — 2026-11-21 kararı, marka da aynı)
+  const brands = useMemo(() => listOf(products.filter((p) => inCat(p) && (!sizeFirstEff || (p.product_variants ?? []).some((v: any) => isSizeVariant(v) && sizeValue(v) === sizeFirstEff))), "brands"),
+    [products, effSel, sizeFirstEff]); // eslint-disable-line react-hooks/exhaustive-deps
   const effBrand = brand && brands.some((b) => b.id === brand) ? brand : null;
   const showCatFilter = cats.length >= 2;
   const showBrandFilter = brands.length >= 2 || !!effBrand;

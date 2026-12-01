@@ -62,6 +62,7 @@ export default async function KategoriPage({
     .select(`
       id, title, slug, price, images, image_url, has_variants,
       brands(name, slug),
+      saya:variant_options!products_saya_option_id_fkey(value), taban:variant_options!products_taban_option_id_fkey(value),
       product_variants(id, price, is_active, stock, variant_options(value, variant_groups(name)))
     `)
     .eq("category_id", category.id)

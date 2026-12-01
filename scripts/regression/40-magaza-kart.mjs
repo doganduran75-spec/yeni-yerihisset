@@ -26,7 +26,8 @@ export default {
         && b.brand === "Attipas" && b.model === "Robot Ayakkabı" && b.material === null && b.colors.join("|") === "Gri|Mavi"
         && c.brand === "YeriHisset" && c.model === "Denge Barı" && c.color === null
         && d.colors.join("|") === "Koyu Yeşil|Siyah" && m.colorHex("Koyu Yeşil") && m.colorHex("natürel") && m.colorHex("Uzay Grisi") === null
-        && e.brand === null && e.model === "Garip ürün adı";
+        && e.brand === null && e.model === "Garip ürün adı"
+        && m.colorHex("Mercan") !== m.colorHex("Turuncu") && !!m.colorHex("Koyu Kahverengi");
       t.add(ok ? "ok" : "fail", "Ad parçalanıyor: marka + model, malzeme, renk(ler); kalıba uymayan ad olduğu gibi", JSON.stringify({ a, b, c, d, e }));
     });
 
@@ -37,6 +38,12 @@ export default {
       t.add(!/\{brand\.name\}<\/span>/.test(g) && /!hideFreeBadge && qualifiesFreeShipping/.test(g) ? "ok" : "fail", "Kartta marka etiketi yok; ücretsiz kargo etiketi yalnız şerit yokken");
       t.add(/useState<string\[\] \| null>\(\(\) =>/.test(g) && /function toggleCat/.test(g) && /if \(!cur\) next = \[id\]/.test(g) && /data-cat-chips/.test(g)
         && !/setSheet\("cat"\)/.test(g) ? "ok" : "fail", "Kategori çipleri: açılışta hepsi seçili, ilk dokunuş tek seçer, sonra ekle / çıkar (açılır menü yok)");
+      // 2026-12-01 (2): renk noktaları üründeki Saya + Taban verisinden (1. saya, 2. taban); mercan / turuncu ayırt edilir;
+      // numara seçiliyken marka listesi yalnız o numarası olan ürünlerden (42'de YeriHisset markası çıkmıyor)
+      t.add(/const dots = saya && taban \? \[saya, taban\] : tp\.colors/.test(g) && /title=\{dotTitle\}/.test(g)
+        && /saya:variant_options!products_saya_option_id_fkey\(value\), taban:variant_options!products_taban_option_id_fkey\(value\)/.test(rd("src/app/magaza/[segment]/page.tsx")) ? "ok" : "fail",
+        "Renk noktaları ürünün Saya + Taban verisinden (yoksa addan)");
+      t.add(/inCat\(p\) && \(!sizeFirstEff \|\| \(p\.product_variants/.test(g) ? "ok" : "fail", "Numara seçiliyken o numarası olmayan marka (aksesuar) süzgeçte çıkmıyor");
       const pg = rd("src/app/magaza/[segment]/page.tsx");
       t.add(/<TrustStrip freeLabel=\{freeLabel\} \/>/.test(pg) && /hideFreeBadge=\{allFree\}/.test(pg) && /TL üzeri ücretsiz kargo/.test(pg) ? "ok" : "fail",
         "Mağazada güven şeridi; her ürün ücretsiz kargolu değilse şerit eşiği yazar, kart etiketi kalır");

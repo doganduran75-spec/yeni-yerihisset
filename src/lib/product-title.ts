@@ -11,8 +11,8 @@ export type TitleParts = { brand: string | null; model: string; material: string
 const COLOR_HEX: Record<string, string> = {
   "siyah": "#1f1f1f", "beyaz": "#f7f7f2", "gri": "#9ca3af", "koyu gri": "#4b5563", "füme": "#4b5563",
   "yeşil": "#4d9a4a", "koyu yeşil": "#2f4a33", "haki": "#6b6b3a", "mavi": "#3b6fb6", "koyu mavi": "#1f3a68", "lacivert": "#1f2f55",
-  "kahve": "#7a5230", "koyu kahve": "#4a3020", "taba": "#a0663a", "natürel": "#d9b98c", "krep": "#e6d3a8", "bej": "#e8dcc4",
-  "mercan": "#ff7f61", "turuncu": "#e8772e", "kırmızı": "#d23a3a", "koyu kırmızı": "#7a1f25", "bordo": "#6d1a2a",
+  "kahve": "#7a5230", "koyu kahve": "#4a3020", "kahverengi": "#7a5230", "koyu kahverengi": "#4a3020", "taba": "#a0663a", "natürel": "#d9b98c", "krep": "#e6d3a8", "bej": "#e8dcc4",
+  "mercan": "#ef7d7b", "turuncu": "#f28a1a", "kırmızı": "#d23a3a", "koyu kırmızı": "#7a1f25", "bordo": "#6d1a2a",
   "pembe": "#f2a2bd", "fuşya": "#d4237a", "sarı": "#f2c94c", "çelik": "#7d8790", "mor": "#7a4fa0", "lila": "#b9a2d8",
 };
 
