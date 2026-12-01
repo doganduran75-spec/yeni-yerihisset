@@ -689,6 +689,11 @@ export default {
             SELECT 'yerihisset:' || coalesce(fit_status, '-') FROM public.orders WHERE id = ${pid};
             ROLLBACK;`).flat().map(String).filter((x) => /^(ayakkabi|yerihisset):/.test(x));
           ok(tr.includes("ayakkabi:trial") && tr.includes("yerihisset:-"), "Teslimde “oldu mu?” süreci yalnız ayakkabıda (yalnız YeriHisset ürünü olan siparişte başlamaz)", tr.join(" / "));
+          // İlgi etiketleri her siparişten (kullanıcı 2026-12-01, MIG 20261215): ödenmemiş siparişin sahibine Kategori etiketi
+          const nTag = Number(sql(`SELECT count(*) FROM public.user_tags ut
+            JOIN public.member_tag_options mo ON mo.id = ut.tag_option_id JOIN public.member_tag_groups mg ON mg.id = mo.group_id
+            WHERE mg.name = 'Kategori' AND ut.user_id = (SELECT user_id FROM public.orders WHERE id = ${pid})`).flat()[0] || 0);
+          ok(nTag > 0, "Ödenmemiş siparişte de ilgi etiketi (Kategori / Marka / Numara) veriliyor", `${nTag} kategori etiketi`);
           const nt = (await import("node:fs")).readFileSync(new URL("../../src/lib/notifications.ts", import.meta.url), "utf8");
           ok(/order\.fit_status === "trial"[^\n]*fitBoxHtml\(order\.id\) : returnLineHtml\(order\.id\)/.test(nt) && /delivered_at, fit_status,/.test(nt),
             "Teslim e-postası: ayakkabıda “oldu mu?” kutusu, yalnız YeriHisset ürününde kısa iade / değişim satırı", "notifications.ts kuralı yok");

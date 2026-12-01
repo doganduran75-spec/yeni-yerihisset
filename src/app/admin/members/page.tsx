@@ -18,6 +18,8 @@ import MemberJourney from "@/components/admin/MemberJourney";
 // Sayfa TÜM üyeleri çekmez (aktarımla ~900+): boş açılır; arama/filtre ile sunucudan
 // 50'şer satır gelir (admin_search_members). Kişiler (henüz üye olmayan) ayrı sekmede.
 const PAGE = 50;
+/** Alışveriş seviyeleri, yüksekten alçağa (Guru > Tutkun > Meraklı) — listede yalnız en yükseği görünür */
+const TIER_ORDER = ["guru", "mudavim", "musteri"];
 
 /* -- Tipler ------------------------------------------- */
 type Role = { id: string; name: string; slug: string };
@@ -484,7 +486,10 @@ export default function MembersPage() {
                 {filtered.map(row => {
                   if (row.kind === "member") {
                     const member = row.member;
-                    const memberRoles = allRoles.filter(r => r.slug !== "uye" && member.roleIds.includes(r.id)); // "Üye" hesap durumu rozetinde
+                    // Seviyeler üst üste eklenir (Tutkun Meraklı'yı da taşır); listede yalnız en yükseği (kullanıcı 2026-12-01)
+                    const owned = allRoles.filter(r => r.slug !== "uye" && member.roleIds.includes(r.id)); // "Üye" hesap durumu rozetinde
+                    const topTier = TIER_ORDER.find(s => owned.some(r => r.slug === s));
+                    const memberRoles = owned.filter(r => !TIER_ORDER.includes(r.slug) || r.slug === topTier);
                     const memberTags  = member.tagOptionIds.map(id => allOptionsById.get(id)).filter(Boolean);
                     return (
                       <TableRow key={"m" + member.id} className="group cursor-pointer hover:bg-slate-50/60" onClick={() => router.push(`/admin/members/${member.id}`)}>
@@ -509,11 +514,7 @@ export default function MembersPage() {
                             ) : (
                               <Badge className="text-[10px] font-semibold border px-1.5 py-0 bg-green-50 text-green-700 border-green-200">Üye</Badge>
                             )}
-                            {member.import_source && (
-                              <Badge className="text-[10px] font-semibold border px-1.5 py-0 bg-slate-100 text-slate-600 border-slate-200" title="Eski siteden aktarıldı">
-                                {member.import_source === "woo_attipas" ? "Attipas" : "Eski site"}
-                              </Badge>
-                            )}
+                            {/* "Eski site" rozeti listede gösterilmez (kullanıcı 2026-12-01); veri + Kaynak süzgeci duruyor */}
                             {member.marketing_consent && (
                               <Badge className="text-[10px] font-semibold border px-1.5 py-0 bg-sky-50 text-sky-700 border-sky-200" title="Kampanya e-postası almaya izin verdi">Kampanya izni</Badge>
                             )}
