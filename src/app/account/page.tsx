@@ -57,6 +57,7 @@ import MarketingConsentToggle from "@/components/account/MarketingConsentToggle"
 import { customerCancelCheck } from "@/lib/customer-cancel-rule";
 import { isValidTckn, taxIdLabel } from "@/lib/tax-id";
 import { REVIEW_IMAGE_MAX_BYTES } from "@/lib/review-images";
+import { ledgerLabel } from "@/lib/affiliate-cash";
 
 type TabType = "orders" | "addresses" | "profile" | "security" | "affiliate" | "coupons" | "messages";
 // Akordiyon bölüm anahtarları (tek akordiyon; üst menü yok)
@@ -1512,7 +1513,8 @@ function AccountPageInner() {
                           <div className="divide-y">
                             {affiliateLedger.map((l: any) => {
                               const positive = Number(l.amount) >= 0;
-                              const label = l.type === "earning" ? `Hakediş${l.period ? ` (${l.period})` : ""}` : l.type === "refund" ? "İade" : "Sepette kullanım";
+                              // nakit / havale ödemesi hakediş bakiyesinden düşer (tek hesap, 2026-12-01 — src/lib/affiliate-cash.ts)
+                              const label = l.type === "earning" ? `Hakediş${l.period ? ` (${l.period})` : ""}` : l.type === "cash_payout" ? ledgerLabel(l) : l.type === "refund" ? "İade" : "Sepette kullanım";
                               return (
                                 <div key={l.id} className="flex items-center justify-between px-5 py-3">
                                   <div className="min-w-0">

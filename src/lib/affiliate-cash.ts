@@ -9,6 +9,31 @@ export function payoutMethodOf(v: unknown): PayoutMethod {
   return v === "cash" ? "cash" : "credit";
 }
 
+// ── TEK HESAP (kullanıcı 2026-12-01): "hakedişi hesaba işle derim. oradaki rakam hesabına işlenir. sonra ben o rakamı
+// nakit gönderirsem nakit gönderdim derim." Hakediş işlenirken ödeme şekli SORULMAZ — tutar ortağın YeriHisset Kredisi
+// bakiyesine (affiliate_profiles.credit_balance) yazılır. Yönetici nakit / havale gönderince "Nakit / havale gönderdim"
+// → aynı bakiyeden düşer (store_credit_ledger type "cash_payout"). Bakiyeden fazlası ödenmiş sayılamaz. payout_method
+// artık yalnız ortağın tercihi: "credit" olana hakediş e-postası gider, "cash" olana gitmez (e-posta kuralı değişmedi).
+
+/** Bakiyeden nakit / havale ödemesini düş: bakiyeden fazlası olamaz (ortak krediyi sitede harcamış olabilir) */
+export function applyCashPayout(balance: number, amount: number): { balance: number } | { error: string } {
+  const b = Math.round(Number(balance || 0) * 100) / 100;
+  if (amount > b + 0.004) return { error: `Hesapta ₺${b.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} var; en fazla bu kadar ödeme işlenebilir.` };
+  return { balance: Math.round((b - amount) * 100) / 100 };
+}
+
+/** Hesap hareketi adı (yönetici paneli + Hesabım aynı dil) */
+export function ledgerLabel(l: { type?: string | null; period?: string | null; method?: string | null; note?: string | null }): string {
+  switch (l.type) {
+    case "earning": return `Hakediş${l.period ? ` (${l.period})` : ""}`;
+    // store_credit_ledger'da yöntem kolonu yok → not "Nakit · 01.12.2026 · …" / "Havale · …" ile başlar
+    case "cash_payout": return `${(l.method ?? (/^nakit/i.test(String(l.note || "")) ? "nakit" : "havale")) === "nakit" ? "Nakit" : "Havale"} ile ödendi`;
+    case "payment": return `Ödeme — ${l.method === "nakit" ? "nakit" : "havale"}`; // eski alacak defteri (2026-11-29 – 12-01)
+    case "refund": case "restore": return "İade (sepette kullanılan kredi geri geldi)";
+    default: return "Sepette kullanım";
+  }
+}
+
 export type CashPayment = { affiliateId: string; amount: number; method: "havale" | "nakit"; paidOn: string; note: string | null };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

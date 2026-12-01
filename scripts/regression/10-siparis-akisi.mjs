@@ -885,6 +885,15 @@ export default {
         ok(pv.status === 200 && eq(pv.json?.grandTotal, 190) && pv.json?.orderCount === 2 && eq(bal(), 0),
           "Hakediş önizlemesi: link + kupon satışı 190 TL; kendi siparişi ve tam iade sayılmadı; önizleme bakiye yazmadı",
           `${why(pv)} → toplam ${pv.json?.grandTotal}, sipariş ${pv.json?.orderCount}, bakiye ${bal()}`);
+        // Sipariş sipariş döküm (kullanıcı 2026-12-01): A link 1000 → 100, B kupon (1000 − 100) → 90; süreçteki siparişler listesi
+        {
+          const os = (pv.json?.summary || []).find((x) => x.affiliate_id === aff.id)?.orders || [];
+          const oa = os.find((o) => o.order_id === A), ob = os.find((o) => o.order_id === B);
+          ok(os.length === 2 && oa && ob && eq(oa.items_total, 1000) && eq(oa.matrah, 1000) && eq(oa.commission, 100) && oa.via === "link"
+            && eq(ob.discount, 100) && eq(ob.matrah, 900) && eq(ob.commission, 90) && /^kupon /.test(ob.via) && eq(oa.rate, 10) && !!oa.label && Array.isArray(pv.json?.pending),
+            "Hakediş önizlemesi sipariş sipariş döküm veriyor: ürün tutarı, indirim, matrah, oran, komisyon, atıf (link / kupon); süreçteki siparişler listesi",
+            JSON.stringify(os).slice(0, 300));
+        }
         const c1 = await pay(F.admin.token, "commit");
         ok(c1.status === 200 && c1.json?.committed === 2 && eq(bal(), 190)
           && num(`SELECT count(*) FROM public.affiliate_conversions WHERE affiliate_id = ${lit(aff.id)} AND status = 'paid'`) === 2
@@ -973,6 +982,18 @@ export default {
           const sc = (await import("node:fs")).readFileSync(new URL("../../src/lib/store-credit.ts", import.meta.url), "utf8");
           ok(/rpc\("spend_order_credit"/.test(sc) && /rpc\("restore_order_credit"/.test(sc) && !/update\(\{ credit_balance:/.test(sc),
             "Kredi düşümü / iadesi veritabanında tek adımda (spend_order_credit / restore_order_credit)", "store-credit.ts bakiyeyi okuyup yazıyor");
+        }
+
+        // 7c) TEK HESAP (kullanıcı 2026-12-01): "Nakit / havale gönderdim" hakediş bakiyesinden düşer; bakiyeden fazlası işlenmez
+        {
+          const cp = (amount) => api("/api/admin/affiliate/payout", { token: F.admin.token, body: { mode: "cash_payment", payment: { affiliate_id: aff.id, amount, method: "havale", note: "regresyon" } } });
+          const r1 = await cp("40");
+          const r2 = await cp("500");
+          const r3 = await api("/api/admin/affiliate/payout", { token: F.member.token, body: { mode: "cash_payment", payment: { affiliate_id: aff.id, amount: "10", method: "nakit" } } });
+          ok(r1.status === 200 && eq(bal(), 150) && r2.status === 400 && /en fazla/.test(r2.json?.error || "") && r3.status === 403
+            && num(`SELECT count(*) FROM public.store_credit_ledger WHERE affiliate_id = ${lit(aff.id)} AND type = 'cash_payout' AND amount = -40 AND balance_after = 150 AND note LIKE 'Havale ·%'`) === 1,
+            "“Nakit / havale gönderdim”: 40 TL hakediş bakiyesinden düştü (hareket kaydı); bakiyeden fazlası reddedildi; üye çalıştıramıyor",
+            `${why(r1)} / ${why(r2)} / ${why(r3)} → bakiye ${bal()} (150 olmalı)`);
         }
 
         // 8) Kendi siparişi (C) + ortak olarak satış (A) → Barefoot Gurusu

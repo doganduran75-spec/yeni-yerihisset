@@ -27,6 +27,16 @@ export function commissionOwner(
   return id;
 }
 
+/** Hakediş henüz doğmamış atıflı siparişte hangi adım bekleniyor? (kullanıcı 2026-12-01: "işin başında sürecin sağlıklı
+ *  ilerlediğini görmek istiyorum") — sıra: ödeme → teslim → fatura → kesinleşme (müşteri "oldu" / 14 gün, açık talep yok) */
+export function commissionStage(o: { payment_status?: string | null; shipment_status?: string | null; invoice_status?: string | null; completed_at?: string | null }): string {
+  if (o.completed_at) return "tamamlandı";
+  if (o.payment_status !== "paid") return "ödeme bekleniyor";
+  if (o.shipment_status !== "delivered") return "teslim bekleniyor";
+  if (o.invoice_status !== "invoiced") return "fatura bekleniyor";
+  return "kesinleşme bekleniyor (müşteri “oldu” / 14 gün)";
+}
+
 /** Hakediş dönemi (YYYY-MM) — hesap ayı UTC sınırlarıyla (src/app/api/admin/affiliate/payout) */
 export function commissionPeriod(completedAt: string | null | undefined): string | null {
   if (!completedAt) return null;
