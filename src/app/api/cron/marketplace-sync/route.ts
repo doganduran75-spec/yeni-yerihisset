@@ -12,7 +12,6 @@ import { pollKargonomi } from "@/lib/kargonomi-flow";
 import { pollAltShipments } from "@/lib/exchange-shipping";
 import { pollParasut } from "@/lib/parasut-invoice";
 import { parasutKeepAlive } from "@/lib/parasut";
-import { refreshPending as refreshInboundInvoices } from "@/lib/parasut-inbound";
 import { warmImages } from "@/lib/warm-images";
 import { pollMarketplaceInvoices } from "@/lib/marketplace-invoice";
 import { processGmcQueue } from "@/lib/gmc-sync";
@@ -85,8 +84,6 @@ async function run(req: NextRequest) {
   if (fatura.errors.length) console.error("[cron/parasut]", fatura.errors.join(" | "));
   // 5a) Paraşüt yeni altyapı: oturum ~30 gün kullanılmazsa düşer → saatte bir bak, 3 günde bir yenile
   if (new Date().getMinutes() === 17) await parasutKeepAlive(supabase).catch((e: any) => console.error("[cron/parasut-keepalive]", e?.message || e));
-  // 5a') Gelen e-faturalar: Paraşüt'te elle kaydedilen / reddedilen panelden düşsün (saatte bir; bekleyen yoksa istek yok)
-  if (new Date().getMinutes() === 37) await refreshInboundInvoices(supabase).catch((e: any) => console.error("[cron/parasut-inbound]", e?.message || e));
   // Görsel ısıtma (kullanıcı 2026-11-23): yeni yüklenen ana sayfa / ürün görselinin küçük hâli ilk ziyaretçiden önce üretilsin.
   // Beklenmez (arka planda); önbellekteki görseller anında döner.
   if (new Date().getMinutes() === 43) void warmImages().catch((e: any) => console.error("[cron/warm-images]", e?.message || e));

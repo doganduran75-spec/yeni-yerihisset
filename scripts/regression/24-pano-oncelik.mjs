@@ -39,7 +39,7 @@ export default {
       const okOrder = order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1]));
       const at = (s) => dash.indexOf(s);
       const okRows = at('todoRow("error")') < at('"Cevaplanacak mesaj / soru"') && at('"Cevaplanacak mesaj / soru"') < at('todoRow("ship")')
-        && at('todoRow("ship")') < at('title: "Bugün içinde"') && at('"Paraşüt gelen e-fatura"') > at('title: "Bekleyebilir"')
+        && at('todoRow("ship")') < at('title: "Bugün içinde"')
         && at('"Yolda olan iade"') > at('title: "Süreçte') && at('label: "Süren değişim"') > at('title: "Süreçte');
       t.add(okOrder && okRows ? "ok" : "fail", "Bugünün işleri: Acil → Bugün içinde → Bekleyebilir → Süreçte; mesaj / soru ve sevk üstte, yolda iade / süren değişim en altta");
       t.add(/n: msgCount \+ qnaCount, label: "Cevaplanacak mesaj \/ soru"/.test(dash) && !/"Cevapsız müşteri mesajı"/.test(dash) && !/"Cevapsız Trendyol sorusu"/.test(dash)
