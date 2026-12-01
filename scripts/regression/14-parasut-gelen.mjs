@@ -20,6 +20,9 @@ export default {
       ].filter(Boolean);
       t.add(!gone.length && !left.length ? "ok" : "fail", "Menüde / panoda “Gelen e-faturalar” yok; sayfa, bildirim adresi ve saatlik iş kaldırıldı", [...gone, ...left].join(", "));
 
+      t.add(/\nrm -rf \.next\/types \.next\/dev\n/.test(rd("scripts/deploy.sh").replace(/\r/g, "")) ? "ok" : "fail",
+        "Deploy eski sürümün tip dosyalarını temizliyor (silinen sayfa yeni build'i düşürmez)");
+
       const hook = await t.api("/api/parasut/webhook", { body: { resource: "inbound_e_invoice", action: "create", data: { data: { id: "1" } } } });
       t.add(hook.status === 404 || hook.status === 405 ? "ok" : "warn", "Paraşüt bildirim adresi artık yok (deploy sonrası 404)", `HTTP ${hook.status}`);
 

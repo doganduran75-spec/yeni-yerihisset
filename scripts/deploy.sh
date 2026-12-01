@@ -55,6 +55,9 @@ echo "  next $(node -p "require('next/package.json').version" 2>/dev/null || ech
 export NEXT_DEPLOYMENT_ID="$(git rev-parse --short HEAD 2>/dev/null || date +%s)"
 BUILD_DIR=.next-build
 rm -rf "$BUILD_DIR"
+# Çalışan sürümün tip dosyaları (.next/types, .next/dev) yalnız tip denetimi içindir, site kullanmaz; tsconfig onları da
+# okuduğundan silinen bir sayfa (2026-12-01 Paraşüt gelen e-faturalar) yeni build'i "Cannot find module" ile düşürüyordu.
+rm -rf .next/types .next/dev
 if [ -d .next/cache ]; then
   mkdir -p "$BUILD_DIR"
   cp -al .next/cache "$BUILD_DIR/cache" 2>/dev/null || cp -a .next/cache "$BUILD_DIR/cache"
