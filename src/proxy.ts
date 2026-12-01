@@ -52,6 +52,6 @@ export function proxy(request: NextRequest) {
 export const config = {
   // Statik dosyalar, görsel optimizasyonu ve metadata dosyaları hariç her yol
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|opengraph-image).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|sitemap.xml|robots.txt|opengraph-image).*)",
   ],
 };
