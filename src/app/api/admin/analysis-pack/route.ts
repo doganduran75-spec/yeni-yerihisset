@@ -1,0 +1,79 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase-admin";
+import { getAuthUserFromRequest } from "@/lib/auth-from-request";
+import { historyPoint } from "@/lib/server-health";
+import { isCrawlerSession, sessionSource } from "@/lib/traffic-source";
+import { buildAnalysisPack, type PackSession } from "@/lib/analysis-pack";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+// ANALİZ PAKETİ (kullanıcı 2026-12-01) — GET ?days=3 → düz metin: ziyaretçi + sunucu + hata + e-posta + sipariş, saat saat.
+// Yalnız admin. Pano › Sunucu Sağlığı kartındaki "Analiz paketi" düğmesi. Metni src/lib/analysis-pack.ts yazar.
+export const dynamic = "force-dynamic";
+
+async function all(make: (from: number, to: number) => any): Promise<any[]> {
+  const out: any[] = [];
+  for (let from = 0; from < 60000; from += 1000) {
+    const { data, error } = await make(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+export async function GET(req: NextRequest) {
+  const user = await getAuthUserFromRequest(req);
+  if (!user) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 });
+  const sb = createAdminClient() as any;
+  const { data: me } = await sb.from("profiles").select("role").eq("id", user.id).single();
+  if (me?.role !== "admin") return NextResponse.json({ error: "Yetkisiz" }, { status: 403 });
+
+  const days = Math.min(7, Math.max(1, Number(req.nextUrl.searchParams.get("days")) || 3));
+  const to = new Date();
+  const since = new Date(to.getTime() - days * 86400_000).toISOString();
+  try {
+    const [sess, evs, runs, errs, mails, orders, blocks] = await Promise.all([
+      all((f, t) => sb.from("analytics_sessions").select("session_id, started_at, user_id, ip, device, referrer, landing_path, utm_source, utm_campaign, is_bot")
+        .gte("started_at", since).order("started_at").range(f, t)),
+      all((f, t) => sb.from("analytics_events").select("session_id, event_type, path, meta, created_at")
+        .gte("created_at", since).order("created_at").range(f, t)),
+      all((f, t) => sb.from("server_health_runs").select("created_at, status, checks").gte("created_at", since).order("created_at").range(f, t)),
+      all((f, t) => sb.from("client_errors").select("created_at, kind, path, message").gte("created_at", since).order("created_at", { ascending: false }).range(f, t)),
+      all((f, t) => sb.from("email_queue").select("created_at, sent_at, kind, status").gte("created_at", since).order("created_at").range(f, t)),
+      all((f, t) => sb.from("orders").select("created_at, order_number, channel, status, payment_status, total_amount").gte("created_at", since).order("created_at").range(f, t)),
+      all((f, t) => sb.from("bot_blocks").select("created_at, endpoint").gte("created_at", since).order("created_at").range(f, t)).catch(() => []),
+    ]);
+
+    const uids = [...new Set(sess.map((s) => s.user_id).filter(Boolean))] as string[];
+    const admins = new Set<string>();
+    for (let i = 0; i < uids.length; i += 100) {
+      const { data } = await sb.from("profiles").select("id").in("id", uids.slice(i, i + 100)).eq("role", "admin");
+      for (const p of data || []) admins.add(p.id);
+    }
+    const bySession = new Map<string, any[]>();
+    for (const e of evs) (bySession.get(e.session_id) ?? bySession.set(e.session_id, []).get(e.session_id)!).push(e);
+
+    const sessions: PackSession[] = sess.map((s) => {
+      const ev = bySession.get(s.session_id) || [];
+      return {
+        start: s.started_at, source: sessionSource(s), campaign: s.utm_campaign || null, device: s.device || null, ip: s.ip || null,
+        landing: s.landing_path || null, member: s.user_id ? `üye-${String(s.user_id).slice(0, 4)}` : null,
+        admin: !!s.user_id && admins.has(s.user_id), bot: !!s.is_bot || isCrawlerSession(ev),
+        events: ev.map((e) => ({ t: e.created_at, type: e.event_type, path: e.path, meta: e.meta })),
+      };
+    });
+
+    const text = buildAnalysisPack({
+      from: since, to: to.toISOString(), days, sessions,
+      points: runs.map(historyPoint),
+      errors: errs.filter((e) => !/REGRESYON/i.test(String(e.message || ""))).map((e) => ({ t: e.created_at, kind: e.kind, path: e.path, message: e.message })),
+      emails: mails.map((m) => ({ t: m.sent_at || m.created_at, kind: m.kind || "campaign", status: m.status })),
+      orders: orders.map((o) => ({ t: o.created_at, number: o.order_number, channel: o.channel, status: o.status, payment: o.payment_status, total: Number(o.total_amount || 0) })),
+      botBlocks: blocks.map((b) => ({ t: b.created_at, endpoint: b.endpoint })),
+    });
+    return new NextResponse(text, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  } catch (e: any) {
+    return NextResponse.json({ error: e?.message || "Okunamadı" }, { status: 500 });
+  }
+}

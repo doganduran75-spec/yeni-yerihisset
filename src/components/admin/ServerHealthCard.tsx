@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/lib/supabase";
-import { ServerCog, CheckCircle2, AlertTriangle, XCircle, Loader2, ChevronDown, ChevronUp, Copy, Check as CheckIcon, LifeBuoy, History as HistoryIcon } from "lucide-react";
+import { ServerCog, CheckCircle2, AlertTriangle, XCircle, Loader2, ChevronDown, ChevronUp, Copy, Check as CheckIcon, LifeBuoy, History as HistoryIcon, Download } from "lucide-react";
 
 type Check = { key: string; label: string; status: "ok" | "warn" | "fail"; value: string; hint: string };
 
@@ -226,6 +226,53 @@ function Last24({ h }: { h: History }) {
   );
 }
 
+// ── ANALİZ PAKETİ (kullanıcı 2026-12-01: "3 günlük ziyaretçi verisi ve 3 günlük sistem verisini bir kerede çek") ──
+// Ziyaretçi + sunucu + site hatası + e-posta + sipariş, saat saat yan yana tek düz metin (src/lib/analysis-pack.ts).
+// Kopyala → Claude'a yapıştır; uzunsa İndir (.txt) → dosyayı Claude'a ekle.
+function AnalysisPack() {
+  const [days, setDays] = useState("3");
+  const [busy, setBusy] = useState<"" | "copy" | "dl">("");
+  const [msg, setMsg] = useState("");
+  async function fetchPack(): Promise<string> {
+    const { data: { session } } = await supabase.auth.getSession();
+    const r = await fetch(`/api/admin/analysis-pack?days=${days}`, { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}, cache: "no-store" });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+    return r.text();
+  }
+  async function run(kind: "copy" | "dl") {
+    setBusy(kind); setMsg("");
+    try {
+      const text = await fetchPack();
+      if (kind === "copy") { await navigator.clipboard.writeText(text); setMsg(`Kopyalandı (${Math.round(text.length / 1000)} bin karakter) — Claude'a yapıştır.`); }
+      else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+        a.download = `analiz_${new Date().toISOString().slice(0, 10)}_${days}gun.txt`;
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        setMsg("İndirildi — dosyayı Claude'a ekle.");
+      }
+    } catch (e: any) { setMsg(`Alınamadı: ${e?.message || "hata"}`); }
+    finally { setBusy(""); }
+  }
+  return (
+    <div className="rounded-xl border border-slate-100 p-2.5 space-y-1.5" data-analysis-pack>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-semibold text-slate-700">Analiz paketi (ziyaretçi + sunucu)</span>
+        <select value={days} onChange={(e) => setDays(e.target.value)} className="h-7 rounded-md border bg-white px-1.5 text-xs" aria-label="Kaç gün">
+          <option value="1">son 1 gün</option><option value="3">son 3 gün</option><option value="7">son 7 gün</option>
+        </select>
+        <button type="button" disabled={!!busy} onClick={() => run("copy")} className="flex items-center gap-1 rounded-md border bg-white px-2 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50" data-pack-copy>
+          {busy === "copy" ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />} Kopyala
+        </button>
+        <button type="button" disabled={!!busy} onClick={() => run("dl")} className="flex items-center gap-1 rounded-md border bg-white px-2 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50" data-pack-download>
+          {busy === "dl" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} İndir (.txt)
+        </button>
+      </div>
+      <p className="text-[10px] text-slate-400">{msg || "Saat saat ziyaret, işlemci, bellek, site açılma süresi, hatalar, e-postalar ve siparişler tek metinde. Claude'a “bunu analiz et” demen yeterli."}</p>
+    </div>
+  );
+}
+
 export default function ServerHealthCard() {
   const [d, setD] = useState<{ status: "ok" | "warn" | "fail"; checkedAt: string | null; checks: Check[]; history?: History | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -301,6 +348,7 @@ export default function ServerHealthCard() {
               </div>
             )}
             {d.history && <Last24 h={d.history} />}
+            <AnalysisPack />
             <p className="text-[11px] text-slate-400">
               {d.checkedAt
                 ? `Son kontrol: ${new Date(d.checkedAt).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })} (${ago(d.checkedAt)}) · 15 dakikada bir`

@@ -92,7 +92,12 @@ export function alertKeys(h: ServerHealth): string[] {
 // ── SON 24 SAAT (kullanıcı 2026-11-30: "bugün sunucuda ne yaşanmış … farklı günlerde bakıp senden analiz isteyebilirim") ──
 // server_health_runs (15 dk'da bir) → saat saat işlemci / bellek / disk + gün içindeki uyarılar; client_errors → müşterinin
 // gördüğü site hataları. Pano › Ayarlar › Sistem › Sunucu Sağlığı kartında grafik + "Analiz için kopyala".
-export type HistoryPoint = { t: string; status: HealthStatus; cpu: number | null; mem: number | null; disk: number | null; issues: string[] };
+// Analiz paketi (2026-12-01) için ek ölçümler — eski kayıtlarda yoksa null: 1 dk yükü, takas, site süreçlerinin belleği,
+// toplam yeniden başlama (artış = süreç 1 GB sınırına çarptı ya da dağıtım), ana sayfanın açılma süresi (sn), dağıtım sürüyor mu
+export type HistoryPoint = {
+  t: string; status: HealthStatus; cpu: number | null; mem: number | null; disk: number | null; issues: string[];
+  cpu1?: number | null; swapMb?: number | null; appMb?: number | null; restarts?: number | null; respSec?: number | null; deploying?: boolean;
+};
 export type ServerHistory = {
   points: HistoryPoint[];
   siteErrors: { total: number; byKind: { kind: string; label: string; count: number }[]; recent: { t: string; label: string; path: string }[] };
@@ -113,11 +118,17 @@ export function pctOf(value: unknown): number | null {
 export function historyPoint(run: { created_at: string; status?: string | null; checks?: unknown }): HistoryPoint {
   const checks = (Array.isArray(run.checks) ? run.checks : []) as HealthCheck[];
   const v = (k: string) => pctOf(checks.find((c) => c?.key === k)?.value);
+  const raw = (k: string) => String(checks.find((c) => c?.key === k)?.value ?? "");
+  const num = (s: string, re: RegExp) => { const m = s.match(re); return m ? Number(m[1].replace(",", ".")) : null; };
+  const app = raw("app"), site = raw("site:yerihisset.com");
   return {
     t: run.created_at,
     status: (["ok", "warn", "fail"].includes(String(run.status)) ? run.status : "ok") as HealthStatus,
     cpu: v("load"), mem: v("memory"), disk: v("disk"),
     issues: checks.filter((c) => c && c.status !== "ok").map((c) => `${c.label}: ${String(c.value || "").slice(0, 90)}`),
+    cpu1: num(raw("load"), /1 dk %(\d+)/), swapMb: num(raw("memory"), /(?:takas|swap) (\d+) MB/),
+    appMb: num(app, /· (\d+) MB/), restarts: num(app, /(\d+) yeniden başlama/), respSec: num(site, /([\d.,]+) sn/),
+    deploying: checks.some((c) => /dağıtım sürüyor/.test(String(c?.value ?? ""))),
   };
 }
 

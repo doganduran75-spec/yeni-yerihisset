@@ -95,7 +95,7 @@ TOPMEM=$(ps -eo rss,comm --sort=-rss 2>/dev/null | awk 'NR>1 && NR<=4 {printf "%
 if   [ "${MEM:-0}" -ge 95 ]; then add memory fail "Bellek" "%$MEM kullanımda (swap ${SWAP_MB} MB) — en çok: $TOPMEM" "Bellek bitmek üzere; site yavaşlayabilir veya çökebilir."
 elif [ "$MEM_N" -ge 2 ]; then add memory warn "Bellek" "%$MEM kullanımda (swap ${SWAP_MB} MB) — en çok: $TOPMEM" "Bellek 30 dakikadır yüksek; yeniden başlatma veya inceleme gerekebilir." true
 elif [ "$MEM_N" -ge 1 ]; then add memory ok "Bellek" "%$MEM kullanımda (swap ${SWAP_MB} MB) — yüksek, izleniyor" ""
-else add memory ok "Bellek" "%$MEM kullanımda" ""; fi
+else add memory ok "Bellek" "%$MEM kullanımda · takas ${SWAP_MB} MB" ""; fi  # takas her ölçümde (analiz paketi, 2026-12-01)
 
 # 2b) Takas alanı (kullanıcı 2026-11-16: eski sunucu takassızdı, bellek dolunca tamamen dondu — takas varsa yalnız yavaşlar)
 SWAP_TOTAL=$(free -m | awk '/^Swap:/ {print $2+0}')
@@ -107,11 +107,13 @@ else add swap ok "Takas alanı" "$(( SWAP_TOTAL / 1024 )) GB" ""; fi
 CPUS=$(nproc 2>/dev/null || echo 1)
 LOAD15=$(awk '{print $3}' /proc/loadavg)
 LOADPCT=$(awk -v l="$LOAD15" -v c="$CPUS" 'BEGIN {printf "%d", l*100/c}')
+# 1 dakikalık yük de yazılır: 15 dk ortalaması kısa ziyaretçi patlamasını yumuşatır (analiz paketi, 2026-12-01)
+LOAD1PCT=$(awk -v c="$CPUS" '{printf "%d", $1*100/c}' /proc/loadavg)
 LOAD_N=$(streak load "$([ "$LOADPCT" -ge 90 ] && ! $DEPLOYING && echo true || echo false)")
 if   [ "$LOADPCT" -ge 200 ] && ! $DEPLOYING; then add load fail "İşlemci yükü" "%$LOADPCT ($LOAD15 / $CPUS çekirdek)" "Sunucu aşırı yüklü; site yavaşlar."
 elif [ "$LOAD_N" -ge 2 ]; then add load warn "İşlemci yükü" "%$LOADPCT ($LOAD15 / $CPUS çekirdek)" "İşlemci 30 dakikadır %90'ın üstünde; site yavaşlayabilir, kaynağı incelenmeli." true
 elif $DEPLOYING && [ "$LOADPCT" -ge 90 ]; then add load ok "İşlemci yükü" "%$LOADPCT ($LOAD15 / $CPUS çekirdek) — dağıtım sürüyor" ""
-else add load ok "İşlemci yükü" "%$LOADPCT ($LOAD15 / $CPUS çekirdek)" ""; fi
+else add load ok "İşlemci yükü" "%$LOADPCT ($LOAD15 / $CPUS çekirdek) · 1 dk %$LOAD1PCT" ""; fi
 
 # 4) Supabase konteynerleri (aynı compose projesindekiler)
 PROJECT=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$DB_CONTAINER" 2>/dev/null || true)
@@ -128,26 +130,31 @@ fi
 
 # 5) Site süreçleri (pm2)
 if command -v pm2 >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  read -r PM_TOTAL PM_ON PM_UNSTABLE < <(pm2 jlist 2>/dev/null | node -e '
+  # + site süreçlerinin toplam belleği (MB) ve toplam yeniden başlama sayısı (1 GB'ı aşan süreç pm2 tarafından yeniden başlatılır;
+  #   sayı artıyorsa bellek sınırına çarpıyor demektir — analiz paketi, 2026-12-01)
+  read -r PM_TOTAL PM_ON PM_UNSTABLE PM_MB PM_RESTARTS < <(pm2 jlist 2>/dev/null | node -e '
     let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{ try {
       const a=JSON.parse(s.slice(s.indexOf("[")));
-      console.log(a.length, a.filter(p=>p.pm2_env.status==="online").length, a.reduce((x,p)=>x+(p.pm2_env.unstable_restarts||0),0));
-    } catch { console.log("0 0 0"); } });' 2>/dev/null || echo "0 0 0")
+      console.log(a.length, a.filter(p=>p.pm2_env.status==="online").length, a.reduce((x,p)=>x+(p.pm2_env.unstable_restarts||0),0),
+        Math.round(a.reduce((x,p)=>x+((p.monit&&p.monit.memory)||0),0)/1048576), a.reduce((x,p)=>x+(p.pm2_env.restart_time||0),0));
+    } catch { console.log("0 0 0 0 0"); } });' 2>/dev/null || echo "0 0 0 0 0")
   if $DEPLOYING && [ "${PM_ON:-0}" -lt "${PM_TOTAL:-1}" ]; then add app warn "Site uygulaması" "dağıtım sürüyor (${PM_ON:-0}/${PM_TOTAL:-0})" "Güncelleme sırasında site birkaç dakika durur; normal."
   elif [ "${PM_TOTAL:-0}" -eq 0 ]; then add app fail "Site uygulaması" "çalışan süreç yok" "Site kapalı olabilir: pm2 status ile kontrol edilmeli."
   elif [ "${PM_ON:-0}" -lt "${PM_TOTAL:-0}" ]; then add app fail "Site uygulaması" "$PM_ON/$PM_TOTAL süreç çalışıyor" "Bazı site süreçleri durmuş."
   elif [ "${PM_UNSTABLE:-0}" -gt 0 ]; then add app warn "Site uygulaması" "$PM_ON/$PM_TOTAL çalışıyor, $PM_UNSTABLE çökme" "Site süreçleri çöküp yeniden başlıyor; log incelenmeli."
-  else add app ok "Site uygulaması" "$PM_ON/$PM_TOTAL süreç çalışıyor" ""; fi
+  else add app ok "Site uygulaması" "$PM_ON/$PM_TOTAL süreç çalışıyor · ${PM_MB:-0} MB · ${PM_RESTARTS:-0} yeniden başlama" ""; fi
 else
   add app warn "Site uygulaması" "pm2 bulunamadı" "Kontrol betiği pm2'ye erişemedi."
 fi
 
 # 6) Site dışarıdan yanıt veriyor mu (Caddy üzerinden; şifreli staging'de 401 da "çalışıyor" demek)
 for D in $DOMAINS; do
-  CODE=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 20 --resolve "$D:443:127.0.0.1" "https://$D/" 2>/dev/null || echo 000)
+  # + açılma süresi (sn): ziyaretçi artınca site yavaşlıyor mu (analiz paketi, 2026-12-01)
+  read -r CODE SECS < <(curl -sk -o /dev/null -w '%{http_code} %{time_total}' --max-time 20 --resolve "$D:443:127.0.0.1" "https://$D/" 2>/dev/null || echo "000 0")
+  CODE=${CODE:-000}; SECS=$(awk -v s="${SECS:-0}" 'BEGIN {printf "%.2f", s}')
   if $DEPLOYING && { [ "$CODE" = "000" ] || [ "${CODE:0:1}" = "5" ]; }; then add "site:$D" warn "Site ($D)" "dağıtım sürüyor (HTTP $CODE)" "Güncelleme sırasında site birkaç dakika durur; normal."
   elif [ "$CODE" = "000" ] || [ "${CODE:0:1}" = "5" ]; then add "site:$D" fail "Site ($D)" "yanıt yok (HTTP $CODE)" "Site açılmıyor."
-  else add "site:$D" ok "Site ($D)" "yanıt veriyor (HTTP $CODE)" ""; fi
+  else add "site:$D" ok "Site ($D)" "yanıt veriyor (HTTP $CODE, $SECS sn)" ""; fi
 
   # 7) SSL sertifikası
   END=$(echo | timeout 15 openssl s_client -servername "$D" -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
