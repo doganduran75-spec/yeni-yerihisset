@@ -30,6 +30,7 @@ const CAMPAIGNS: Record<string, string> = {
   newsletter_confirm: "bulten-onay",
   newsletter_welcome: "bulten-hosgeldin",
   lead_magnet_welcome: "bulten-hosgeldin",
+  welcome_legacy: "hosgeldin-eski-site",
 };
 
 const TR: Record<string, string> = { ç: "c", ğ: "g", ı: "i", İ: "i", ö: "o", ş: "s", ü: "u", Ç: "c", Ğ: "g", Ö: "o", Ş: "s", Ü: "u" };

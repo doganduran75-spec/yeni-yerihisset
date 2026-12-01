@@ -19,7 +19,7 @@ export const EMAIL_KIND_LABEL: Record<string, string> = {
   message_reply: "Sipariş mesajına cevap", lead_magnet_welcome: "Fırsat — hoş geldin / kupon",
   email_verification: "E-posta doğrulama", password_recovery: "Şifre sıfırlama", guest_activation: "Misafir hesabı — şifre belirle",
   stock_notify_signup: "Stok talebi alındı", back_in_stock: "Stok geldi", affiliate_payout: "Satış ortağı hakedişi",
-  crm_coupon: "CRM kampanya kuponu", invoice: "Fatura e-postası",
+  crm_coupon: "CRM kampanya kuponu", invoice: "Fatura e-postası", welcome_legacy: "Hoş geldin — eski site müşterisi (yeni site)",
   return_requested: "İade talebi alındı", return_completed: "İade tamamlandı",
   exchange_requested: "Değişim talebi alındı", alt_shipped: "Değişim ürünü kargoda", exchange_completed: "Değişim tamamlandı",
 };

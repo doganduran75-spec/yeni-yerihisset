@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Loader2, Users, Ticket, Mail, Send, BarChart2, RefreshCw } from "lucide-react";
 import RichTextEditor from "@/components/admin/RichTextEditor";
 import { siteAlert, siteConfirm } from "@/components/ui/site-dialog";
+import WelcomeCampaignCard from "@/components/admin/crm/WelcomeCampaignCard";
 
 type Person = { user_id: string; email: string; first_name: string | null; last_name: string | null; consent: boolean;
   last_order_at: string | null; order_count: number; last_mailed_at: string | null; active_coupons: string | null };
@@ -137,6 +138,9 @@ export default function CrmCampaignsPage() {
         <h1 className="text-2xl font-bold">Kampanyalar</h1>
         <p className="text-sm text-muted-foreground">Kitleyi seç → kişiye özel kupon tanımla → e-postayla haber ver. Müşteri kod yazmaz; kupon sepetinde hazır olur.</p>
       </div>
+
+      {/* Hoş geldin — eski site müşterileri (kullanıcı 2026-12-01) */}
+      <WelcomeCampaignCard />
 
       {/* 1) Kitle */}
       <Card>

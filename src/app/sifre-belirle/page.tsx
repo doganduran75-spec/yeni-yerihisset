@@ -38,6 +38,20 @@ export default function SetPasswordPage() {
   const [done, setDone] = useState(false);
   // İşaretsiz kampanya izni (kullanıcı kararı 2026-10-24) — kupon izne bağlı değil; işaretlenirse izin verilir
   const [consent, setConsent] = useState(false);
+  // Zaten izin vermiş kişiye kutu gösterilmez (kullanıcı 2026-12-01); hoş geldin e-postasından gelene karşılama metni
+  const [hasConsent, setHasConsent] = useState(false);
+  const [welcome, setWelcome] = useState(false);
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("hosgeldin") === "1") setWelcome(true); }, []); // eslint-disable-line react-hooks/set-state-in-effect -- adres yalnız tarayıcıda
+  useEffect(() => {
+    if (!ready) return;
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const r = await fetch("/api/marketing-consent", { headers: { Authorization: `Bearer ${session.access_token}` } }).catch(() => null);
+      const j = r?.ok ? await r.json().catch(() => null) : null;
+      if (j?.granted) setHasConsent(true);
+    })();
+  }, [ready]);
 
   useEffect(() => {
     let settled = false;
@@ -96,7 +110,7 @@ export default function SetPasswordPage() {
       // Şifre değişti → bu tarayıcı dışındaki TÜM oturumlar kapanır (güvenlik 2026-11-16): biri bu e-postayla önceden
       // hesap açıp oturumunu açık tuttuysa, sahibi şifreyi sıfırlayınca o oturum da düşer. Hata şifre değişimini bozmaz.
       await supabase.auth.signOut({ scope: "others" }).catch(() => {});
-      if (consent) {
+      if (consent && !hasConsent) {
         const { data: { session } } = await supabase.auth.getSession();
         await fetch("/api/marketing-consent", {
           method: "POST",
@@ -122,8 +136,10 @@ export default function SetPasswordPage() {
 
       <Card className="w-full max-w-md border-none shadow-2xl shadow-slate-200/50 rounded-[2rem] overflow-hidden">
         <CardContent className="p-8 md:p-10">
-          <h1 className="text-xl font-black text-slate-900 mb-1">Şifrenizi Belirleyin</h1>
-          <p className="text-sm text-slate-500 mb-6">Hesabınıza girmek için yeni bir şifre oluşturun.</p>
+          <h1 className="text-xl font-black text-slate-900 mb-1">{welcome ? "Yeni sitemize hoş geldin" : "Şifrenizi Belirleyin"}</h1>
+          <p className="text-sm text-slate-500 mb-6" data-welcome={welcome ? "1" : undefined}>
+            {welcome ? "Hesabın hazır; bir şifre belirle, eski siparişlerin ve hesabındaki kuponların seni bekliyor." : "Hesabınıza girmek için yeni bir şifre oluşturun."}
+          </p>
 
           {ready === null && (
             <p className="text-sm text-slate-400 py-6 text-center">Bağlantı doğrulanıyor...</p>
@@ -185,10 +201,12 @@ export default function SetPasswordPage() {
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 text-xs text-slate-600 leading-relaxed cursor-pointer px-1">
-                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 accent-olive-600 shrink-0" />
-                <span>Kuponlarımın bitmesine yakın hatırlatılsın; kampanya ve yeniliklerden e-postayla haberdar olayım. (İstediğin zaman çıkabilirsin.)</span>
-              </label>
+              {!hasConsent && (
+                <label className="flex items-start gap-2.5 text-xs text-slate-600 leading-relaxed cursor-pointer px-1" data-consent-box>
+                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 accent-olive-600 shrink-0" />
+                  <span>Kuponlarımın bitmesine yakın hatırlatılsın; kampanya ve yeniliklerden e-postayla haberdar olayım. (İstediğin zaman çıkabilirsin.)</span>
+                </label>
+              )}
 
               {error && (
                 <div className="bg-red-50 border-l-4 border-red-500 p-4 flex gap-3">

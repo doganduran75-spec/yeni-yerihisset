@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cronSecretOk } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { buildSmtpConfig } from "@/lib/smtp-config";
-import { createMailTransport, isEmailLockedError } from "@/lib/mail-guard";
+import { createMailTransport, isEmailLockedError, TEMPLATE_HEADER } from "@/lib/mail-guard";
 import { MARKETING_KINDS, marketingEligible, unsubscribeUrl, withUnsubscribeFooter } from "@/lib/marketing-mail";
 import { queueCouponReminders } from "@/lib/crm-campaign";
 
@@ -76,7 +76,7 @@ async function run(req: NextRequest) {
         headers: unsub ? {
           "List-Unsubscribe": `<${unsub}>`,
           "Precedence": "bulk",
-        } : undefined,
+        } : item.kind && item.kind !== "campaign" ? { [TEMPLATE_HEADER]: item.kind } : undefined, // tür adı: e-posta onayı + istatistik (ör. welcome_legacy)
       });
       await (supabase as any).from("email_queue")
         .update({ status: "sent", sent_at: new Date().toISOString(), attempts: (item.attempts ?? 0) + 1, last_attempt_at: new Date().toISOString() })
