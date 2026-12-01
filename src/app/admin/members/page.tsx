@@ -20,6 +20,11 @@ import MemberJourney from "@/components/admin/MemberJourney";
 const PAGE = 50;
 /** Alışveriş seviyeleri, yüksekten alçağa (Guru > Tutkun > Meraklı) — listede yalnız en yükseği görünür */
 const TIER_ORDER = ["guru", "mudavim", "musteri"];
+/** Panodaki "Kişiler" kartının grupları (people_tiers / profile_tier — MIG 20261216): her kişi tek grupta, en üstteki geçerli */
+const GROUPS: [string, string][] = [
+  ["yonetici", "Yönetici"], ["guru", "Barefoot Gurusu"], ["affiliate", "Satış Ortağı"], ["mudavim", "Barefoot Tutkunu"],
+  ["musteri", "Barefoot Meraklısı"], ["uye", "Üye"], ["kisi", "Kişi (hesabı var, üye değil)"],
+];
 
 /* -- Tipler ------------------------------------------- */
 type Role = { id: string; name: string; slug: string };
@@ -103,7 +108,9 @@ export default function MembersPage() {
   const [search, setSearch]       = useState("");
   const [kind, setKind]           = useState<"member" | "contact">("member");
   // Sunucu tarafı arama: boş açılır, "Listele" / Enter / filtre değişince gelir
-  const [roleFilter, setRoleFilter]     = useState("");
+  // Rol süzgeci yerine panodaki grup (kullanıcı 2026-12-01: "panodaki rakamlar ile üyeler sayfası denk gelmedi")
+  const [tierFilter, setTierFilter]     = useState("");
+  const [autoRun, setAutoRun]           = useState(false); // panodan ?grup= ile gelince liste kendiliğinden açılır
   const [tagFilter, setTagFilter]       = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [stateFilter, setStateFilter]   = useState("");   // guest | unverified | member
@@ -131,6 +138,12 @@ export default function MembersPage() {
   const [merging, setMerging]         = useState(false);
 
   useEffect(() => { loadMeta(); }, []);
+  // Pano › Kişiler satırı → /admin/members?grup=musteri
+  useEffect(() => {
+    const g = new URLSearchParams(window.location.search).get("grup");
+    if (g && GROUPS.some(([k]) => k === g)) { setTierFilter(g); setAutoRun(true); } // eslint-disable-line react-hooks/set-state-in-effect
+  }, []);
+  useEffect(() => { if (autoRun) { setAutoRun(false); runSearch(0, "member"); } }, [autoRun]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect
 
   // Roller, etiket grupları ve toplam sayılar (küçük sorgular) — liste değil
   async function loadMeta() {
@@ -182,7 +195,7 @@ export default function MembersPage() {
     try {
       if (k === "member") {
         const { data, error } = await (supabase as any).rpc("admin_search_members", {
-          p_q: search.trim() || null, p_role: roleFilter || null, p_tag: tagFilter || null,
+          p_q: search.trim() || null, p_tier: tierFilter || null, p_tag: tagFilter || null,
           p_source: sourceFilter || null, p_limit: PAGE, p_offset: p * PAGE,
           p_state: stateFilter || null, p_orders: ordersFilter || null,
         });
@@ -406,9 +419,9 @@ export default function MembersPage() {
         </form>
         {kind === "member" && (
           <>
-            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className={selCls}>
-              <option value="">Rol: tümü</option>
-              {allRoles.map((r) => <option key={r.id} value={r.id}>Rol: {r.name}</option>)}
+            <select value={tierFilter} onChange={(e) => setTierFilter(e.target.value)} className={selCls} data-tier-filter title="Panodaki Kişiler kartıyla aynı: her kişi tek grupta (en üstteki)">
+              <option value="">Grup: tümü</option>
+              {GROUPS.map(([k, n]) => <option key={k} value={k}>Grup: {n}</option>)}
             </select>
             <select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} className={selCls}>
               <option value="">Etiket: tümü</option>
@@ -446,6 +459,11 @@ export default function MembersPage() {
             {!searched
               ? "Aramak ya da filtrelemek için yukarıdan seç, sonra Listele. Boş arama + Listele = en yeni kayıtlar."
               : `${total} sonuç · sayfa ${page + 1} / ${pages}`}
+            {searched && kind === "member" && tierFilter === "kisi" && counts && (
+              <span className="block text-xs mt-1" data-kisi-hint>
+                Panodaki “Kişi” sayısına hesabı olmayan {counts.contacts} kişi kaydı da dahil — onlar Kişiler sekmesinde.
+              </span>
+            )}
           </CardDescription>
           {kind === "member" && sel.size > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-2">

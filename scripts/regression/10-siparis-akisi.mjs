@@ -1956,6 +1956,11 @@ export default {
           `HTTP ${s.status}, ${Array.isArray(s.json) ? s.json.length : "?"} satır, durum: ${one(`SELECT public.member_account_state(${lit(gid)})`)}, profil: ${one(`SELECT count(*) FROM public.profiles WHERE id = ${lit(gid)}`)}`);
         const s2 = await rest("rpc/admin_search_members", { token: F.admin.token, method: "POST", body: { p_q: F.member.email, p_orders: "none" } });
         ok(Array.isArray(s2.json) && !s2.json.some((r) => r.id === F.member.id), "Siparişi olan üye “siparişi yok” süzgecine girmiyor", `HTTP ${s2.status}`);
+        // Pano grubu süzgeci (kullanıcı 2026-12-01, MIG 20261216): şifresiz + siparişsiz hesap "Kişi" grubunda, "Meraklı"da değil
+        const g1 = await rest("rpc/admin_search_members", { token: F.admin.token, method: "POST", body: { p_q: email, p_tier: "kisi" } });
+        const g2 = await rest("rpc/admin_search_members", { token: F.admin.token, method: "POST", body: { p_q: email, p_tier: "musteri" } });
+        ok(Array.isArray(g1.json) && g1.json.some((r) => r.id === gid) && Array.isArray(g2.json) && !g2.json.some((r) => r.id === gid),
+          "Üyeler › Grup süzgeci panodaki grupla aynı (misafir + siparişsiz = Kişi)", `HTTP ${g1.status} / ${g2.status}`);
         const md = await rest("rpc/admin_delete_members", { token: F.member.token, method: "POST", body: { p_ids: [gid] } });
         ok(md.status >= 400 && one(`SELECT count(*) FROM public.profiles WHERE id = ${lit(gid)}`) === "1", "Üye hesap silemiyor", `HTTP ${md.status}`);
         const d = await rest("rpc/admin_delete_members", { token: F.admin.token, method: "POST", body: { p_ids: [gid, F.member.id, F.admin.id] } });

@@ -134,9 +134,12 @@ export default function DashboardSummary({ children }: { children?: ReactNode })
             </thead>
             <tbody>
               {/* Her kişi tek grupta (Yönetici › Guru › Satış Ortağı › Tutkun › Meraklı › Üye › Kişi); fonksiyon yoksa eski rol sayımı */}
+              {/* Satıra tıklayınca Üyeler aynı grupla açılır — sayılar birebir (kullanıcı 2026-12-01) */}
               {(d.tiers || d.roles).map((r: any) => (
                 <tr key={r.slug} className="border-b last:border-0">
-                  <td className="py-1 pr-2 font-bold text-slate-600">{r.name}</td>
+                  <td className="py-1 pr-2 font-bold text-slate-600">
+                    {d.tiers ? <a href={`/admin/members?grup=${r.slug}`} data-tier-link className="hover:text-olive-700 hover:underline">{r.name}</a> : r.name}
+                  </td>
                   <td className="py-1 px-2 text-right font-bold text-slate-800">{num(r.total)}</td>
                   <td className="py-1 pl-2 text-right font-bold text-teal-700">+{num(r.new30)}</td>
                 </tr>
