@@ -16,6 +16,7 @@ import { supabase } from "@/lib/supabase";
 import { track } from "@/lib/track";
 import { fetchLiveStocks, fetchItemStock } from "@/lib/live-stock";
 import { LAST_SEGMENT_KEY, type Segment } from "@/config/segments";
+import { splitTitle, colorHex } from "@/lib/product-title";
 
 const FALLBACK_IMG = "https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?q=80&w=400";
 
@@ -30,7 +31,7 @@ function sizeValue(v: any): string {
   return (v.variant_options?.value ?? "").trim();
 }
 
-function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQuickBuy, onQuickBuy, priority, freeOver, hasGift }: {
+function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQuickBuy, onQuickBuy, priority, freeOver, hasGift, hideFreeBadge }: {
   product: any;
   categoryName?: string;
   size?: string | null;          // aktif numara filtresi (varsa linke eklenir)
@@ -41,11 +42,13 @@ function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQui
   priority?: boolean;            // üst sıra kartları → görsel öncelikli yüklensin
   freeOver?: number | null;      // ücretsiz kargo eşiği (kargo ayarından)
   hasGift?: boolean;             // kategorisi bir hediye kuralını tetikliyor
+  hideFreeBadge?: boolean;       // sayfadaki her ürün ücretsiz kargolu → etiket kartta değil, üstteki şeritte
 }) {
   const img = product.images?.[0] ?? product.image_url ?? FALLBACK_IMG;
   const minPrice = getMinPrice(product);
   const priceText = formatPriceDisplay(product);
   const brand = product.brands as any;
+  const tp = splitTitle(product.title, brand?.name);
   // Numara filtresi aktifse ürün sayfası o numarayı önseçsin
   const href = size ? `/products/${product.slug}?beden=${encodeURIComponent(size)}` : `/products/${product.slug}`;
   return (
@@ -91,13 +94,11 @@ function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQui
           </Link>
         )}
         <div className="absolute top-2.5 left-2.5 md:top-6 md:left-6 flex flex-col items-start gap-1 md:gap-2">
-          {brand?.name && (
-            <span className="px-2 md:px-3 py-0.5 md:py-1 bg-white/90 backdrop-blur-md text-[9px] font-black uppercase tracking-widest rounded-full border border-slate-100 text-slate-900">{brand.name}</span>
-          )}
+          {/* Marka etiketi kalktı: marka başlıkta yeşil yazıyor (kullanıcı 2026-12-01) */}
           {hasGift && (
             <span className="px-2 md:px-3 py-0.5 md:py-1 bg-amber-400 text-slate-900 text-[9px] font-black uppercase tracking-widest rounded-full shadow-lg">🎁 Hediyeli</span>
           )}
-          {qualifiesFreeShipping(minPrice, freeOver) && (
+          {!hideFreeBadge && qualifiesFreeShipping(minPrice, freeOver) && (
             <span className="px-2 md:px-3 py-0.5 md:py-1 bg-olive-600 text-white text-[9px] font-black uppercase tracking-widest rounded-full shadow-lg shadow-olive-100">Ücretsiz Kargo</span>
           )}
         </div>
@@ -116,9 +117,18 @@ function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQui
       ) : null}
       <div className="space-y-1 px-1 md:px-2">
         <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.1em]">{categoryName ?? ""}</p>
-        <Link href={href}>
-          <h3 className="text-[13px] leading-snug md:text-lg md:leading-normal font-black text-slate-900 group-hover:text-olive-600 transition-colors tracking-tight uppercase italic">{product.title}</h3>
+        <Link href={href} title={product.title}>
+          <h3 data-card-title className="text-[14px] leading-snug md:text-lg md:leading-normal font-extrabold text-slate-900 group-hover:text-olive-600 transition-colors tracking-tight">
+            {tp.brand && <span className="text-olive-600 uppercase">{tp.brand} </span>}{tp.model}
+          </h3>
         </Link>
+        {tp.color && (
+          <p data-card-color className="flex items-center gap-1.5 text-xs md:text-sm text-slate-600">
+            {tp.colors.map((c, i) => { const h = colorHex(c); return h ? <span key={i} aria-hidden className="w-3 h-3 rounded-full border border-slate-300 shrink-0" style={{ background: h }} /> : null; })}
+            <span>{tp.color}</span>
+          </p>
+        )}
+        {tp.material && <p className="text-[11px] md:text-xs text-slate-400">{tp.material}</p>}
         <p className="font-black text-lg md:text-2xl text-olive-600 italic tracking-tighter">{priceText}</p>
       </div>
     </div>
@@ -126,8 +136,9 @@ function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQui
 }
 
 
-export default function SizeFilterGrid({ products: cachedProducts, categoryName, freeOver = null, segment }: {
+export default function SizeFilterGrid({ products: cachedProducts, categoryName, freeOver = null, segment, hideFreeBadge = false }: {
   products: any[]; categoryName?: string; freeOver?: number | null;
+  hideFreeBadge?: boolean; // üstte "Ücretsiz Kargo" şeridi var (her ürün ücretsiz kargolu)
   segment?: Segment; // segment mağazası: önce numara, sonra kategori; numara segment başına hatırlanır
 }) {
   // Sayfa ISR ile önbellekli → stok birkaç dk eski olabilir. Açılışta ve sekmeye
@@ -173,8 +184,11 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
     .map(({ p }) => p), [cachedProducts, liveVariants, segment]);
 
   const [size, setSize] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<null | "size" | "cat" | "brand">(null); // mobil süzgeç paneli (segment mağazası)
-  const [cat, setCat] = useState<string | null>(null); // seçili kategori id'si
+  const [sheet, setSheet] = useState<null | "size" | "brand">(null); // mobil süzgeç paneli (segment mağazası)
+  // Kategoriler çoklu seçim (kullanıcı 2026-12-01: "Ayakkabı-Bot-Babet seçili gelsin, müşteri tıklayarak değiştirsin").
+  // null = hepsi seçili. Hepsi seçiliyken dokunulan kategori TEK başına seçilir (müşteri "Bot"a dokununca bot görmek ister);
+  // sonra dokunuşlar ekler / çıkarır; hepsi seçilince ya da hiçbiri kalmayınca yine "hepsi".
+  const [catSel, setCatSel] = useState<string[] | null>(null);
   const [brand, setBrand] = useState<string | null>(null); // seçili marka slug'ı
   // "Haber Ver" modalı hedefi (stokta olmayan kart tıklanınca)
   const [notifyTarget, setNotifyTarget] = useState<{ productId: string; productTitle: string; variantId?: string; variantName?: string } | null>(null);
@@ -238,7 +252,7 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
     const slug = new URLSearchParams(window.location.search).get("kategori");
     if (!slug) return;
     const match = products.find((p: any) => p.categories?.slug === slug);
-    if (match?.categories?.id) setCat(match.categories.id);
+    if (match?.categories?.id) setCatSel([match.categories.id]);
   }, [products]);
 
   // ?marka=<slug> varsa o marka önseçili açılır (kategori ile aynı mantık)
@@ -274,17 +288,26 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
   const cats = useMemo(() => listOf(products.filter((p) => (!brand || p.brands?.slug === brand)
     && (!sizeFirstEff || (p.product_variants ?? []).some((v: any) => isSizeVariant(v) && sizeValue(v) === sizeFirstEff))), "categories"),
   [products, brand, sizeFirstEff]);
-  const effCat = cat && cats.some((c) => c.id === cat) ? cat : null;
-  const brands = useMemo(() => listOf(products.filter((p) => !effCat || p.categories?.id === effCat), "brands"), [products, effCat]);
+  const effSel = useMemo(() => { const v = (catSel ?? []).filter((id) => cats.some((c) => c.id === id)); return v.length && v.length < cats.length ? v : null; }, [catSel, cats]);
+  const inCat = (p: any) => !effSel || effSel.includes(p.categories?.id);
+  function toggleCat(id: string, name: string) {
+    const cur = effSel;
+    let next: string[] | null;
+    if (!cur) next = [id];
+    else if (cur.includes(id)) next = cur.filter((x) => x !== id);
+    else next = [...cur, id];
+    setCatSel(next && next.length && next.length < cats.length ? next : null);
+    track("category_click", { category_id: id, category: name });
+  }
+  const brands = useMemo(() => listOf(products.filter(inCat), "brands"), [products, effSel]); // eslint-disable-line react-hooks/exhaustive-deps
   const effBrand = brand && brands.some((b) => b.id === brand) ? brand : null;
-  const showCatFilter = cats.length >= 2 || !!effCat;
+  const showCatFilter = cats.length >= 2;
   const showBrandFilter = brands.length >= 2 || !!effBrand;
 
   const base = useMemo(
     () => products.filter((p) =>
-      (!effBrand || p.brands?.slug === effBrand) &&
-      (!effCat || p.categories?.id === effCat)),
-    [products, effCat, effBrand]
+      (!effBrand || p.brands?.slug === effBrand) && inCat(p)),
+    [products, effSel, effBrand] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // Mevcut numaralar (genel listede kategori + marka süzgecinden sonra; segmentte kategoriden bağımsız)
@@ -330,11 +353,16 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
   // Segment mağazasında mobil: üç satır yerine TEK satır düğme (Numara / Kategori / Marka) + alttan açılan panel
   // (kullanıcı 2026-11-16); satırlar yalnız bilgisayarda. Kategori / marka sayfalarında düzen aynı.
   const rowCls = `${sizeFirst ? "hidden md:flex" : "flex"} items-center gap-2 overflow-x-auto md:flex-wrap md:overflow-visible -mx-4 px-4 md:mx-0 md:px-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`;
-  const catName = cats.find((c) => c.id === effCat)?.name;
   const brandName = brands.find((x) => x.id === effBrand)?.name;
   const optCls = (on: boolean) => `rounded-xl border-2 font-bold transition-all active:scale-95 ${on ? "border-olive-600 bg-olive-600 text-white" : "border-slate-200 text-slate-700"}`;
   const barBtn = (on: boolean) => `flex-1 min-w-0 h-11 px-2 rounded-xl text-[13px] font-bold flex items-center justify-center gap-1 border-2 bg-white ${on ? "border-olive-600 text-olive-700" : "border-slate-200 text-slate-700"}`;
+  const catChip = (on: boolean) => `shrink-0 px-4 h-9 rounded-xl text-sm font-bold border-2 transition-all active:scale-95 ${on ? "border-olive-600 bg-olive-600 text-white" : "border-slate-200 bg-white text-slate-500 hover:border-olive-300"}`;
+  const catChips = cats.map((c) => (
+    <button key={c.id} type="button" data-cat-chip aria-pressed={!effSel || effSel.includes(c.id)}
+      onClick={() => toggleCat(c.id, c.name)} className={catChip(!effSel || effSel.includes(c.id))}>{c.name}</button>
+  ));
   const mobileBar = sizeFirst && (sizes.length > 0 || showCatFilter || showBrandFilter) ? (
+    <div className="md:hidden space-y-2">
     <div className="md:hidden flex gap-2">
       {sizes.length > 0 && (
         // Numara en önemli seçim: seçilmemişken yeşil ve belirgin, seçilince "Numara: 42"
@@ -343,24 +371,21 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
           <span className="truncate">{effSize ? `Numara: ${effSize}` : "Numaranı seç"}</span><ChevronDown size={16} className="shrink-0" />
         </button>
       )}
-      {showCatFilter && (
-        <button type="button" onClick={() => setSheet("cat")} className={barBtn(!!effCat)}>
-          <span className="truncate">{catName || "Kategori"}</span><ChevronDown size={16} className="shrink-0" />
-        </button>
-      )}
       {showBrandFilter && (
         <button type="button" onClick={() => setSheet("brand")} className={barBtn(!!effBrand)}>
           <span className="truncate">{brandName || "Marka"}</span><ChevronDown size={16} className="shrink-0" />
         </button>
       )}
     </div>
+    {showCatFilter && <div data-cat-chips className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{catChips}</div>}
+    </div>
   ) : null;
   const mobileSheet = sheet ? (
-    <div className="md:hidden fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={sheet === "size" ? "Numara seç" : sheet === "cat" ? "Kategori seç" : "Marka seç"}>
+    <div className="md:hidden fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={sheet === "size" ? "Numara seç" : "Marka seç"}>
       <button type="button" aria-label="Kapat" className="absolute inset-0 bg-black/40" onClick={() => setSheet(null)} />
       <div className="absolute inset-x-0 bottom-0 bg-white rounded-t-3xl px-5 pt-5 max-h-[80vh] overflow-y-auto" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 20px)" }}>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-black text-slate-900">{sheet === "size" ? "Numaranı seç" : sheet === "cat" ? "Kategori" : "Marka"}</h2>
+          <h2 className="text-lg font-black text-slate-900">{sheet === "size" ? "Numaranı seç" : "Marka"}</h2>
           <button type="button" aria-label="Kapat" onClick={() => setSheet(null)} className="p-1 text-slate-500"><X size={22} /></button>
         </div>
         {sheet === "size" ? (
@@ -374,16 +399,12 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
           </>
         ) : (
           <div className="flex flex-col gap-2">
-            <button type="button" onClick={() => { if (sheet === "cat") setCat(null); else setBrand(null); setSheet(null); }}
-              className={`h-12 px-4 text-left text-sm ${optCls(sheet === "cat" ? effCat === null : effBrand === null)}`}>Hepsi</button>
-            {(sheet === "cat" ? cats : brands).map((x) => (
+            <button type="button" onClick={() => { setBrand(null); setSheet(null); }}
+              className={`h-12 px-4 text-left text-sm ${optCls(effBrand === null)}`}>Hepsi</button>
+            {brands.map((x) => (
               <button key={x.id} type="button"
-                onClick={() => {
-                  if (sheet === "cat") { setCat(x.id); track("category_click", { category_id: x.id, category: x.name }); }
-                  else { setBrand(x.id); track("brand_click", { brand: x.id, source: "filter" }); }
-                  setSheet(null);
-                }}
-                className={`h-12 px-4 text-left text-sm ${optCls(sheet === "cat" ? effCat === x.id : effBrand === x.id)}`}>{x.name}</button>
+                onClick={() => { setBrand(x.id); track("brand_click", { brand: x.id, source: "filter" }); setSheet(null); }}
+                className={`h-12 px-4 text-left text-sm ${optCls(effBrand === x.id)}`}>{x.name}</button>
             ))}
           </div>
         )}
@@ -429,21 +450,7 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
       {showCatFilter && (
         <div className={rowCls}>
           <span className="text-xs font-black uppercase tracking-widest text-slate-400 mr-1 shrink-0">Kategori:</span>
-          <button
-            onClick={() => setCat(null)}
-            className={`shrink-0 px-4 h-9 rounded-xl text-sm font-bold border-2 transition-all ${effCat === null ? "border-olive-600 bg-olive-600 text-white" : "border-slate-200 text-slate-600 hover:border-olive-300"}`}
-          >
-            Hepsi
-          </button>
-          {cats.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => { setCat((prev) => (prev === c.id ? null : c.id)); track("category_click", { category_id: c.id, category: c.name }); }}
-              className={`shrink-0 px-4 h-9 rounded-xl text-sm font-bold border-2 transition-all ${effCat === c.id ? "border-olive-600 bg-olive-600 text-white" : "border-slate-200 text-slate-700 hover:border-olive-300"}`}
-            >
-              {c.name}
-            </button>
-          ))}
+          {catChips}
         </div>
       )}
 
@@ -481,7 +488,7 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
           <div className="text-center py-20 text-slate-400">Bu kategoride henüz ürün bulunmuyor.</div>
         ) : (
           <div className={gridCls}>
-            {base.map((p, i) => <ProductCard key={p.id} freeOver={freeOver} hasGift={giftCats.has(p.categories?.id)} product={p} categoryName={categoryName} size={effSize} priority={i < 4} />)}
+            {base.map((p, i) => <ProductCard key={p.id} hideFreeBadge={hideFreeBadge} freeOver={freeOver} hasGift={giftCats.has(p.categories?.id)} product={p} categoryName={categoryName} size={effSize} priority={i < 4} />)}
           </div>
         )
       ) : (
@@ -495,7 +502,7 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
             {inStock.length === 0 ? (
               <p className="text-slate-400 text-sm py-4">Bu numarada stokta ürün yok.</p>
             ) : (
-              <div className={gridCls}>{inStock.map((p, i) => <ProductCard key={p.id} freeOver={freeOver} hasGift={giftCats.has(p.categories?.id)} product={p} categoryName={categoryName} size={effSize} canQuickBuy onQuickBuy={quickBuy} priority={i < 4} />)}</div>
+              <div className={gridCls}>{inStock.map((p, i) => <ProductCard key={p.id} hideFreeBadge={hideFreeBadge} freeOver={freeOver} hasGift={giftCats.has(p.categories?.id)} product={p} categoryName={categoryName} size={effSize} canQuickBuy onQuickBuy={quickBuy} priority={i < 4} />)}</div>
             )}
           </div>
 
@@ -507,7 +514,7 @@ export default function SizeFilterGrid({ products: cachedProducts, categoryName,
                 <h2 className="text-lg font-black text-slate-400 uppercase italic">{effSize} Numara — Şu An Stokta Değil ({outStock.length})</h2>
               </div>
               <div className={gridCls}>
-                {outStock.map((p) => <ProductCard key={p.id} freeOver={freeOver} hasGift={giftCats.has(p.categories?.id)} product={p} categoryName={categoryName} size={effSize} outOfStock onNotify={openNotify} />)}
+                {outStock.map((p) => <ProductCard key={p.id} hideFreeBadge={hideFreeBadge} freeOver={freeOver} hasGift={giftCats.has(p.categories?.id)} product={p} categoryName={categoryName} size={effSize} outOfStock onNotify={openNotify} />)}
               </div>
             </div>
           )}

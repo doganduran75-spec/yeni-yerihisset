@@ -668,16 +668,17 @@ export default function ProductPageClient({ product, initialSize = null, initial
             </div>
 
             {/* Benefits */}
-            <div className="grid grid-cols-3 gap-4 pt-4">
+            {/* Yazılar kutuya göre küçüktü (kullanıcı 2026-12-01): hepsi sığacak, aynı puntoda büyütüldü */}
+            <div className="grid grid-cols-3 gap-3 md:gap-4 pt-4" data-benefits>
               {[
                 { icon: Truck, label: "Hızlı Kargo" },
                 { icon: RefreshCcw, label: "Kolay İade" },
                 { icon: Shield, label: "Güvenli" },
               ].map(({ icon: Icon, label }) => (
                 <Card key={label} className="border-none bg-slate-50 shadow-none">
-                  <CardContent className="p-4 flex flex-col items-center text-center space-y-2">
-                    <Icon className="text-olive-600" size={24} />
-                    <span className="text-[10px] font-bold text-slate-900 uppercase">{label}</span>
+                  <CardContent className="p-3 md:p-4 flex flex-col items-center text-center space-y-2">
+                    <Icon className="text-olive-600" size={26} />
+                    <span className="text-sm leading-tight font-bold text-slate-900 uppercase whitespace-nowrap">{label}</span>
                   </CardContent>
                 </Card>
               ))}

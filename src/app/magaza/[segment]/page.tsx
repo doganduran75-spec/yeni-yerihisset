@@ -7,7 +7,9 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import SizeFilterGrid from "@/components/SizeFilterGrid";
 import FeedbackForm from "@/components/FeedbackForm";
-import { getFreeShippingOver } from "@/lib/free-shipping-rule";
+import { getFreeShippingOver, qualifiesFreeShipping } from "@/lib/free-shipping-rule";
+import { getMinPrice } from "@/lib/product-price";
+import TrustStrip from "@/components/TrustStrip";
 import { SEGMENTS, isSegment, otherSegment, type Segment } from "@/config/segments";
 
 // SEGMENT MAĞAZASI: /magaza/yetiskin, /magaza/ilkadim (kullanıcı kararları 2026-10-18). Önce numara, sonra kategori;
@@ -48,6 +50,11 @@ export default async function SegmentPage({ params }: { params: Promise<{ segmen
       .order("created_at", { ascending: false }),
   ]);
   const list = ((products ?? []) as any[]).filter((p) => p.categories?.id);
+  // Güven şeridi (kullanıcı 2026-12-01): her ürün ücretsiz kargolu ise kartlardaki etiket kalkar, şeritte "Ücretsiz Kargo";
+  // değilse şerit eşiği söyler, kart etiketleri kalır (hangi ürünün ücretsiz olduğu görünsün)
+  const allFree = list.length > 0 && list.every((p) => qualifiesFreeShipping(getMinPrice(p), freeOver));
+  const freeLabel = allFree || freeOver === 0 ? "Ücretsiz Kargo"
+    : freeOver != null ? `${freeOver.toLocaleString("tr-TR")} TL üzeri ücretsiz kargo` : "Hızlı Kargo";
 
   // Gezinti yolu (Google / yapay zekâ için de)
   const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
@@ -85,7 +92,8 @@ export default async function SegmentPage({ params }: { params: Promise<{ segmen
             <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight">{S.h1}</h1>
             <p className="hidden md:block text-sm text-slate-500 mt-1 max-w-2xl">{S.intro}</p>
           </header>
-          <SizeFilterGrid products={list} freeOver={freeOver} segment={seg} />
+          <TrustStrip freeLabel={freeLabel} />
+          <SizeFilterGrid products={list} freeOver={freeOver} segment={seg} hideFreeBadge={allFree} />
           <div className="md:hidden mt-12 space-y-3">
             <p className="text-sm text-slate-500">{S.intro}</p>
             {crumbNav}
