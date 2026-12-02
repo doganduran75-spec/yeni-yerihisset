@@ -14,7 +14,7 @@ export type NextActionKey =
   // e-Arşiv'li (bireysel) site satışının iadesi: iade faturası yerine e-Gider Pusulası (Paraşüt'te elle — API ucu yok)
   | "expense_voucher"
   // satış sonrası (B aşaması — src/lib/after-sale.ts)
-  | "fit_ok" | "case_link" | "ship_alt" | "alt_delivered" | "send_label" | "close_case"
+  | "fit_ok" | "case_link" | "ship_alt" | "ship_again" | "alt_delivered" | "send_label" | "close_case"
   // "İade gelecek": müşteri iadeyi telefonla bildirdi → yönetici talep açar; kod gerekmiyorsa doğrudan yolda
   | "return_expected" | "return_in_transit"
   // "Paket hazır" akışı (src/app/api/admin/orders/ship-flow)
@@ -61,7 +61,7 @@ export type OrderLike = {
   created_at?: string | null;
   fit_status?: string | null;      // trial · ok · exchange · return
   delivered_at?: string | null;
-  open_case?: { kind: string; status: string; return_method?: string | null; label_sent_at?: string | null; iban?: string | null; iban_name?: string | null; iban_name_mismatch?: boolean | null; alt_kargo_error?: string | null } | null;
+  open_case?: { kind: string; status: string; items?: { round?: number | null }[] | null; return_method?: string | null; label_sent_at?: string | null; iban?: string | null; iban_name?: string | null; iban_name_mismatch?: boolean | null; alt_kargo_error?: string | null } | null;
 };
 
 export const TRIAL_DAYS = 14;
@@ -447,12 +447,15 @@ function coreNextStep(o: OrderLike): NextStep {
     // — müşteri seçmeden de gelebilir (YH25047), kargodaki / denenen aşamada da çıkar. İkisi de geri gelirse değişim iadeye döner.
     const back: NextAction = { key: "return", label: "Geri gelen ürün ulaştı", kind: "danger" };
     switch (c.status) {
-      case "requested": return { stage: "Değişim talebi", hint: "İstenen numarayı gönder.", actions: [{ key: "ship_alt", label: "Alternatifi gönder", kind: "primary" }, close], needsAction: true };
+      // Başka numara (kullanıcı 2026-12-02: "2. üründe olmadı, 3. ürünü göndermem gerekiyor") — talep yeniden "gönderilecek"e döner
+      case "requested": return Number(c.items?.[0]?.round || 1) > 1
+        ? { stage: `Değişim — ${Number(c.items?.[0]?.round) + 1}. ürün gönderilecek`, hint: "Yeni numaranın kargo kodunu al, etiketi bas, “Alternatifi gönder”. Olmayanlar müşteride; müşteri yenisini deneyip tuttuğunu seçince hepsi tek kodla geri gelir.", actions: [{ key: "ship_alt", label: "Alternatifi gönder", kind: "primary" }, back, close], needsAction: true }
+        : { stage: "Değişim talebi", hint: "İstenen numarayı gönder.", actions: [{ key: "ship_alt", label: "Alternatifi gönder", kind: "primary" }, close], needsAction: true };
       case "waiting_stock": return { stage: "Değişim — stok bekleniyor", hint: "Müşteri istediği numaranın gelmesini bekliyor. Stoğa girince 1 adet kendiliğinden bu değişime ayrılır ve “Sevk edilecek” işi düşer.", actions: [{ key: "ship_alt", label: "Alternatifi gönder", kind: "primary" }, close], needsAction: false };
       case "reserved": return { stage: "Değişim gönderilecek — stok ayrıldı", hint: "İstenen numara stoğa girdi, 1 adet bu değişime ayrıldı (stoktan düştü). Kargola, takip numarasını yaz, “Alternatifi gönder” — müşteriye e-posta gider.", actions: [{ key: "ship_alt", label: "Alternatifi gönder", kind: "primary" }, close], needsAction: true };
       case "alt_shipped": return { stage: "Değişim — alternatif kargoda", actions: [{ key: "alt_delivered", label: "Alternatif teslim edildi", kind: "primary" }, back], needsAction: false };
-      case "alt_delivered": return { stage: "Değişim — müşteri deniyor", hint: "Müşteri hangisinin olduğunu seçecek (e-postayla soruldu). Geri gönderdiği ürün seçimden önce geldiyse “Geri gelen ürün ulaştı”.", actions: [{ key: "case_link", label: "Müşteri adına seç", kind: "primary" }, back], needsAction: false };
-      case "none_fit": return { stage: "Değişim — ikisi de olmadı", hint: "Müşterinin notunu oku, müşteriyle konuş (iade mi, başka numara mı). Geri gönderim kodu gönder; ürünler gelince “Geri gelen ürün ulaştı” (ikisi de gelirse ücret iadesi sırası).", actions: [{ key: "send_label", label: "Geri gönderim kodunu gönder", kind: "primary" }, back, close], needsAction: true };
+      case "alt_delivered": return { stage: "Değişim — müşteri deniyor", hint: "Müşteri hangisinin olduğunu seçecek (e-postayla soruldu). Geri gönderdiği ürün seçimden önce geldiyse “Geri gelen ürün ulaştı”.", actions: [{ key: "case_link", label: "Müşteri adına seç", kind: "primary" }, { key: "ship_again", label: "Başka numara gönder", kind: "primary" }, back], needsAction: false };
+      case "none_fit": return { stage: "Değişim — hiçbiri olmadı", hint: "Müşterinin notunu oku, müşteriyle konuş. Başka numara denenecekse “Başka numara gönder” (olmayanlar müşteride kalır, seçimden sonra birlikte geri gelir). İade edecekse geri gönderim kodu gönder; ürünler gelince “Geri gelen ürün ulaştı” (hepsi gelirse ücret iadesi sırası).", actions: [{ key: "ship_again", label: "Başka numara gönder", kind: "primary" }, { key: "send_label", label: "Geri gönderim kodunu gönder", kind: "primary" }, back, close], needsAction: true };
       case "keep_chosen": return { stage: "Değişim — müşteri seçti", hint: "Geri gelecek ürün için kargo kodu gönder.", actions: [{ key: "send_label", label: "Geri gönderim kodunu gönder", kind: "primary" }, back], needsAction: true };
       default: return { stage: "Değişim — geri gelecek ürün yolda", hint: upsHint ?? "Ürün gelince “Geri gelen ürün ulaştı” (stoğa ekle, para iadesi yok).", actions: [back, { key: "send_label", label: "Kodu değiştir / yeniden gönder", kind: "primary" }], needsAction: upsLate };
     }

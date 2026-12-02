@@ -765,6 +765,40 @@ export default {
         ok(shE.status === 200 && altE?.product_id === P2 && wantE === P2 && num(`SELECT stock FROM public.product_variants WHERE id = ${lit(V3)}`) === 2,
           "Yönetici değişimde başka renk gönderebiliyor (siparişe o ürün eklendi, stoğu düştü, talep satırı güncellendi)", `${why(shE)} → ürün ${altE?.product_id === P2}, talep ${wantE === P2}`);
         await adminCase(E, { op: "close" });
+
+        // ── Başka numara (kullanıcı 2026-12-02: "2. üründe olmadı ve 3. ürünü göndermem gerekiyor"): denenen alternatif de olmadı →
+        //    yönetici "Başka numara gönder" → talep yeniden "gönderilecek", eski kargo bilgisi temizlenir; 3. ürün asıl ürüne bağlı
+        //    eklenir; müşteri üçünden birini seçer, olmayan ikisi gelince değişim tamam (para iadesi yok). ──
+        const G = await delivered();
+        const itG = row(`SELECT id FROM public.order_items WHERE order_id = ${lit(G)} AND unit_price > 0`);
+        await cust(G, { action: "exchange", reason: "small", items: [{ order_item_id: itG.id, variant_id: F.var2 }] });
+        await adminCase(G, { op: "ship_alt", tracking: "RGT-TAKIP-G1" });
+        await adminCase(G, { op: "alt_delivered" });
+        const noneG = await cust(G, { action: "none", note: "ikisi de küçük" });
+        ok(noneG.status === 200 && caseOf(G)?.status === "none_fit", "Müşteri “ikisi de olmadı” dedi", `${why(noneG)} → ${caseOf(G)?.status}`);
+        const agM = await api("/api/admin/orders/case", { token: F.member.token, body: { orderId: G, op: "ship_again", items: [{ order_item_id: itG.id, variant_id: V3 }] } });
+        const agE = await adminCase(G, { op: "ship_again", items: [] });
+        ok(agM.status === 403 && agE.status === 400 && caseOf(G)?.status === "none_fit", "Başka numara: üye yapamıyor, numara seçilmeden olmuyor", `${why(agM)} / ${why(agE)}`);
+        const sV3 = num(`SELECT stock FROM public.product_variants WHERE id = ${lit(V3)}`);
+        const ag = await adminCase(G, { op: "ship_again", items: [{ order_item_id: itG.id, variant_id: V3 }] });
+        const cG = caseOf(G), xG = cG?.items?.[0] || {};
+        ok(ag.status === 200 && cG?.status === "requested" && xG.want_variant_id === V3 && Number(xG.round) === 2 && (xG.tried || []).length === 1 && !cG?.alt_tracking
+          && num(`SELECT stock FROM public.product_variants WHERE id = ${lit(V3)}`) === sV3,
+          "Başka numara gönder → talep yeniden “gönderilecek” (yeni numara, 2. tur, önceki kargo kodu temizlendi, stok gönderince düşer)", `${why(ag)} → ${cG?.status} ${JSON.stringify(xG).slice(0, 160)} takip ${cG?.alt_tracking}`);
+        const sh3 = await adminCase(G, { op: "ship_alt", tracking: "RGT-TAKIP-G2" });
+        const altsG = (() => { const r = row(`SELECT json_agg(id ORDER BY created_at) AS ids FROM public.order_items WHERE order_id = ${lit(G)} AND exchange_of = ${lit(itG.id)}`); return r?.ids || []; })();
+        ok(sh3.status === 200 && caseOf(G)?.status === "alt_shipped" && caseOf(G)?.alt_tracking === "RGT-TAKIP-G2" && altsG.length === 2
+          && num(`SELECT stock FROM public.product_variants WHERE id = ${lit(V3)}`) === sV3 - 1 && eq(ord(G).total_amount, 1000 + S1000),
+          "3. ürün gönderildi (asıl ürüne bağlı eklendi, stoğu düştü, tutar değişmedi)", `${why(sh3)} → ${caseOf(G)?.status}, alternatif ${altsG.length}, tutar ${ord(G).total_amount}`);
+        await adminCase(G, { op: "alt_delivered" });
+        const kp3 = await cust(G, { action: "keep", keep_item_id: altsG[1], method: "surat" });
+        ok(kp3.status === 200 && caseOf(G)?.status === "keep_chosen" && caseOf(G)?.keep_item_id === altsG[1], "Müşteri üçünden birini (3. ürünü) seçti", `${why(kp3)} → ${caseOf(G)?.status}`);
+        const rbG = await api("/api/admin/orders/action", { token: F.admin.token, body: { action: "return", orderId: G, note: "regresyon 3. ürün",
+          items: [{ item_id: itG.id, qty: 1, restock: true }, { item_id: altsG[0], qty: 1, restock: true }] } });
+        const cG2 = caseOf(G);
+        ok(rbG.status === 200 && cG2?.status === "resolved" && cG2?.keep_item_id === altsG[1] && ord(G).fit_status === "ok" && Number(ord(G).refunded_amount || 0) === 0,
+          "Olmayan iki ürün geldi → değişim tamam, 3. ürün müşteride, para iadesi yok", `${why(rbG)} → ${cG2?.status}, ${ord(G).fit_status}, iade ${ord(G).refunded_amount}`);
+
         const fsE = (await import("node:fs")).readFileSync;
         const ui = fsE(new URL("../../src/app/deneme-sonucu/page.tsx", import.meta.url), "utf8"), libE = fsE(new URL("../../src/lib/after-sale.ts", import.meta.url), "utf8");
         ok(/colorsBlock\(opts\.colors \|\| \[\], "Rengini de değiştirmek ister misin\?"\)/.test(ui) && /colorsBlock\(altColors,/.test(ui) && /suggested, same, others, colors \}/.test(libE),

@@ -37,6 +37,22 @@ export default {
         && none.needsAction && keys(none).includes("send_label") && keys(none).includes("return")
         && /geri gelecek ürün yolda/.test(st("label_sent").stage);
       t.add(okSt ? "ok" : "fail", "Stok ayrılan değişim “Sevk edilecek” işi; kargoda / denerken “Geri gelen ürün ulaştı”; “ikisi de olmadı” iş olarak düşer", okSt ? "" : `${res.stage} ${nx.todoKind(res)} / ${keys(shipped)} / ${keys(none)}`);
+      // Başka numara (kullanıcı 2026-12-02): denerken / hiçbiri olmadı'da "Başka numara gönder"; 2. turda "3. ürün gönderilecek" (Sevk edilecek)
+      const again = nx.orderNextStep({ ...base, open_case: { kind: "exchange", status: "requested", items: [{ round: 2 }] } });
+      const okAg = keys(tried).includes("ship_again") && keys(none).includes("ship_again") && /3\. ürün gönderilecek/.test(again.stage)
+        && keys(again).includes("ship_alt") && keys(again).includes("return") && nx.todoKind(again) === "ship" && /Değişim talebi/.test(st("requested").stage);
+      t.add(okAg ? "ok" : "fail", "Başka numara: denerken / hiçbiri olmadı'da “Başka numara gönder”; sonra “3. ürün gönderilecek” Sevk edilecek işi", okAg ? "" : `${keys(tried)} / ${keys(none)} / ${again.stage} ${nx.todoKind(again)}`);
+      // 3 çift: asıl a + b + d (ikisi de a'ya bağlı, ücretsiz)
+      const it3 = (ra, rb, rd) => [{ id: "a", quantity: 1, returned_qty: ra, unit_price: 1000 }, { id: "b", quantity: 1, returned_qty: rb, unit_price: 1000, exchange_of: "a" }, { id: "d", quantity: 1, returned_qty: rd, unit_price: 1000, exchange_of: "a" }];
+      const r1 = ex.exchangeBackResult(it3(1, 0, 0), ["a"]), r2 = ex.exchangeBackResult(it3(1, 1, 0), ["a"]), r3 = ex.exchangeBackResult(it3(1, 1, 1), ["a"]);
+      const ref = ex.returnRefundSuggestion(it3(0, 0, 0), { a: 1, b: 1 });
+      const def = ex.exchangeReturnDefaults(it3(0, 0, 0), "d");
+      const ok3 = !r1.done && !r1.allBack && r2.done && r2.keepId === "d" && r3.allBack && ref.amount === 0 && ref.freeUnits === 2 && def && def.has("a") && def.has("b") && !def.has("d");
+      t.add(ok3 ? "ok" : "fail", "3 ürünlü değişim: biri gelince açık, ikisi gelince tamam (3. müşteride), üçü gelince iade; geri gelen ikisi için para iadesi önerilmez", ok3 ? "" : JSON.stringify({ r1, r2, r3, ref, def: def && [...def] }));
+      const cr2 = rd("src/app/api/admin/orders/case/route.ts"), pg2 = rd("src/app/admin/orders/page.tsx"), ds2 = rd("src/app/deneme-sonucu/page.tsx");
+      const okUi = /case "ship_again"/.test(cr2) && /alt_shipment_id: null/.test(cr2) && /\["alt_delivered", "none_fit"\]\.includes\(c\.status\)/.test(cr2)
+        && /data-ship-again/.test(pg2) && /op: "ship_again"/.test(pg2) && /data-case-held/.test(pg2) && /a\.key !== "ship_again"/.test(pg2) && /"Hiçbiri olmadı" : "İkisi de olmadı"/.test(ds2);
+      t.add(okUi ? "ok" : "fail", "Panelde “Başka numara seç / gönder” + “Müşteride: …”; eski kargo kodu temizleniyor; müşteri sayfasında 3 ürün varsa “Hiçbiri olmadı”", okUi ? "" : "case route / panel / müşteri sayfası eksik");
       const old = { ...base, fit_status: "ok", open_case: null, delivered_at: new Date(Date.now() - 40 * 86400_000).toISOString() };
       t.add(keys(nx.orderNextStep(old)).includes("case_link") ? "ok" : "fail", "Yönetici “Müşteri adına değişim / iade aç” süre sınırı olmadan (40 gün sonra, “oldu” denmiş siparişte de)", JSON.stringify(keys(nx.orderNextStep(old))));
     });

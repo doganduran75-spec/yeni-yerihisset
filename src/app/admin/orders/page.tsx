@@ -2006,12 +2006,13 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                         kase={openCaseOf(o)}
                         canSendLabel={step.actions.some((a) => a.key === "send_label")}
                         canShipAlt={step.actions.some((a) => a.key === "ship_alt")}
+                        canShipAgain={step.actions.some((a) => a.key === "ship_again")}
                         onDone={() => refreshOrder(o.id)}
                       />
                     )}
                     {step.actions.length > 0 && (
                       <div className="flex flex-wrap items-center gap-2">
-                        {step.actions.filter((a) => a.key !== "send_label" && a.key !== "ship_alt" && (a.key !== "invoice_parasut" || parasutOn) && (a.key !== "return_invoice_parasut" || (parasutOn && !!(o as any).parasut_invoice_id))).map((a) => (
+                        {step.actions.filter((a) => a.key !== "send_label" && a.key !== "ship_alt" && a.key !== "ship_again" && (a.key !== "invoice_parasut" || parasutOn) && (a.key !== "return_invoice_parasut" || (parasutOn && !!(o as any).parasut_invoice_id))).map((a) => (
                           <Button
                             key={a.key}
                             size="sm"
@@ -3039,12 +3040,12 @@ const RETURN_METHOD_SHOW: Record<string, string> = { ...RETURN_METHODS, self: "M
 const CASE_STATUS: Record<string, string> = {
   requested: "Talep alındı", waiting_stock: "Stok bekleniyor", alt_shipped: "Alternatif kargoda", alt_delivered: "Müşteri deniyor",
   keep_chosen: "Müşteri seçti", label_sent: "Kargo kodu gönderildi",
-  reserved: "Stok ayrıldı — gönderilecek", none_fit: "İkisi de olmadı",
+  reserved: "Stok ayrıldı — gönderilecek", none_fit: "Hiçbiri olmadı",
   refund_pending: "Ücret iadesi bekliyor", check_transfer: "Havale kontrol edilecek",
 };
 const NOOP = () => {};
-function CaseBox({ order, kase, canSendLabel, canShipAlt, onDone }: {
-  order: Order; kase: any; canSendLabel: boolean; canShipAlt: boolean; onDone: () => void;
+function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, onDone }: {
+  order: Order; kase: any; canSendLabel: boolean; canShipAlt: boolean; canShipAgain?: boolean; onDone: () => void;
 }) {
   const [method, setMethod] = useState<string>(RETURN_METHODS[kase.return_method] ? kase.return_method : "surat");
   const [code, setCode] = useState("");
@@ -3104,9 +3105,9 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, onDone }: {
             {kase.kind === "exchange" && (swap[x.order_item_id]
               ? <> → <b className="text-olive-800">{swap[x.order_item_id].label}</b> <span className="text-muted-foreground">(değiştirdin; müşteri: {x.want_label || "numara seçmedi"})</span></>
               : <> → <b>{x.want_label || "numara seçmedi"}</b>{x.wait ? <span className="text-amber-700"> · stok bekliyor</span> : null}</>)}
-            {canShipAlt && (
+            {(canShipAlt || canShipAgain) && (
               <button type="button" disabled={busy} onClick={() => openSwap(x.order_item_id)} className="ml-2 text-olive-700 font-semibold underline underline-offset-2">
-                {swapFor?.item === x.order_item_id ? "Kapat" : "Değiştir"}
+                {swapFor?.item === x.order_item_id ? "Kapat" : canShipAgain ? "Başka numara seç" : "Değiştir"}
               </button>
             )}
           </p>
@@ -3116,7 +3117,7 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, onDone }: {
                 const v = e.target.value, lb = e.target.selectedOptions[0]?.dataset.label || "";
                 setSwap((p) => { const n = { ...p }; if (v) n[x.order_item_id] = { variant_id: v, label: lb }; else delete n[x.order_item_id]; return n; });
               }}>
-              <option value="">Müşterinin seçtiği gönderilsin</option>
+              <option value="">{canShipAgain ? "— gönderilecek numarayı seç —" : "Müşterinin seçtiği gönderilsin"}</option>
               <optgroup label="Aynı ürün, başka numara">
                 {(swapFor?.opts.same || []).filter((s: any) => s.stock > 0).map((s: any) => (
                   <option key={s.variant_id} value={s.variant_id} data-label={`${s.title} (${s.size})`}>{s.size} · stok {s.stock}</option>
@@ -3131,6 +3132,12 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, onDone }: {
           )}
         </div>
       ))}
+      {kase.kind === "exchange" && !kase.keep_item_id && ["alt_delivered", "none_fit", "requested"].includes(kase.status) && (() => {
+        // Başka numara (kullanıcı 2026-12-02): denenip olmayanlar müşteride — seçimden sonra birlikte geri gelir
+        const roots = new Set((kase.items || []).map((x: any) => x.order_item_id));
+        const held = items.filter((i) => (roots.has(i.id) || roots.has(i.exchange_of)) && Number(i.returned_qty || 0) < Number(i.quantity));
+        return held.length > 1 ? <p data-case-held><span className="text-muted-foreground">Müşteride:</span> <b>{held.map((i) => label(i.id)).join(", ")}</b></p> : null;
+      })()}
       {kase.kind === "exchange" && kase.keep_item_id && (() => {
         // Adlar (kullanıcı 2026-11-26): "Müşteride kalacak" / "Geri gelecek"
         const roots = new Set((kase.items || []).map((x: any) => x.order_item_id));
@@ -3171,6 +3178,20 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, onDone }: {
             if (await siteConfirm({ title: "Alternatif gönderilsin mi?", message: reserved ? "Stok girince ayrılan ürün gönderildi olarak işaretlenir (stok yeniden düşmez). Müşteriye “yeni numaran yola çıktı” e-postası gider." : `${picks ? "Seçtiğin ürün" : "İstenen numara"} siparişe eklenir ve stoğu düşer. Müşteriye “yeni numaran yola çıktı” e-postası gider.`, confirmText: "Gönder" }))
               call({ op: "ship_alt", tracking, ...(picks ? { items: picks } : {}) });
           }}>Alternatifi gönder</Button>
+        </div>
+      )}
+      {canShipAgain && (
+        // BAŞKA NUMARA (kullanıcı 2026-12-02: "2. üründe olmadı, 3. ürünü göndermem gerekiyor") — numarayı seç → talep yeniden
+        // "gönderilecek" olur; sonra her zamanki gibi kargo kodu → etiket → "Alternatifi gönder"
+        <div data-ship-again className="flex flex-wrap items-center gap-2 pt-1 border-t">
+          <span className="text-muted-foreground flex-1 min-w-[180px]">{Object.keys(swap).length ? <>Gönderilecek: <b className="text-olive-800">{Object.values(swap).map((x) => x.label).join(", ")}</b></> : "Başka numara denenecekse yukarıdan “Başka numara seç”."}</span>
+          <Button size="sm" disabled={busy || !Object.keys(swap).length} onClick={async () => {
+            const picks = Object.entries(swap).map(([order_item_id, v]) => ({ order_item_id, variant_id: v.variant_id }));
+            if (await siteConfirm({ title: "Başka numara gönderilsin mi?", message: "Talep yeniden “gönderilecek” olur: kargo kodunu al, etiketi bas, “Alternatifi gönder” (stok o an düşer, müşteriye e-posta gider). Olmayanlar müşteride kalır; yeni numarayı deneyince tuttuğunu seçer, kalanlar birlikte geri gelir.", confirmText: "Devam" })) {
+              await call({ op: "ship_again", items: picks });
+              setSwap({}); setSwapFor(null);
+            }
+          }}>Başka numara gönder</Button>
         </div>
       )}
       <KargonomiDialog exchange order={shipOpen ? order : null} onClose={() => { setShipOpen(false); onDone(); }} onChanged={NOOP} />

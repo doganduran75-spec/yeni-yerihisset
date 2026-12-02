@@ -19,6 +19,7 @@ import { cancelAltShipment } from "@/lib/exchange-shipping";
 //                   ayrılan geri alınır. Müşteriye "yeni numaran yola çıktı" e-postası (kullanıcı 2026-11-26)
 //   (değişim gönderisinin kargo kodu: "Kargoya ver" penceresi değişim modunda → /api/kargonomi/ship exchange:true)
 //   options       : değişim için seçenekler (aynı ürünün numaraları + aynı modelin diğer renkleri) — item
+//   ship_again    : alternatif de olmadı → başka numara (items [{order_item_id, variant_id}]); talep "gönderilecek"e döner
 //   alt_delivered : alternatif teslim edildi → müşteriye "hangisi oldu?" e-postası
 //   send_label    : iade / değişim geri gönderim kargo kodu → müşteriye e-posta (yöntem değiştirilebilir)
 //   close         : talebi kapat (vazgeçildi) → sipariş "deniyor"a döner
@@ -94,6 +95,38 @@ export async function POST(req: NextRequest) {
       const r = await sendAltShippedEmail(orderId, lines, tracking).catch((e) => ({ status: "failed", error: e?.message }));
       await note(`Değişim: alternatif gönderildi${swapped ? ` (yönetici değiştirdi: ${swapped})` : ""}${tracking ? ` (takip: ${tracking})` : ""} — müşteriye e-posta ${r.status === "sent" ? "gönderildi" : "gönderilemedi"}`);
       return NextResponse.json({ ok: true, added, email: r.status });
+    }
+
+    case "ship_again": {
+      // BAŞKA NUMARA (kullanıcı 2026-12-02: "2. üründe olmadı ve 3. ürünü göndermem gerekiyor"): denenen alternatif de olmadı →
+      // talep yeniden "gönderilecek"e döner, istenen numara yöneticinin seçtiği olur; önceki gönderinin kargo bilgisi temizlenir
+      // (yeni kod alınabilsin, eski teslim bilgisi yeni gönderiyi "teslim edildi" yapmasın). Olmayanlar müşteride kalır: yeni numara
+      // gelince müşteri hepsinden birini seçer, kalanlar tek kodla geri gelir. Yeni kalem yine asıl ürüne bağlanır (exchange_of).
+      if (!c || c.kind !== "exchange" || !["alt_delivered", "none_fit"].includes(c.status)) return NextResponse.json({ error: "Başka numara gönderilecek değişim yok" }, { status: 400 });
+      const roots = new Map<string, any>(((c.items as any[]) || []).map((x) => [x.order_item_id, x]));
+      const picks: { order_item_id: string; variant_id: string }[] = (Array.isArray(body.items) ? body.items : [])
+        .filter((x: any) => roots.has(x?.order_item_id) && x?.variant_id);
+      if (!picks.length) return NextResponse.json({ error: "Gönderilecek numarayı seç" }, { status: 400 });
+      const upd = new Map<string, any>();
+      for (const p of picks) {
+        const { data: v } = await sb.from("product_variants").select("id, product_id, stock, is_active, variant_options(value), products(title)").eq("id", p.variant_id).maybeSingle();
+        if (!v || v.is_active === false) return NextResponse.json({ error: "Seçilen numara bulunamadı" }, { status: 400 });
+        if (Number(v.stock || 0) < 1) return NextResponse.json({ error: "Seçilen numara stokta yok" }, { status: 409 });
+        const x = roots.get(p.order_item_id);
+        upd.set(p.order_item_id, {
+          want_variant_id: v.id, want_product_id: v.product_id, want_label: `${v.products?.title ?? ""} (${v.variant_options?.value ?? ""})`,
+          wait: false, reserved_item_id: null, round: Number(x.round || 1) + 1, tried: [...(x.tried || []), x.want_label].filter(Boolean),
+        });
+      }
+      const items = ((c.items as any[]) || []).map((x) => (upd.has(x.order_item_id) ? { ...x, ...upd.get(x.order_item_id) } : x));
+      const { count } = await sb.from("order_items").select("id", { count: "exact", head: true }).eq("order_id", orderId).in("exchange_of", [...upd.keys()]);
+      await sb.from("order_cases").update({
+        status: "requested", items, updated_at: now,
+        alt_tracking: null, alt_shipment_id: null, alt_kargo_api: null, alt_label_code: null, alt_kargo_provider: null, alt_kargo_status: null,
+        alt_kargo_error: null, alt_confirmed_at: null, alt_checked_at: null, alt_label_printed_at: null, alt_desi: null, alt_offers: null,
+      }).eq("id", c.id);
+      await note(`Değişim: ${Number(count || 0) + 2}. ürün gönderilecek → ${[...upd.values()].map((x) => x.want_label).join(", ")} (öncekiler olmadı; müşteride kalıyor, seçimden sonra birlikte geri gelir)`);
+      return NextResponse.json({ ok: true });
     }
 
     case "alt_delivered": {

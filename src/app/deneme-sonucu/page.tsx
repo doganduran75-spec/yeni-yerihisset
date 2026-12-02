@@ -138,10 +138,13 @@ function Inner() {
       // Yalnız değişim çifti (asıl ürün + yerine giden) — siparişteki diğer ürünler seçilmez
       const pair = new Set((c.items || []).map((x: any) => x.order_item_id));
       const pairItems = itemsActive.filter((i: any) => pair.has(i.id) || pair.has(i.exchange_of));
+      // Başka numara da gönderildiyse (kullanıcı 2026-12-02) elinde 3+ çift olur → "Hiçbiri olmadı" / "diğerlerini"
+      const many = pairItems.length > 2;
+      const noneLabel = many ? "Hiçbiri olmadı" : "İkisi de olmadı";
       if (none) return (
         <Shell>
           {head}
-          <h1 className="text-xl font-black text-slate-900 mb-1">İkisi de olmadı</h1>
+          <h1 className="text-xl font-black text-slate-900 mb-1">{noneLabel}</h1>
           <p className="text-sm text-slate-500 mb-3">Üzgünüz 😔 Kısaca ne olduğunu yaz (ör. “ikisi de küçük”, “43 deneyebilir miyim?”, “iade etmek istiyorum”); seninle iletişime geçelim.</p>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="Ne oldu?" className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
           {err && <p className="text-sm text-red-600 mt-3">{err}</p>}
@@ -154,7 +157,7 @@ function Inner() {
         <Shell>
           {head}
           <h1 className="text-xl font-black text-slate-900 mb-1">Hangisi oldu?</h1>
-          <p className="text-sm text-slate-500 mb-4">Tuttuğunu seç; diğerini nasıl göndereceğini söyle, kargo kodunu e-postayla gönderelim.</p>
+          <p className="text-sm text-slate-500 mb-4">Tuttuğunu seç; {many ? "diğerlerini" : "diğerini"} nasıl göndereceğini söyle, kargo kodunu e-postayla gönderelim.</p>
           <div className="space-y-2 mb-4">
             {(pairItems.length ? pairItems : itemsActive).map((i: any) => (
               <label key={i.id} className={`flex items-center gap-3 rounded-xl border p-3 cursor-pointer ${keep === i.id ? "border-olive-500 bg-olive-50" : "border-slate-200"}`}>
@@ -163,12 +166,12 @@ function Inner() {
               </label>
             ))}
           </div>
-          <p className="text-sm font-bold text-slate-700 mb-2">Diğerini nasıl göndereceksin?</p>
+          <p className="text-sm font-bold text-slate-700 mb-2">{many ? "Diğerlerini" : "Diğerini"} nasıl göndereceksin?</p>
           <MethodPicker value={method} onChange={setMethod} />
           {err && <p className="text-sm text-red-600 mt-3">{err}</p>}
           <button disabled={busy || !keep} onClick={() => post({ action: "keep", keep_item_id: keep, method }, "Seçimini aldık. Geri gönderim kargo kodunu kısa süre içinde e-postayla göndereceğiz.")}
             className="mt-4 w-full h-12 rounded-xl bg-olive-600 text-white font-bold text-sm disabled:opacity-50">Kaydet</button>
-          <button type="button" onClick={() => { setNone(true); setErr(null); }} className="mt-3 w-full text-sm font-bold text-slate-500 underline underline-offset-2">İkisi de olmadı</button>
+          <button type="button" onClick={() => { setNone(true); setErr(null); }} className="mt-3 w-full text-sm font-bold text-slate-500 underline underline-offset-2">{noneLabel}</button>
         </Shell>
       );
     }

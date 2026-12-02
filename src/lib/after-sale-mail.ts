@@ -31,8 +31,8 @@ export async function sendAltDeliveredEmail(orderId: string) {
   if (!c?.email) return { status: "failed" as const, error: "e-posta yok" };
   const body = `
     <h1 style="font-size:21px;font-weight:800;color:#111827;margin:0 0 12px">Yeni numaran ulaştı 👟</h1>
-    <p style="font-size:15px;color:#374151;line-height:1.6;margin:0 0 10px">Merhaba${c.name ? ` ${c.name}` : ""}, <b>${c.label}</b> siparişin için gönderdiğimiz numara elinde. Acele etme: ikisini de evde, günün farklı saatlerinde dene.</p>
-    <p style="font-size:15px;color:#374151;line-height:1.6;margin:0">Karar verince hangisini tuttuğunu söyle; diğerini nasıl göndereceğini birlikte ayarlayalım.</p>
+    <p style="font-size:15px;color:#374151;line-height:1.6;margin:0 0 10px">Merhaba${c.name ? ` ${c.name}` : ""}, <b>${c.label}</b> siparişin için gönderdiğimiz numara elinde. Acele etme: elindeki numaraları evde, günün farklı saatlerinde dene.</p>
+    <p style="font-size:15px;color:#374151;line-height:1.6;margin:0">Karar verince hangisini tuttuğunu söyle; tutmadığını nasıl göndereceğini birlikte ayarlayalım.</p>
     ${btn(afterSaleUrl(orderId), "Hangisi oldu?")}`;
   return send(c.email, `${c.label} — hangisi oldu?`, body);
 }

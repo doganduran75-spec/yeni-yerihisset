@@ -170,9 +170,9 @@ export async function POST(req: NextRequest) {
     if (!note || note.length < 3) return NextResponse.json({ error: "Kısaca ne olduğunu yaz (ör. ikisi de küçük)" }, { status: 400 });
     await sb.from("order_cases").update({ status: "none_fit", customer_note: [c.customer_note, `İkisi de olmadı: ${note}`].filter(Boolean).join("\n"), updated_at: now }).eq("id", c.id);
     await sb.from("order_events").insert({ order_id: orderId, type: "note", note: `Değişim: müşteri “ikisi de olmadı” dedi — ${note}` });
-    sendAdminCaseEmail(orderId, "Değişim — ikisi de olmadı", [
+    sendAdminCaseEmail(orderId, "Değişim — hiçbiri olmadı", [
       `Müşteri notu: ${escapeLine(note)}`,
-      "Müşteriyle konuş: iade mi, başka numara mı? Ürünler gelince siparişte “Geri gelen ürün ulaştı”.",
+      "Müşteriyle konuş: başka numara mı (siparişte “Başka numara gönder”), iade mi? Ürünler gelince siparişte “Geri gelen ürün ulaştı”.",
     ]).catch(() => {});
     return NextResponse.json({ ok: true });
   }
