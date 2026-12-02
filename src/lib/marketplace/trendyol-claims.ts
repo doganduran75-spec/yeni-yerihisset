@@ -8,6 +8,10 @@
 // Kullanıcı kararı 2026-10-31 (B): iade SİTEDEN onaylanır — "İadeyi onayla" Trendyol'a onay gönderir, iade gelen
 // satır(lar) işlenir (order_receive_return; stok isteğe bağlı) ve tutarı cirodan düşer (order_record_refund, kısmi
 // iade). Trendyol panelinden onaylanmışsa (Accepted) aynı düğme onay göndermeden işler. Ret Trendyol panelinde kalır.
+// 2026-12-02 (kullanıcı: hatalı paket, Trendyol'da reddetti ama sitede "İadeyi onayla" kaldı): Trendyol panelinden reddedince
+// siparişte "Trendyol'da reddettim" → önce Trendyol'dan o siparişin talepleri yeniden çekilir, bekleyen kalemler reddedildi
+// işaretlenir (rejected_at, MIG 20261218) ve iş düşer. Trendyol sonradan onaylarsa (Accepted) "İade onaylandı — işle" döner.
+// Ayrıca açık iadesi olan siparişlerin talepleri 30 dakikada bir sipariş numarasıyla yeniden sorgulanır (imleç kaçırırsa).
 
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getTrendyolConfig, hasCredentials, getClaims, approveClaimItems } from "@/lib/marketplace/trendyol";
@@ -49,6 +53,15 @@ export async function syncTrendyolClaims(supabase: AdminClient = createAdminClie
     }
   } catch (e: any) {
     report.errors.push(`Trendyol iade talepleri: ${e?.message || e}`);
+  }
+  // Açık iadesi olan siparişler: sipariş numarasıyla yeniden sorgula (30 dk'da bir, tur başına en çok 3 sipariş)
+  try {
+    const { data: stale } = await sb.from("mp_claim_items").select("order_id, updated_at").is("received_at", null).is("rejected_at", null)
+      .not("status", "in", "(Rejected,Cancelled)").lt("updated_at", new Date(now - 30 * 60_000).toISOString()).order("updated_at").limit(30);
+    const ids = [...new Set(((stale as any[]) || []).map((r) => r.order_id))].filter((id) => !touched.has(id)).slice(0, 3);
+    for (const id of ids) { if (await refreshOrderClaims(sb, cfg, id)) touched.add(id); }
+  } catch (e: any) {
+    report.errors.push(`Trendyol iade yeniden sorgu: ${e?.message || e}`);
   }
   for (const id of touched) await refreshClaimState(sb, id);
   report.orders = touched.size;
@@ -94,6 +107,45 @@ async function saveClaim(sb: any, c: any): Promise<string | null> {
   return order.id;
 }
 
+/** Tek siparişin taleplerini Trendyol'dan sipariş numarasıyla yeniden çek. Yalnız bu siparişin talepleri kaydedilir (parametre
+ *  yok sayılıp genel liste dönse de). Kalemlerin updated_at'i her durumda ilerler (bir sonraki deneme 30 dk sonra). */
+export async function refreshOrderClaims(sb: any, cfg: any, orderId: string): Promise<boolean> {
+  const { data: o } = await sb.from("orders").select("external_order_number").eq("id", orderId).maybeSingle();
+  let saved = false;
+  if (o?.external_order_number) {
+    const j = await getClaims(cfg, { orderNumber: String(o.external_order_number), page: "0", size: "50" });
+    for (const c of (j?.content ?? []) as any[]) {
+      if (String(c.orderNumber ?? "") !== String(o.external_order_number)) continue;
+      if ((await saveClaim(sb, c)) === orderId) saved = true;
+    }
+  }
+  await sb.from("mp_claim_items").update({ updated_at: new Date().toISOString() }).eq("order_id", orderId).is("received_at", null);
+  return saved;
+}
+
+/** "Trendyol'da reddettim": Trendyol panelinden reddedilen iade sitede de kapanır (bekleyen kalemler reddedildi işaretlenir). */
+export async function rejectTrendyolClaim(supabase: AdminClient, orderId: string) {
+  const sb = supabase as any;
+  const { data: o } = await sb.from("orders").select("id, channel").eq("id", orderId).maybeSingle();
+  if (!o || o.channel !== "trendyol") throw new Error("Trendyol siparişi bulunamadı.");
+  // Önce Trendyol'daki güncel durum (bağlantı yoksa / hata olursa yine işaretlenir)
+  try {
+    const cfg = await getTrendyolConfig(supabase);
+    if (hasCredentials(cfg)) await refreshOrderClaims(sb, cfg, orderId);
+  } catch { /* yalnız yerel işaret */ }
+  const { data: pend } = await sb.from("mp_claim_items").select("id, status").eq("order_id", orderId).is("received_at", null).is("rejected_at", null)
+    .not("status", "in", "(Rejected,Cancelled)");
+  const rows = ((pend as any[]) || []).filter((r) => !ACCEPTED.includes(r.status));
+  if (!rows.length) {
+    const st = await refreshClaimState(sb, orderId);
+    if (st === "accepted") throw new Error("Trendyol bu iadeyi onaylamış görünüyor — reddedilemez; “İade geldi — işle”.");
+    return { rejected: 0, state: st };
+  }
+  await sb.from("mp_claim_items").update({ rejected_at: new Date().toISOString() }).in("id", rows.map((r) => r.id));
+  await sb.from("order_events").insert({ order_id: orderId, type: "note", note: `Trendyol iadesi reddedildi (Trendyol panelinden; ${rows.length} ürün) — sitede kapatıldı` });
+  return { rejected: rows.length, state: await refreshClaimState(sb, orderId) };
+}
+
 /** Siparişin iade özetini yenile: en acil durum + "1 × ürün (beden) — sebep" notu. */
 export async function refreshClaimState(sb: any, orderId: string) {
   // Tam iadesi eski yolla ("İade geldi, stoğa ekle") işlenmiş sipariş: onaylı talepler işlenmiş sayılır (iş olarak dönmesin)
@@ -101,9 +153,10 @@ export async function refreshClaimState(sb: any, orderId: string) {
   if (ord?.mp_restocked_at) {
     await sb.from("mp_claim_items").update({ received_at: ord.mp_restocked_at, auto_closed: true }).eq("order_id", orderId).is("received_at", null).in("status", ACCEPTED);
   }
-  const { data } = await sb.from("mp_claim_items").select("status, reason, received_at, auto_closed, order_items(title, variant_name, sku)").eq("order_id", orderId);
+  const { data } = await sb.from("mp_claim_items").select("status, reason, received_at, auto_closed, rejected_at, order_items(title, variant_name, sku)").eq("order_id", orderId);
   const rows = (data as any[]) || [];
-  const pend = rows.filter((r) => !r.received_at && !["Rejected", "Cancelled"].includes(r.status));
+  // Sitede "Trendyol'da reddettim" denen kalem bekleyen sayılmaz — Trendyol sonradan onaylarsa (Accepted) yeniden iş olur
+  const pend = rows.filter((r) => !r.received_at && !["Rejected", "Cancelled"].includes(r.status) && (!r.rejected_at || ACCEPTED.includes(r.status)));
   const has = (s: string[]) => pend.some((r) => s.includes(r.status));
   const state: ClaimState | null = has(["WaitingInAction"]) ? "arrived" : has(ACCEPTED) ? "accepted" : has(["Created"]) ? "in_transit"
     : has(DISPUTED) ? "disputed" : rows.some((r) => r.received_at && !r.auto_closed) ? "done" : null;
@@ -127,9 +180,10 @@ export async function receiveTrendyolClaim(supabase: AdminClient, orderId: strin
   const sb = supabase as any;
   const { data: o } = await sb.from("orders").select("id, channel, total_amount, refunded_amount, payment_status").eq("id", orderId).maybeSingle();
   if (!o || o.channel !== "trendyol") throw new Error("Trendyol siparişi bulunamadı.");
-  const { data: pend } = await sb.from("mp_claim_items").select("id, claim_id, claim_ref, status, order_item_id")
+  const { data: pend } = await sb.from("mp_claim_items").select("id, claim_id, claim_ref, status, order_item_id, rejected_at")
     .eq("order_id", orderId).is("received_at", null).in("status", ["WaitingInAction", ...ACCEPTED]);
-  const rows = (pend as any[]) || [];
+  // "Trendyol'da reddettim" denmiş kalem onaylanmaz (Trendyol sonradan onayladıysa işlenir)
+  const rows = ((pend as any[]) || []).filter((r) => !r.rejected_at || ACCEPTED.includes(r.status));
   if (!rows.length) throw new Error("İşlenecek iade yok — ürün depoya ulaşınca (ya da Trendyol'da onaylanınca) görünür.");
 
   // 1) Trendyol'a onay (yalnız depoya ulaşmış, onay bekleyenler)

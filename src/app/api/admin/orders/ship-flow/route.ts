@@ -9,6 +9,7 @@
 //   POST { op: "picked_up", ids }     → kurye aldı (site): Kargoda + kargo e-postası (takip numarasıyla) o an.
 //   POST { op: "mp_picking", orderId }  → Trendyol "İşleme al" yeniden dene.
 //   POST { op: "hb_package", orderId }  → Hepsiburada paketlemeyi yeniden dene.
+//   POST { op: "mp_claim_reject", orderId } → Trendyol panelinden reddedilen iadeyi sitede kapat
 //   POST { op: "mp_claim", orderId, restock } → Trendyol iadesini onayla + işle (src/lib/marketplace/trendyol-claims.ts).
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
@@ -17,7 +18,7 @@ import { invoiceOrder, autoInvoiceSiteOrder, invoiceIfPacked } from "@/lib/paras
 import { parasutConfig } from "@/lib/parasut";
 import { trendyolPicking } from "@/lib/marketplace-invoice";
 import { hbPackageOrder } from "@/lib/marketplace/hb-package";
-import { receiveTrendyolClaim } from "@/lib/marketplace/trendyol-claims";
+import { receiveTrendyolClaim, rejectTrendyolClaim } from "@/lib/marketplace/trendyol-claims";
 import { markPickedUp } from "@/lib/order-ship-events";
 
 const SHIPPED = ["shipped", "delivered", "undelivered", "returned"];
@@ -107,6 +108,12 @@ export async function POST(req: NextRequest) {
   // Trendyol iadesi: depoya ulaşanı Trendyol'da onayla + iade gelen satır (stok isteğe bağlı) + kısmi ciro düşümü
   if (body.op === "mp_claim") {
     try { return NextResponse.json({ ok: true, ...(await receiveTrendyolClaim(sb, String(body.orderId || ""), body.restock !== false, user.id)) }); }
+    catch (e: any) { return NextResponse.json({ error: String(e?.message || e) }, { status: 400 }); }
+  }
+
+  // "Trendyol'da reddettim" (kullanıcı 2026-12-02): Trendyol panelinden reddedilen iade sitede de kapanır
+  if (body.op === "mp_claim_reject") {
+    try { return NextResponse.json({ ok: true, ...(await rejectTrendyolClaim(sb, String(body.orderId || ""))) }); }
     catch (e: any) { return NextResponse.json({ error: String(e?.message || e) }, { status: 400 }); }
   }
 

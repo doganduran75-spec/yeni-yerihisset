@@ -20,7 +20,7 @@ export type NextActionKey =
   // "Paket hazır" akışı (src/app/api/admin/orders/ship-flow)
   | "packed" | "picked_up" | "mp_picking" | "hb_package" | "mp_return"
   // Trendyol iade talebi: onayla + işle (src/lib/marketplace/trendyol-claims.ts)
-  | "mp_claim"
+  | "mp_claim" | "mp_claim_reject"
   // Müşteri iptali, "ödeme yaptım" ama havale onaylanmamıştı (src/lib/customer-cancel.ts)
   | "cancel_transfer_refunded" | "cancel_transfer_none"
   // Faturası kesilmiş, pazaryerine yüklenemedi → yeniden yükle (src/lib/marketplace-invoice.ts)
@@ -311,8 +311,8 @@ function coreNextStep(o: OrderLike): NextStep {
     const cs = o.mp_claim_state;
     const cn = o.mp_claim_note ? `${o.mp_claim_note}. ` : "";
     if (cs === "arrived") {
-      return { stage: "İade depoya ulaştı (Trendyol)", hint: `${cn}Ürünü kontrol et: sağlamsa onayla — Trendyol'a onay gider, iade gelen ürün cirodan düşer. Sorunluysa Trendyol panelinden reddet (48 saat içinde işlem yapılmazsa Trendyol kendiliğinden onaylar).`,
-        actions: [{ key: "mp_claim", label: "İadeyi onayla", kind: "danger" }], needsAction: true };
+      return { stage: "İade depoya ulaştı (Trendyol)", hint: `${cn}Ürünü kontrol et: sağlamsa onayla — Trendyol'a onay gider, iade gelen ürün cirodan düşer. Sorunluysa Trendyol panelinden reddet, sonra burada “Trendyol'da reddettim” (48 saat içinde işlem yapılmazsa Trendyol kendiliğinden onaylar).`,
+        actions: [{ key: "mp_claim", label: "İadeyi onayla", kind: "danger" }, { key: "mp_claim_reject", label: "Trendyol'da reddettim", kind: "primary" }], needsAction: true };
     }
     if (cs === "accepted") {
       return { stage: "İade onaylandı (Trendyol)", hint: `${cn}Trendyol'da onaylanmış — sitede işle (stok + ciro).`,

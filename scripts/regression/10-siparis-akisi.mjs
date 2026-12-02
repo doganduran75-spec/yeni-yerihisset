@@ -2621,6 +2621,28 @@ export default {
         const ds = await api("/api/admin/dashboard-summary", { method: "GET", token: F.admin.token });
         ok(ds.status === 200 && Number(ds.json?.sales?.month?.returnsByChannel?.trendyol || 0) >= unit && Number(ds.json?.sales?.month?.returns || 0) >= unit,
           "Satış özeti: 'İade olan satış' Trendyol iadesini kanal kırılımıyla gösteriyor", `${why(ds)} → ${JSON.stringify(ds.json?.sales?.month?.returnsByChannel || {})}`);
+
+        // "Trendyol'da reddettim" (kullanıcı 2026-12-02: hatalı paket — Trendyol'da reddedildi, sitede "İadeyi onayla" kaldı)
+        const r2 = await order([MAIN(1)]);
+        const id2 = r2.json?.orderId;
+        if (!id2) return add("fail", "Trendyol iade reddi testi için sipariş oluşturulamadı", why(r2));
+        sql(`UPDATE public.orders SET channel = 'trendyol', payment_status = 'paid', status = 'delivered', shipment_status = 'delivered', mp_claim_state = 'arrived' WHERE id = ${lit(id2)}`);
+        const it2 = one(`SELECT id FROM public.order_items WHERE order_id = ${lit(id2)} LIMIT 1`);
+        const cid = lit("REGRESYON-RET-" + RUN);
+        sql(`INSERT INTO public.mp_claim_items (id, claim_id, order_id, order_item_id, status, reason) VALUES (${cid}, 'REGRESYON', ${lit(id2)}, ${lit(it2)}, 'WaitingInAction', 'Bedeni büyük geldi')`);
+        const rm = await flow(F.member.token, { op: "mp_claim_reject", orderId: id2 });
+        ok(rm.status === 403, "Üye Trendyol iadesini reddedildi işaretleyemiyor", why(rm));
+        const rj = await flow(F.admin.token, { op: "mp_claim_reject", orderId: id2 });
+        ok(rj.status === 200 && rj.json?.rejected === 1 && !ord(id2).mp_claim_state && one(`SELECT rejected_at IS NOT NULL FROM public.mp_claim_items WHERE id = ${cid}`) === "t"
+          && Number(ord(id2).refunded_amount || 0) === 0,
+          "“Trendyol'da reddettim”: iade sitede kapandı (sıradaki adımdan / panodan düştü), ciro düşmedi", `${why(rj)} → durum ${ord(id2).mp_claim_state}`);
+        const ap = await flow(F.admin.token, { op: "mp_claim", orderId: id2, restock: false });
+        ok(ap.status === 400, "Reddedilmiş iade sitede onaylanamıyor", why(ap));
+        sql(`UPDATE public.mp_claim_items SET status = 'Accepted' WHERE id = ${cid}`);
+        const rj2 = await flow(F.admin.token, { op: "mp_claim_reject", orderId: id2 });
+        ok(rj2.status === 400 && ord(id2).mp_claim_state === "accepted", "Trendyol sonradan onaylarsa iade yeniden “İade onaylandı — işle” olur", `${why(rj2)} → ${ord(id2).mp_claim_state}`);
+        const nxs = (await import("node:fs")).readFileSync(new URL("../../src/lib/order-next-step.ts", import.meta.url), "utf8");
+        ok(/key: "mp_claim_reject", label: "Trendyol'da reddettim"/.test(nxs), "İade depoya ulaştı adımında “Trendyol'da reddettim” düğmesi", "order-next-step eksik");
       });
 
       await part("CRM kampanyası: kitle, kişiye özel süreli kupon, hatırlatma listesi, rapor", async () => {

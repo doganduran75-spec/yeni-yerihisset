@@ -1135,6 +1135,17 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
         finally { setUpdatingId(null); refreshOrder(o.id); }
         return;
       }
+      case "mp_claim_reject": {
+        // Trendyol panelinden reddedilen iade (kullanıcı 2026-12-02: müşteri hatalı paket gönderdi)
+        if (!(await siteConfirm({ title: "İadeyi Trendyol'da reddettin mi?", message: "Önce Trendyol'daki güncel durum alınır; iade burada kapanır, sıradaki adımdan ve panodan düşer. Trendyol sonradan onaylarsa yeniden “İade onaylandı — işle” olarak gelir.", confirmText: "Reddettim" }))) return;
+        setUpdatingId(o.id);
+        try {
+          const r = await shipFlowApi({ op: "mp_claim_reject", orderId: o.id });
+          siteAlert({ message: r.rejected ? "İade sitede de reddedildi olarak kapandı." : "Trendyol'da iade zaten kapanmış; liste güncellendi.", tone: "success" });
+        } catch (e: any) { siteAlert({ title: "Trendyol iadesi", message: String(e?.message || e), tone: "danger" }); }
+        finally { setUpdatingId(null); refreshOrder(o.id); }
+        return;
+      }
       case "mp_restock": {
         if (!(await siteConfirm({ title: "İade geldi mi?", message: "Ürünler depoya döndüyse ve satılabilir durumdaysa stoğa eklenir; yeni stok tüm pazaryerlerine gönderilir.", confirmText: "Stoğa ekle" }))) return;
         const { data: { session } } = await supabase.auth.getSession();
