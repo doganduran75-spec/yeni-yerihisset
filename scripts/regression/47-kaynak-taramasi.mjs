@@ -27,5 +27,13 @@ export default {
       const hit = files.find((f) => /\.channel\(|functions\.invoke|functions\/v1|:6543|realtime\/v1/.test(rd(`src/${String(f).split("\\").join("/")}`)));
       t.add(!hit ? "ok" : "fail", "Kod realtime / functions / pooler kullanmıyor (kapatılan servisler)", hit ? `${hit} — servisi yeniden aç: docker compose --profile kapali up -d` : "");
     });
+    await t.part("Sistem günlüğü sınırı", async () => {
+      // 2026-12-02: 3 ay sakla, 100 MB parça, en çok 2 GB; bir kerelik 30 günden eskisi silinir. SSH kontrolleri 30 güne bakar.
+      const j = rd("scripts/journal-limit.sh");
+      t.add(/MaxRetentionSec=3month/.test(j) && /SystemMaxFileSize=100M/.test(j) && /SystemMaxUse=2G/.test(j) && /--vacuum-time=30d/.test(j)
+        && /journald\.conf\.d/.test(rd("scripts/db-backup.sh")) ? "ok" : "fail", "Günlük: 3 ay, 100 MB parça, 2 GB sınır; ayar gece yedeğinde", "scripts/journal-limit.sh / db-backup.sh");
+      const a = rd("scripts/server-audit.sh");
+      t.add(!/--since "-(\d{3,}|[4-9]\d)d"/.test(a) ? "ok" : "fail", "Güvenlik taraması günlükte 40 günden eskiye bakmıyor (günlük 3 ay tutar)", "server-audit.sh");
+    });
   },
 };
