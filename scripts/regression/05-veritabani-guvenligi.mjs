@@ -43,7 +43,7 @@ export default {
       // Kişisel veri tutan tablolarda "herkes okur" kuralı
       const PII = ["profiles", "orders", "order_items", "order_cases", "contacts", "stock_notifications", "messages", "feedback",
         "user_coupons", "affiliate_profiles", "affiliate_conversions", "store_credit_ledger", "notification_log", "email_queue",
-        "analytics_sessions", "analytics_events", "client_errors", "marketing_consent_log", "user_tags", "member_notes", "addresses"];
+        "analytics_sessions", "analytics_events", "client_errors", "marketing_consent_log", "user_tags", "member_notes", "user_addresses"]; // 2026-12-02: tablo adı user_addresses (eskiden "addresses" yazılıydı → adresler denetim dışıydı)
       check("Kişisel veri tablolarında herkese açık okuma yok",
         list(`SELECT tablename AS t, policyname AS p FROM pg_policies
               WHERE schemaname = 'public' AND cmd IN ('SELECT','ALL') AND btrim(coalesce(qual, 'true')) IN ('true', '(true)')
@@ -120,6 +120,15 @@ export default {
               ORDER BY 1, 2`),
         "üye yazabiliyor", (r) => `${r.t}.${r.p} (${r.cmd})`);
 
+      // Sipariş mesajları (2026-12-02, MIG 20261219 — mass assignment): üye tarayıcıdan doğrudan yazıyor; yönetici şartı olmayan
+      // yazma kuralı yalnız EKLEME olabilir ve "kendi adına + müşteri olarak" şartını içermeli (mağaza adına / başkası adına yazamaz)
+      check("Sipariş mesajlarında üye yalnız kendi adına, müşteri olarak mesaj ekleyebiliyor",
+        list(`SELECT policyname AS p, cmd FROM pg_policies
+              WHERE schemaname = 'public' AND tablename = 'messages' AND cmd IN ('INSERT','UPDATE','DELETE','ALL')
+                AND coalesce(qual, '') || ' ' || coalesce(with_check, '') !~* 'is_admin'
+                AND NOT (cmd = 'INSERT' AND coalesce(with_check, '') ~* 'auth\\.uid' AND coalesce(with_check, '') ~* 'sender_role' AND coalesce(with_check, '') ~* 'orders')
+              ORDER BY 1`),
+        "kısıtsız yazma kuralı", (r) => `${r.p} (${r.cmd})`);
       // 20261107: dışarıdan çağrılabilen yetkili fonksiyonlar kapatıldı (gerçek çağrıyla dene; zararsız parametreler)
       const rpc = async (fn, body) => (await rest(`rpc/${fn}`, { method: "POST", body })).status;
       const l = await rpc("link_contacts_for_user", { p_user: "00000000-0000-0000-0000-000000000000", p_email: "rgt-yok@yerihisset.test" });

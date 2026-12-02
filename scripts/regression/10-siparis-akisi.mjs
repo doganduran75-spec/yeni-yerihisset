@@ -1187,6 +1187,43 @@ export default {
             "Mesaj rozeti: müşteri açınca yönetici mesajı okundu olur (sunucu); başkasının siparişi / girişsiz değişmez; müşteri mesaj içeriğini değiştiremez",
             `${why(r1)} okundu ${rd(own)}, başkası ${other ? rd(other) : "-"}, girişsiz ${anonR.status}, doğrudan ${direct?.status}`);
           sql(`DELETE FROM public.messages WHERE content = 'REGRESYON-TEST okundu'`);
+
+          // Mesaj yazma kuralı (2026-12-02, MIG 20261219 — mass assignment): üye gibi (RLS geçerli) dört deneme, hepsi geri alınır
+          // (bildirim kuyruğuna da bir şey kalmaz): kendi siparişine müşteri olarak ✓; mağaza adına / başkasının siparişine /
+          // başkası adına ✗
+          const tryIns = (key, order, user, role) => `BEGIN INSERT INTO public.messages (order_id, user_id, sender_role, content) VALUES (${order ? lit(order) : "NULL"}, ${lit(user)}, ${lit(role)}, 'REGRESYON-TEST kural');
+            PERFORM set_config('rg.${key}', 'eklendi', true); EXCEPTION WHEN others THEN PERFORM set_config('rg.${key}', 'engellendi', true); END;`;
+          const mr = sql(`BEGIN;
+            SET LOCAL ROLE authenticated;
+            SELECT set_config('request.jwt.claims', json_build_object('sub', ${lit(F.member.id)}, 'role', 'authenticated')::text, true);
+            DO $$ BEGIN
+              ${tryIns("own", O.paid, F.member.id, "user")}
+              ${tryIns("fake", O.paid, F.member.id, "admin")}
+              ${O.guest ? tryIns("other", O.guest, F.member.id, "user") : "PERFORM set_config('rg.other', 'engellendi', true);"}
+              ${tryIns("forged", O.paid, F.admin.id, "user")}
+            END $$;
+            SELECT 'mk:' || current_setting('rg.own') || '/' || current_setting('rg.fake') || '/' || current_setting('rg.other') || '/' || current_setting('rg.forged');
+            ROLLBACK;`).flat().map(String).find((x) => x.startsWith("mk:")) || "";
+          ok(mr === "mk:eklendi/engellendi/engellendi/engellendi",
+            "Mesaj kuralı: üye kendi siparişine yazabiliyor; mağaza adına, başkasının siparişine ya da başkası adına yazamıyor", `kendi / mağaza adına / başka sipariş / başkası adına → ${mr || "sonuç yok"}`);
+        }
+
+        // Kupon sayacı tek adımda (2026-12-02, MIG 20261219 — race condition): iki sayım = +2 (toplam + kişi hakkı); geri alınır
+        {
+          const cr = sql(`BEGIN;
+            DO $$ DECLARE cid uuid; u0 int; p0 int; BEGIN
+              SELECT id, coalesce(used_count, 0) INTO cid, u0 FROM public.coupons ORDER BY created_at LIMIT 1;
+              SELECT coalesce(sum(use_count), 0) INTO p0 FROM public.user_coupons WHERE user_id = ${lit(F.member.id)} AND coupon_id = cid;
+              PERFORM public.coupon_count_use(cid, ${lit(F.member.id)}, NULL);
+              PERFORM public.coupon_count_use(cid, ${lit(F.member.id)}, NULL);
+              PERFORM set_config('rg.c', ((SELECT used_count FROM public.coupons WHERE id = cid) - u0)::text || '/'
+                || ((SELECT coalesce(sum(use_count), 0) FROM public.user_coupons WHERE user_id = ${lit(F.member.id)} AND coupon_id = cid) - p0)::text, true);
+            END $$;
+            SELECT 'ck:' || current_setting('rg.c');
+            ROLLBACK;`).flat().map(String).find((x) => x.startsWith("ck:")) || "";
+          const cl = (await import("node:fs")).readFileSync(new URL("../../src/lib/coupon-rules.ts", import.meta.url), "utf8");
+          ok(cr === "ck:2/2" && /rpc\("coupon_count_use"/.test(cl) && !/used_count: Number\(c\?\.used_count/.test(cl),
+            "Kupon kullanımı tek adımda sayılıyor (aynı anda iki sipariş sayacı kaçırmıyor; toplam + kişi hakkı)", `artış ${cr || "sonuç yok"}`);
         }
       });
 

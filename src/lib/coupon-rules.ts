@@ -155,28 +155,24 @@ export async function saveOrderCoupons(
 export async function countOrderCoupons(supabase: AdminClient, orderId: string, userId: string | null) {
   const s = supabase as any;
   const { data: rows } = await s.from("order_coupons").select("coupon_id").eq("order_id", orderId).eq("counted", false);
-  const now = new Date().toISOString();
   for (const r of (rows as any[]) || []) {
     const { data: done } = await s.from("order_coupons").update({ counted: true })
       .eq("order_id", orderId).eq("coupon_id", r.coupon_id).eq("counted", false).select("coupon_id");
     if (!done?.length) continue; // başka bir istek saydı
-    const { data: c } = await s.from("coupons").select("code, used_count, max_uses, per_user_limit").eq("id", r.coupon_id).maybeSingle();
-    const { data: uc } = userId
-      ? await s.from("user_coupons").select("id, use_count, max_uses").eq("user_id", userId).eq("coupon_id", r.coupon_id).maybeSingle()
-      : { data: null };
-    // Sınır sipariş başlarken kontrol edildi; ama kartta kullanım ödeme anında sayılır — iki ödeme formu açılıp ikisi
-    // de ödenirse (ya da aynı anda iki sipariş) sınır burada aşılmış olur. Para alındığı için sipariş reddedilmez,
-    // yönetici siparişte görür.
-    const userLimit = uc?.max_uses ?? c?.per_user_limit ?? null;
-    const over: string[] = [];
-    if (userId && userLimit != null && Number(uc?.use_count || 0) >= Number(userLimit)) over.push(`kişi başı sınır (${userLimit})`);
-    if (c?.max_uses != null && Number(c.used_count || 0) >= Number(c.max_uses)) over.push(`toplam sınır (${c.max_uses})`);
-    if (over.length) {
-      await s.from("order_events").insert({ order_id: orderId, type: "note", note: `⚠ Kupon ${c?.code ?? ""} sınırı aşılarak kullanıldı: ${over.join(", ")} zaten dolmuştu — indirimi kontrol et` });
+    // Sayaç TEK ADIMDA veritabanında artar (kullanıcı 2026-12-02, MIG 20261219: eskiden "oku, sonra yaz" idi — aynı anda iki
+    // sipariş onaylanınca sayaç eksik kalıyor, tek kullanımlık kupon yeniden kullanılabiliyordu). Önceki değerler döner.
+    // Sınır sipariş başlarken kontrol edildi; kartta kullanım ödeme anında sayılır — iki ödeme aynı anda gelirse sınır
+    // burada aşılmış olur. Para alındığı için sipariş reddedilmez, yönetici siparişte görür.
+    const { data: u, error } = await s.rpc("coupon_count_use", { p_coupon: r.coupon_id, p_user: userId, p_order: orderId });
+    if (error || !u) {
+      await s.from("order_events").insert({ order_id: orderId, type: "note", note: `⚠ Kupon kullanımı sayılamadı — kupon sayacını kontrol et${error ? ` (${String(error.message).slice(0, 120)})` : ""}` });
+      continue;
     }
-    await s.from("coupons").update({ used_count: Number(c?.used_count || 0) + 1, updated_at: now }).eq("id", r.coupon_id);
-    if (!userId) continue;
-    if (uc) await s.from("user_coupons").update({ use_count: Number(uc.use_count || 0) + 1, last_used_at: now, last_order_id: orderId }).eq("id", uc.id);
-    else await s.from("user_coupons").insert({ user_id: userId, coupon_id: r.coupon_id, use_count: 1, last_used_at: now, last_order_id: orderId });
+    const over: string[] = [];
+    if (userId && u.user_limit != null && Number(u.prev_user || 0) >= Number(u.user_limit)) over.push(`kişi başı sınır (${u.user_limit})`);
+    if (u.max_uses != null && Number(u.prev_used || 0) >= Number(u.max_uses)) over.push(`toplam sınır (${u.max_uses})`);
+    if (over.length) {
+      await s.from("order_events").insert({ order_id: orderId, type: "note", note: `⚠ Kupon ${u.code ?? ""} sınırı aşılarak kullanıldı: ${over.join(", ")} zaten dolmuştu — indirimi kontrol et` });
+    }
   }
 }
