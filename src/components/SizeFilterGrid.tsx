@@ -133,7 +133,6 @@ function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQui
             <span>{tp.color}</span>
           </p>
         )}
-        {tp.material && <p className="text-[11px] md:text-xs text-slate-400">{tp.material}</p>}
         <p className="font-black text-lg md:text-2xl text-olive-600 italic tracking-tighter">{priceText}</p>
       </div>
     </div>

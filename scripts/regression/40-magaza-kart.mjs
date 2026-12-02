@@ -1,5 +1,6 @@
 // MAĞAZA KARTI + GÜVEN ŞERİDİ + KATEGORİ ÇİPLERİ (kullanıcı 2026-12-01, Yetişkin mağazası telefonda):
 //  - Kart başlığı 3 satır büyük harf eğikti → "DODURA (yeşil) Barefoot Bot", altında renk noktaları + renk, "Premium Deri" küçük.
+//    2026-12-02: "Premium Deri" (malzeme) satırı karttan kalktı (kullanıcı: kaldırırsak daha güzel).
 //    Ürün adı değişmez (pazaryeri / fatura / Google aynı). Beğenilmezse geri alınabilir.
 //  - Her kartta "DODURA" + "ÜCRETSİZ KARGO" etiketi → başlık altında tek ince şerit (Ücretsiz Kargo · Kolay İade-Değişim ·
 //    %100 Müşteri Memnuniyeti); her ürün ücretsiz kargolu değilse şerit eşiği yazar, kart etiketleri kalır.
@@ -33,8 +34,8 @@ export default {
 
     await t.part("Ekran", async () => {
       const g = rd("src/components/SizeFilterGrid.tsx");
-      t.add(/data-card-title/.test(g) && /tp\.brand && <span className="text-olive-600 uppercase">/.test(g) && /data-card-color/.test(g) && /tp\.material/.test(g)
-        && !/uppercase italic">\{product\.title\}/.test(g) ? "ok" : "fail", "Kart başlığı: MARKA (yeşil) + model, renk noktaları, malzeme küçük; büyük harf eğik tam ad yok");
+      t.add(/data-card-title/.test(g) && /tp\.brand && <span className="text-olive-600 uppercase">/.test(g) && /data-card-color/.test(g) && !/tp\.material/.test(g)
+        && !/uppercase italic">\{product\.title\}/.test(g) ? "ok" : "fail", "Kart başlığı: MARKA (yeşil) + model, renk noktaları; malzeme satırı yok; büyük harf eğik tam ad yok");
       t.add(!/\{brand\.name\}<\/span>/.test(g) && /!hideFreeBadge && qualifiesFreeShipping/.test(g) ? "ok" : "fail", "Kartta marka etiketi yok; ücretsiz kargo etiketi yalnız şerit yokken");
       t.add(/useState<string\[\] \| null>\(\(\) =>/.test(g) && /function toggleCat/.test(g) && /if \(!cur\) next = \[id\]/.test(g) && /data-cat-chips/.test(g)
         && !/setSheet\("cat"\)/.test(g) ? "ok" : "fail", "Kategori çipleri: açılışta hepsi seçili, ilk dokunuş tek seçer, sonra ekle / çıkar (açılır menü yok)");
