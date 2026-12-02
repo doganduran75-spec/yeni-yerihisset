@@ -65,6 +65,7 @@ export default function ProductsPage() {
           has_variants,
           categories(id, name),
           brands(id, name),
+          product_models(code, name),
           description,
           images,
           product_variants(price, is_active)
@@ -289,6 +290,7 @@ export default function ProductsPage() {
                   <TableHead>Ürün Adı</TableHead>
                   <TableHead>Marka</TableHead>
                   <TableHead>Kategori</TableHead>
+                  <TableHead>Model</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead className="text-right">İşlemler</TableHead>
                 </TableRow>
@@ -299,6 +301,12 @@ export default function ProductsPage() {
                     <TableCell className="font-medium">{product.title}</TableCell>
                     <TableCell>{product.brand?.name || '-'}</TableCell>
                     <TableCell>{product.category?.name || 'Kategorisiz'}</TableCell>
+                    {/* Model (Ayarlar › Varyasyonlar › Modeller; kullanıcı 2026-12-02) */}
+                    <TableCell data-product-model>
+                      {(product as any).product_models
+                        ? <span>{(product as any).product_models.code}{(product as any).product_models.name ? <span className="text-muted-foreground"> · {(product as any).product_models.name}</span> : null}</span>
+                        : <span className="text-muted-foreground">-</span>}
+                    </TableCell>
                     <TableCell>
                       {product.is_active ? (
                         <span className="inline-flex items-center rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-bold text-green-700 ring-1 ring-inset ring-green-600/20">AKTİF</span>
