@@ -6,7 +6,9 @@
 type SessionLike = { utm_source?: string | null; referrer?: string | null; landing_path?: string | null };
 type EventLike = { event_type?: string | null; created_at?: string | null };
 
-const UTM_NAMES: Record<string, string> = { eposta: "E-posta", ig: "Instagram", instagram: "Instagram", fb: "Facebook", facebook: "Facebook", google: "Google", "chatgpt.com": "ChatGPT", "perplexity.ai": "Perplexity" };
+// "google-ads": Google Ads kampanyalarının URL son eki (kullanıcı 2026-12-03: eski Maks. Performans ile yeni bot Arama
+// kampanyasını panelde ayrı görmek için) → kaynak yine "Google reklam", kampanya adı utm_campaign'den ("… · arama-bot")
+const UTM_NAMES: Record<string, string> = { "google-ads": "Google reklam", google_ads: "Google reklam", eposta: "E-posta", ig: "Instagram", instagram: "Instagram", fb: "Facebook", facebook: "Facebook", google: "Google", "chatgpt.com": "ChatGPT", "perplexity.ai": "Perplexity" };
 
 function refLabel(raw: string): string {
   let host = "";
