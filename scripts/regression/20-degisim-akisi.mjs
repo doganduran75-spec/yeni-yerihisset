@@ -91,6 +91,32 @@ export default {
       t.add(m.a === "0/reserved/waiting_stock" ? "ok" : "fail", "1 adet girdi, 2 müşteri bekliyor → ilk isteyene ayrıldı, stok 0 (ikincisi beklemede)", m.a);
       t.add(m.b === "4/reserved/2/2" ? "ok" : "fail", "5 adet girdi → sıradakine 1 ayrıldı, stok 4 (alternatif kalemler eklendi, stok geçmişine yazıldı)", m.b);
       t.add(m.c === "5/0" ? "ok" : "fail", "Ayrılan ürün geri alınınca kalem silinir, stoğa döner", m.c);
+
+      // Kullanıcı 2026-12-03: "1 değişim + 3 kişi 'gelince haber ver' bekliyor, stoğa 1 girdi → değişime ayrılır, kalan 0;
+      // 3 kişiye e-posta gitmez, pazaryerine 1 değil 0 gider." Pazaryerinde ilanlı gerçek bir numarayla (geri alınır).
+      const mp = t.sql(`BEGIN;
+        CREATE TEMP TABLE rm (k text, v text);
+        DO $$
+        DECLARE vid uuid; ch text; o1 uuid; i1 uuid;
+        BEGIN
+          SELECT variant_id, channel INTO vid, ch FROM public.marketplace_stock_sync WHERE status <> 'sending' ORDER BY updated_at DESC LIMIT 1;
+          IF vid IS NULL THEN INSERT INTO rm VALUES ('yok', ''); RETURN; END IF;
+          UPDATE public.product_variants SET stock = 0 WHERE id = vid;
+          SELECT oi.order_id, oi.id INTO o1, i1 FROM public.order_items oi
+           WHERE NOT EXISTS (SELECT 1 FROM public.order_cases c WHERE c.order_id = oi.order_id AND c.closed_at IS NULL) ORDER BY oi.created_at LIMIT 1;
+          INSERT INTO public.order_cases (order_id, kind, status, items) VALUES
+            (o1, 'exchange', 'waiting_stock', jsonb_build_array(jsonb_build_object('order_item_id', i1::text, 'want_variant_id', vid::text, 'wait', true)));
+          UPDATE public.product_variants SET stock = 1 WHERE id = vid; -- 1 girdi, değişim bekliyor
+          INSERT INTO rm SELECT 'r', (SELECT stock FROM public.product_variants WHERE id = vid) || '/' || (SELECT desired_qty FROM public.marketplace_stock_sync WHERE channel = ch AND variant_id = vid);
+        END $$;
+        SELECT k, v FROM rm ORDER BY k;
+        ROLLBACK;`);
+      const r = Object.fromEntries(mp.map((x) => [x[0], x[1]]));
+      if ("yok" in r) t.add("warn", "Pazaryeri denemesi atlandı", "pazaryeri kuyruğunda numara yok");
+      else t.add(r.r === "0/0" ? "ok" : "fail", "1 adet girdi, değişim bekliyor → değişime ayrıldı, stok 0; pazaryerine 1 değil 0 gider", `stok/pazaryeri: ${r.r}`);
+      const disp = rd("src/app/api/stock-notify/dispatch/route.ts"), stk = rd("src/app/admin/stock/page.tsx");
+      t.add(/if \(Number\(sv\?\.stock \?\? 0\) <= 0\) return NextResponse\.json\(\{[^}]*noStock: true/.test(disp) && /if \(wasOut && final > 0\)/.test(stk) ? "ok" : "fail",
+        "Değişime ayrıldıktan sonra stok 0 → “gelince haber ver” bekleyenlere e-posta gitmez (ekran + sunucu)", "stock-notify/dispatch · stok ekranı");
     });
 
     await t.part("Ekranlar, sunucu, e-postalar", async () => {
