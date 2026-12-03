@@ -57,6 +57,12 @@ export default {
       t.add(/fRet === "exchange_action" && !isExchangeMyStep/.test(list) && /fRet === "exchange_waiting"/.test(list)
         && /iade=exchange_action/.test(dash) && /iade=exchange_waiting/.test(dash) ? "ok" : "fail",
         "Değişim satırlarına tıklayınca liste yalnız o değişimleri açıyor");
+      // Kullanıcı 2026-12-04: "Stoğa girince gönder" denen değişim panodan kayboluyordu → Süreçte'de kendi satırı
+      t.add(/label: "Stok bekleyen değişim", href: "\/admin\/orders\?iade=exchange_stock"/.test(dash) && at('label: "Stok bekleyen değişim"') > at('title: "Süreçte')
+        && /c\.status === "waiting_stock"/.test(dash) && /exchangeIdle\.length - exchangeStock/.test(dash)
+        && /fRet === "exchange_stock" && !\(openCaseOf\(o\)\?\.kind === "exchange" && openCaseOf\(o\)\?\.status === "waiting_stock"\)/.test(list)
+        && /openCaseOf\(o\)\?\.status !== "waiting_stock" && !nx\(o\)\.needsAction/.test(list) && /value="exchange_stock"/.test(list) ? "ok" : "fail",
+        "Stok bekleyen değişim panoda ayrı satır (Süreçte), tıklayınca liste yalnız onları açar; Süren değişim'de iki kez sayılmaz");
     });
   },
 };

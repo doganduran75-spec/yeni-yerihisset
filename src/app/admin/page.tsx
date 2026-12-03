@@ -36,7 +36,7 @@ export default function AdminDashboard() {
   const [reviewCount, setReviewCount] = useState(0);   // onay bekleyen yorum
   const [feedbackCount, setFeedbackCount] = useState(0); // bekleyen talep (Talep & Geri Bildirim)
   const [returnsOpen, setReturnsOpen] = useState(0); // yoldaki iadeler (kod gönderildi / müşteri gönderiyor) — iş: gelince "İade geldi"
-  const [exchangeOpen, setExchangeOpen] = useState(0); // süren değişim (açık değişim talebi) — sonuçlanınca fatura
+  const [exchangeCases, setExchangeCases] = useState<{ order_id: string; status: string }[]>([]); // açık değişim talepleri (süren / stok bekleyen)
   const [uninvoiced, setUninvoiced] = useState({ n: 0, late: 0 }); // kargolanmış, faturası kesilmemiş (late: 7 günü geçen)
   const [searchCount, setSearchCount] = useState(0);   // bakılmamış sonuçsuz arama (30 gün)
   const [payoutDue, setPayoutDue] = useState<{ n: number; period: string | null }>({ n: 0, period: null }); // hakedişi işlenmemiş geçmiş ay
@@ -113,8 +113,9 @@ export default function AdminDashboard() {
         (supabase as any).from("order_cases").select("id", { count: "exact", head: true }).eq("kind", "return").eq("status", "label_sent").is("closed_at", null),
       ]);
       // Süren değişim: açık değişim talebi (talep → alternatif → müşteri seçer → tutulmayan geri gelir)
-      const { count: exOpen } = await (supabase as any).from("order_cases").select("id", { count: "exact", head: true }).eq("kind", "exchange").is("closed_at", null);
-      setExchangeOpen(exOpen || 0);
+      // + "Stok bekleyen değişim" ayrı (kullanıcı 2026-12-04: "Stoğa girince gönder" denince iş panodan kayboluyor gibiydi)
+      const { data: exRows } = await (supabase as any).from("order_cases").select("order_id, status").eq("kind", "exchange").is("closed_at", null);
+      setExchangeCases(((exRows as any[]) || []).map((c) => ({ order_id: c.order_id, status: c.status })));
       // + Trendyol'da iade talebi açılmış, ürün yolda (src/lib/marketplace/trendyol-claims.ts)
       const { count: tyRet } = await (supabase as any).from("orders").select("id", { count: "exact", head: true }).eq("mp_claim_state", "in_transit");
       setReturnsOpen((rt.count || 0) + (tyRet || 0));
@@ -189,7 +190,11 @@ export default function AdminDashboard() {
   };
   // Değişim: sıra sende (geri gönderim kodu / ikisi de olmadı / UPS gecikti) ↔ müşteri / kargo bekleniyor ("Süreçte")
   const exchangeMine = openOrders.filter((o) => o.step && isExchangeMyStep(o.step, hasOpenExchange(o))).length;
-  const exchangeWaiting = Math.max(0, exchangeOpen - openOrders.filter((o) => hasOpenExchange(o)).length);
+  // Senden iş beklemeyen açık değişimler: sırası sende olan (openOrders) sayılmaz; stok bekleyen kendi satırında
+  const mineIds = new Set(openOrders.filter((o) => hasOpenExchange(o)).map((o) => o.id));
+  const exchangeIdle = exchangeCases.filter((c) => !mineIds.has(c.order_id));
+  const exchangeStock = exchangeIdle.filter((c) => c.status === "waiting_stock").length;
+  const exchangeWaiting = exchangeIdle.length - exchangeStock;
   // Cevaplanacak mesaj / soru (kullanıcı 2026-11-27: site mesajı + pazaryeri sorusu tek satır) — cevapsız olan sekme açılır
   const replyHref = !msgCount && qnaCount ? "/admin/messages?kanal=trendyol" : "/admin/messages";
 
@@ -233,6 +238,8 @@ export default function AdminDashboard() {
     { title: "Süreçte — müşteri / kargo bekleniyor", muted: true, rows: [
       { n: returnsOpen, label: "Yolda olan iade", href: "/admin/orders?iade=return_in_transit" },
       { n: exchangeWaiting, label: "Süren değişim", href: "/admin/orders?iade=exchange_waiting" },
+      // Müşteri istediği numarayı bekliyor (stok girince 1 adet kendiliğinden ayrılır → "Sevk edilecek"e geçer)
+      { n: exchangeStock, label: "Stok bekleyen değişim", href: "/admin/orders?iade=exchange_stock" },
     ] },
   ];
 

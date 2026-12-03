@@ -1376,7 +1376,9 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
         if (fRet === "exchange_open" && openCaseOf(o)?.kind !== "exchange") return false;
         // Panoda (kullanıcı 2026-11-27): "Değişim — senin adımın" / "Süren değişim" (Süreçte — müşteri / kargo bekleniyor)
         if (fRet === "exchange_action" && !isExchangeMyStep(nx(o), openCaseOf(o)?.kind === "exchange")) return false;
-        if (fRet === "exchange_waiting" && !(openCaseOf(o)?.kind === "exchange" && !nx(o).needsAction)) return false;
+        if (fRet === "exchange_waiting" && !(openCaseOf(o)?.kind === "exchange" && openCaseOf(o)?.status !== "waiting_stock" && !nx(o).needsAction)) return false;
+        // Panoda "Stok bekleyen değişim" (kullanıcı 2026-12-04): müşteri istediği numarayı bekliyor
+        if (fRet === "exchange_stock" && !(openCaseOf(o)?.kind === "exchange" && openCaseOf(o)?.status === "waiting_stock")) return false;
       }
       if (fMethod !== "all" && (o.payment_method || "credit_card") !== fMethod) return false;
       if (fTodo === "all" && !nx(o).needsAction) return false;
@@ -1540,6 +1542,7 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
                 <option value="return_invoice_due">İade faturası kesilecek</option>
                 <option value="exchange_action">Değişim — senin adımın</option>
                 <option value="exchange_waiting">Süren değişim (müşteri / kargo bekleniyor)</option>
+                <option value="exchange_stock">Stok bekleyen değişim</option>
                 <option value="uninvoiced_shipped">Kargolanmış, faturası kesilmemiş</option>
               </select>
               <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground px-1" title="Kartla ödeme başlatılıp tamamlanmayan (iptal + ödeme alınmadı) siparişler">
