@@ -192,6 +192,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    // STOĞA GİRİNCE GÖNDER (kullanıcı 2026-12-03): müşteri istediği numarayı stokta görünürken seçmişti (stok hatalıydı), telefonda
+    // "stoğa girince gönderin" dedi. Bu seçenek yalnız müşterinin ekranındaydı → yönetici de talebi "stok bekleniyor"a alabilir.
+    // Stok girince 1 adet kendiliğinden bu değişime ayrılır (exchange_reserve_waiting) ve "Sevk edilecek" işi düşer.
+    case "wait_stock": {
+      if (!c || c.kind !== "exchange" || c.status !== "requested") return NextResponse.json({ error: "Yalnız gönderilmemiş değişim talebi stok bekleyebilir" }, { status: 400 });
+      const its = ((c.items as any[]) || []);
+      const ids = [...new Set(its.map((x) => x.want_variant_id).filter(Boolean))];
+      if (!ids.length) return NextResponse.json({ error: "Talepte istenen numara yok — önce numarayı seç" }, { status: 400 });
+      const { data: vs } = await sb.from("product_variants").select("id, stock").in("id", ids);
+      if (((vs as any[]) || []).some((v) => Number(v.stock) > 0)) return NextResponse.json({ error: "İstenen numara stokta var — “Alternatifi gönder” ile gönder" }, { status: 400 });
+      await sb.from("order_cases").update({ items: its.map((x) => (x.want_variant_id ? { ...x, wait: true } : x)), status: "waiting_stock", updated_at: now }).eq("id", c.id);
+      await note("Değişim: istenen numara stokta yok — stoğa girince gönderilecek (yönetici; stok girince 1 adet kendiliğinden ayrılır)");
+      return NextResponse.json({ ok: true });
+    }
+
     case "close":
       if (!c) return NextResponse.json({ error: "Açık talep yok" }, { status: 400 });
       // Gönderilmemiş değişim gönderisi (kargo kodu alınmış) → iptal edilmeye çalışılır; olmazsa not (panelden iptal)

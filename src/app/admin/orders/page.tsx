@@ -3191,6 +3191,17 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, 
           }}>Alternatifi gönder</Button>
         </div>
       )}
+      {kase.kind === "exchange" && kase.status === "requested" && (kase.items || []).some((x: any) => x.want_variant_id) && (
+        // STOĞA GİRİNCE GÖNDER (kullanıcı 2026-12-03): istenen numara stokta yok, müşteri beklemeyi kabul etti → "Stok bekleniyor";
+        // stok girince 1 adet kendiliğinden ayrılır, "Sevk edilecek" işi düşer (sunucu stok varsa reddeder)
+        <div data-wait-stock className="flex flex-wrap items-center gap-2 pt-1 border-t">
+          <span className="text-muted-foreground flex-1 min-w-[180px]">İstenen numara stokta yoksa ve müşteri beklemeyi kabul ettiyse:</span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
+            if (await siteConfirm({ title: "Stoğa girince gönderilsin mi?", message: "Talep “Stok bekleniyor” olur ve iş listesinden çıkar. İstenen numara stoğa girince 1 adet kendiliğinden bu değişime ayrılır (stoktan düşer) ve “Sevk edilecek” işi düşer. Müşteriye e-posta gitmez.", confirmText: "Stok beklesin" }))
+              call({ op: "wait_stock" });
+          }}>Stoğa girince gönder</Button>
+        </div>
+      )}
       {canShipAgain && (
         // BAŞKA NUMARA (kullanıcı 2026-12-02: "2. üründe olmadı, 3. ürünü göndermem gerekiyor") — numarayı seç → talep yeniden
         // "gönderilecek" olur; sonra her zamanki gibi kargo kodu → etiket → "Alternatifi gönder"

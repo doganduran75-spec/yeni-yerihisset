@@ -109,6 +109,11 @@ export default {
       const cr = rd("src/app/api/admin/orders/case/route.ts");
       const okC = /"requested", "waiting_stock", "reserved"/.test(cr) && /exchange_release_item/.test(cr) && /sendAltShippedEmail\(orderId/.test(cr) && /"keep_chosen", "label_sent", "none_fit"/.test(cr);
       t.add(okC ? "ok" : "fail", "Yönetici: ayrılan ürünü gönder (yeniden düşmez, başka ürün seçilirse ayrılan geri), “yeni numaran yola çıktı” e-postası", okC ? "" : "case route eksik");
+      // Stoğa girince gönder (kullanıcı 2026-12-03): seçenek yalnız müşteri ekranındaydı; yönetici de talebi "stok bekleniyor"a alır
+      const pg = rd("src/app/admin/orders/page.tsx");
+      t.add(/case "wait_stock": \{/.test(cr) && /c\.status !== "requested"/.test(cr) && /some\(\(v\) => Number\(v\.stock\) > 0\)/.test(cr)
+        && /\{ \.\.\.x, wait: true \}/.test(cr) && /status: "waiting_stock"/.test(cr) && /data-wait-stock/.test(pg) && /call\(\{ op: "wait_stock" \}\)/.test(pg) ? "ok" : "fail",
+        "Yönetici “Stoğa girince gönder”: talep stok bekler (istenen numara stoktaysa reddedilir), stok girince kendiliğinden ayrılır", "case route / sipariş ekranı");
       const act = rd("src/app/api/admin/orders/action/route.ts");
       const okR = /exchangeBackResult\(all/.test(act) && /status: "returned_all"/.test(act) && /sendExchangeCompletedEmail\(orderId/.test(act) && /"alt_shipped", "alt_delivered", "none_fit", "keep_chosen", "label_sent"/.test(act);
       t.add(okR ? "ok" : "fail", "Geri gelen ürün ulaştı: müşteri seçmeden de değişim kapanıyor, ikisi de gelirse iade; “değişimin tamamlandı” e-postası", okR ? "" : "action route eksik");
