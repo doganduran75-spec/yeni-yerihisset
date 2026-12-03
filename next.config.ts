@@ -44,6 +44,10 @@ const CSP = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // SEO (kullanıcı 2026-12-03, Search Console: 96 ürün adresi ?variant=… "standart sayfa olmadan kopya"): ürün sayfasının
+  // canonical / robots etiketleri generateMetadata ile AKIŞLA <body>'ye düşüyordu (Next varsayılanı Googlebot'a da akış verir).
+  // Hepsi <head>'de gelsin: akış kapalı. Ürün / mağaza sayfaları ISR önbellekli olduğundan hız kaybı yok.
+  htmlLimitedBots: /.*/,
   deploymentId: DEPLOYMENT_ID,
   // KESİNTİSİZ DEPLOY (2026-11-27): scripts/deploy.sh yeni sürümü site AÇIKKEN ayrı klasörde (NEXT_DIST_DIR=.next-build)
   // hazırlar, bitince .next ile yer değiştirir. Çalışan süreçlerde değişken yok → her zaman .next.

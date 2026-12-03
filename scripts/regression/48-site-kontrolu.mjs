@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 const rd = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
 export default {
-  name: "Site kontrolü: hikâye görseli erken + güvenlik başlıkları",
+  name: "Site kontrolü: hikâye görseli erken + güvenlik başlıkları + canonical",
   async run(t) {
     await t.part("Kod", async () => {
       const sp = rd("src/lib/story-preload.ts"), ps = rd("src/components/PrincipleStories.tsx"), pg = rd("src/app/page.tsx");
@@ -20,6 +20,7 @@ export default {
         "Ana sayfa hikâye görselini erken indirir; koşullar hikâyeyle ortak, aynı boyut (çift indirme yok), </script> kaçışlı");
       t.add(/Cross-Origin-Opener-Policy", value: "same-origin-allow-popups"/.test(rd("next.config.ts")) && !/Cross-Origin-Embedder-Policy/.test(rd("next.config.ts")) ? "ok" : "fail",
         "COOP same-origin-allow-popups; COEP yok");
+      t.add(/htmlLimitedBots: \/\.\*\//.test(rd("next.config.ts")) ? "ok" : "fail", "Meta etiketleri (canonical / robots) akışla gövdeye değil <head>'e (Search Console kopya sayfa)", "next.config.ts htmlLimitedBots");
       const gc = rd("scripts/golive-caddy.sh"), hs = rd("scripts/caddy-www-hsts.sh");
       t.add(/www\.yerihisset\.com \{\n\theader Strict-Transport-Security/.test(gc) && /caddy validate/.test(hs) && /cp "\$CF" "\$CF\.bak-\$TS"/.test(hs) ? "ok" : "fail",
         "www yönlendirmesinde HSTS (şablon + yedekli, doğrulamalı betik)");
@@ -35,6 +36,14 @@ export default {
         const exp = Date.parse((/^Expires: (.+)$/m.exec(tx) || [])[1] || "");
         t.add(s.ok && /^Contact: mailto:/m.test(tx) && exp > Date.now() + 30 * 864e5 ? "ok" : "fail", "security.txt yayında ve süresi dolmamış",
           s.ok ? (exp ? `bitiş ${new Date(exp).toISOString().slice(0, 10)} — public/.well-known/security.txt Expires'ı ileri al` : "Expires yok") : `HTTP ${s.status}`);
+        // Ürün sayfası ?variant=… → canonical <head>'de ve parametresiz (Googlebot kimliğiyle)
+        const slug = t.one("SELECT slug FROM products WHERE is_active AND slug IS NOT NULL ORDER BY created_at DESC LIMIT 1");
+        if (slug) {
+          const ph = await (await fetch(`${t.APP}/products/${slug}?variant=x`, { headers: { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" } })).text();
+          const head = ph.slice(0, ph.indexOf("</head>"));
+          const canon = (/<link rel="canonical" href="([^"]+)"/.exec(head) || [])[1] || "";
+          t.add(canon && !canon.includes("?") && canon.endsWith(`/products/${slug}`) ? "ok" : "fail", "Ürün sayfasında canonical <head>'de, parametresiz", canon || "head'de canonical yok");
+        }
       } catch (e) { t.add("warn", "Site denenemedi", String(e?.message || e)); }
     });
   },
