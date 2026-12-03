@@ -137,6 +137,9 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: CSP },
           // Tarayıcı bu siteye 1 yıl boyunca YALNIZ HTTPS ile bağlansın
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+          // Başka sitenin açtığı pencere bu sayfaya erişemesin (2026-12-03 site kontrolü); açılır pencereler (ödeme, giriş) çalışır.
+          // COEP / CORP eklenmedi: Facebook / Google / iyzico kaynaklarını bozar.
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
           // XSS koruması (modern tarayıcılar)
           { key: "X-Content-Type-Options", value: "nosniff" },
           // Referrer bilgisi kontrolü

@@ -4,6 +4,7 @@ import HomeClient from "./HomeClient";
 import { getHomeContent } from "@/lib/home-content";
 import type { CategoryTile } from "@/components/HomeCategories";
 import { getVariantPriceRange } from "@/lib/product-price";
+import { storyPreloadScript } from "@/lib/story-preload";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -62,5 +63,10 @@ async function getCategoryTiles(): Promise<CategoryTile[]> {
 
 export default async function HomePage() {
   const [products, content, tiles] = await Promise.all([getFeaturedProducts(), getHomeContent(), getCategoryTiles().catch(() => [])]);
-  return <HomeClient initialProducts={products} content={content} tiles={tiles} />;
+  // Telefonda ilk ziyarette açılacak hikâyenin görselini HTML okunurken indirmeye başla (LCP; lib/story-preload.ts)
+  const preload = storyPreloadScript(content.principles);
+  return (<>
+    {preload && <script data-story-preload dangerouslySetInnerHTML={{ __html: preload }} />}
+    <HomeClient initialProducts={products} content={content} tiles={tiles} />
+  </>);
 }

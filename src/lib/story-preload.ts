@@ -1,0 +1,42 @@
+// HİKÂYE GÖRSELİNİ ERKEN İNDİR (kullanıcı 2026-12-03, site kontrolü: telefonda LCP 4,5 sn, "LCP request discovery" hatası).
+// Telefonda ilk ziyarette tam ekran prensip hikâyesi açılır; ekrandaki en büyük şey onun görseli — ama <img> ancak sayfa
+// kodu yüklenip hikâye açılınca oluşuyordu. Bu küçük satır içi betik HTML okunurken çalışır ve hikâyeyi GÖRECEK
+// ziyaretçi için (PrincipleStories'in aynı koşulları) ilk görseli yüksek öncelikle indirmeye başlar. Reklamdan / kampanyadan
+// gelen, daha önce gören, bilgisayardaki ziyaretçide hiçbir şey yapmaz (boşuna indirme yok).
+// Aynı src + srcset + sizes (optimizedImg "100vw") → tarayıcı hikâye açılınca dosyayı yeniden indirmez.
+import type { HomeContent } from "@/config/homeContent";
+import { optimizedImg } from "@/lib/principle-image";
+
+export const STORIES_SEEN_KEY = "yh:stories-seen";
+export const STORY_AD_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid"];
+
+type P = HomeContent["principles"] & { storiesEnabled?: boolean; storyFullscreen?: boolean };
+
+/** Hikâyenin ilk görseli (PrincipleStories ile aynı seçim: tam ekranda dik görsel önce, değilse yatay görsel önce) */
+export function firstStoryImage(principles: P): string | null {
+  if (!principles?.storiesEnabled) return null;
+  const it = (principles.items || []).find((x) => x.show && x.title);
+  if (!it) return null;
+  const full = !!principles.storyFullscreen;
+  const t = (it as { imageTall?: string }).imageTall;
+  return (full ? t || it.image : it.image || t) || null;
+}
+
+/** JSON + "<" kaçışı (panelden gelen adres </script> ile betiği kıramasın) */
+const j = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+/** Satır içi betik metni (yoksa null). Değerler JSON ile kaçışlı. */
+export function storyPreloadScript(principles: P): string | null {
+  const src = firstStoryImage(principles);
+  if (!src) return null;
+  const o = optimizedImg(src, "100vw");
+  return `(function(){try{var q=new URLSearchParams(location.search);if(q.get("hikaye")!=="1"){`
+    + `if(innerWidth>=768||localStorage.getItem(${j(STORIES_SEEN_KEY)}))return;`
+    + `var a=${j(STORY_AD_PARAMS)};for(var i=0;i<a.length;i++)if(q.has(a[i]))return;`
+    + `var k=Array.from(q.keys());for(var j=0;j<k.length;j++)if(k[j].indexOf("utm_")===0)return;`
+    + `if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;}`
+    + `var l=document.createElement("link");l.rel="preload";l.as="image";l.setAttribute("fetchpriority","high");`
+    + `l.href=${j(o.src)};`
+    + (o.srcSet ? `l.setAttribute("imagesrcset",${j(o.srcSet)});l.setAttribute("imagesizes",${j(o.sizes || "100vw")});` : "")
+    + `document.head.appendChild(l);}catch(e){}})();`;
+}

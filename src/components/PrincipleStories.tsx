@@ -13,10 +13,12 @@ import { useHomeContent } from "@/lib/home-content-context";
 import SegmentChooser from "@/components/SegmentChooser";
 import { track } from "@/lib/track";
 import { optimizedImg } from "@/lib/principle-image";
+import { STORIES_SEEN_KEY, STORY_AD_PARAMS } from "@/lib/story-preload";
 
 export const STORIES_OPEN_EVENT = "yh:stories-open";
-const SEEN_KEY = "yh:stories-seen";
-const AD_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid"];
+// Koşullar app/page.tsx'teki erken indirme betiğiyle (lib/story-preload.ts) ortak
+const SEEN_KEY = STORIES_SEEN_KEY;
+const AD_PARAMS = STORY_AD_PARAMS;
 const HOLD_MS = 220;   // bundan uzun basış = duraklat (dokunma sayılmaz)
 const ORANGE = "#F97316";
 

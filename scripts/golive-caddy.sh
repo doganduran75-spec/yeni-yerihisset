@@ -59,6 +59,7 @@ yerihisset.com {
 }
 
 www.yerihisset.com {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	redir https://yerihisset.com{uri} permanent
 }
 EOF
