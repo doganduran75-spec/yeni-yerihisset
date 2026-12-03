@@ -1,6 +1,7 @@
 import Script from "next/script";
 import { createClient } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
+import { GOOGLE_ADS_ID } from "@/lib/google-ads";
 
 /** Settings tablosundan GA4 Measurement ID'sini oku (60 sn önbellekli) */
 const getGaMeasurementId = unstable_cache(
@@ -38,12 +39,19 @@ export default async function GoogleAnalytics() {
   // hemen, sonradan verilirse MarketingTags çağırır. Onaydan önce kuyruğa düşen olaylar gönderilmeden atılır.
   // Kategoriler: "accepted" = hepsi, "s1m0" = istatistik var / pazarlama yok (src/lib/consent.ts)
   const id = JSON.stringify(measurementId);
+  const ads = JSON.stringify(GOOGLE_ADS_ID);
   return (
     <Script id="ga4-init" strategy="afterInteractive">
       {`
         window.dataLayer = window.dataLayer || [];
         function gtag(){dataLayer.push(arguments);}
         window.gtag = gtag;
+        // Google Ads hedefi (satış ölçümü, src/lib/google-ads.ts): yalnız pazarlama izniyle ve Google betiği yüklüyse
+        window.__yhAds = function () {
+          if (window.__yhAdsOn || !window.__yhGAon) return;
+          window.__yhAdsOn = true;
+          gtag('config', ${ads});
+        };
         window.__yhGA = function () {
           if (window.__yhGAon) return;
           window.__yhGAon = true;
@@ -53,6 +61,7 @@ export default async function GoogleAnalytics() {
           gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: m, ad_user_data: m, ad_personalization: m });
           gtag('js', new Date());
           gtag('config', ${id}, { send_page_view: true, cookie_flags: 'SameSite=None;Secure' });
+          if (m === 'granted') window.__yhAds();
           var s = document.createElement('script');
           s.async = true;
           s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(${id});

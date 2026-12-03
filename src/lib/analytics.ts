@@ -7,6 +7,8 @@
  * (MarketingTags); yüklenmemişse fbq çağrıları sessizce atlanır.
  */
 import { track } from "./track";
+import { hasMarketingConsent } from "./consent";
+import { GOOGLE_ADS_PURCHASE } from "./google-ads";
 
 type GtagItem = {
   item_id: string;
@@ -167,6 +169,12 @@ export function trackPurchase(params: {
       quantity: item.quantity,
     })),
   });
+  // Google Ads satış dönüşümü: yalnız pazarlama izni varsa ve Ads hedefi yüklendiyse (src/lib/google-ads.ts).
+  // transaction_id → aynı sipariş iki kez sayılmaz (ödeme sayfası + sipariş tamam sayfası).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (typeof window !== "undefined" && (window as any).__yhAdsOn && hasMarketingConsent()) {
+    gtag("event", "conversion", { send_to: GOOGLE_ADS_PURCHASE, value: params.total, currency: params.currency ?? "TRY", transaction_id: params.orderId });
+  }
   // eventID = Conversions API'deki event_id (src/lib/meta-capi.ts) → Meta aynı satışı iki kez saymaz
   fbq("track", "Purchase", {
     content_ids: uniq(params.items.map((i) => i.id)), content_type: "product_group",

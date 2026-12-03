@@ -36,6 +36,7 @@ function updateGa(c: ConsentChoice) {
   if (w.__yhGAon && typeof w.gtag === "function") {
     const ad = c.marketing ? "granted" : "denied";
     w.gtag("consent", "update", { analytics_storage: c.stats ? "granted" : "denied", ad_storage: ad, ad_user_data: ad, ad_personalization: ad });
+    if (c.marketing && typeof w.__yhAds === "function") w.__yhAds(); // Google Ads satış ölçümü (src/lib/google-ads.ts)
   }
 }
 
