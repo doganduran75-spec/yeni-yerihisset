@@ -92,10 +92,20 @@ function roughTarget(slug: string): string {
   return "/magaza";
 }
 
+/** Adresteki ad parçası. Eski sitede ürün adresi kategoriyle de geliyordu (/urun/cocuk/<ad>/, /urun/gunluk-kullanim/<ad>/ —
+ * Search Console 2026-12-03): ürün / kategoride SON parça alınır (sondaki /feed/, /amp/ gibi ekler atlanır); yoksa
+ * "cocuk" ürün adı sanılıp mağazaya düşüyordu. */
+export function legacySlug(parts: string[]): string {
+  const kind = clean(parts[0]);
+  const rest = parts.slice(1).map(clean).filter((p) => p && !["feed", "amp", "embed", "page"].includes(p) && !/^\d+$/.test(p));
+  if (kind === "urun" || kind === "urun-kategori") return rest[rest.length - 1] || "";
+  return rest[0] || "";
+}
+
 /** Eski adres parçalarından yeni hedefi bul. kind: "urun" | "urun-kategori" | "urun-etiketi" | "yazi" | sayfa adı */
 export async function resolveLegacy(sb: any, parts: string[]): Promise<string> {
   const kind = clean(parts[0]);
-  const slug = clean(parts[1]);
+  const slug = legacySlug(parts);
 
   if (kind === "urun") {
     if (!slug) return "/magaza";
