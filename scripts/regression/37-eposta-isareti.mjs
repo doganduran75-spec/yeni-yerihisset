@@ -41,6 +41,9 @@ export default {
       const ad = rd("src/lib/ad-context.ts");
       t.add(/src\.utm_medium === "email"[^\n]*src\.fbclid \?\?= prev\.fbclid; src\.gclid \?\?= prev\.gclid/.test(ad) ? "ok" : "fail",
         "E-posta tıklaması önceki reklam tıklamasının kimliğini (Meta / Google dönüşümü) silmez");
+      // 2026-12-04: Google reklamından gelip şifresini sıfırlayan müşterinin siparişi "Google reklamı · sifre-sifirlama" göründü
+      t.add(/if \(src\.utm_source === "eposta"\) \{[\s\S]{0,200}prev\.gclid \|\| prev\.fbclid[\s\S]{0,160}via_email: src\.utm_campaign[\s\S]{0,40}return;/.test(ad) ? "ok" : "fail",
+        "Reklamla başlayan alışverişte hizmet e-postası (şifre sıfırlama vb.) reklam kaynağını ve kampanya adını ezmez");
     });
   },
 };

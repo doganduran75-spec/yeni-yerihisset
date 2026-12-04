@@ -110,7 +110,10 @@ function adSourceLabel(o: { attribution?: { source?: Record<string, unknown> } |
     : s.gclid ? "Google reklamı"
     : s.utm_source ? String(s.utm_source) : null;
   if (!base) return null;
-  return [base, s.utm_campaign, s.utm_content].filter(Boolean).join(" · ");
+  // Reklamdan gelip arada hizmet e-postası (şifre sıfırlama vb.) tıklayan: e-posta kampanya adı değil, ayrı not
+  // (2026-12-04 öncesi kayıtlarda kampanya adının yerine yazılmıştı → "Google reklamı · e-posta: sifre-sifirlama")
+  if ((s.gclid || s.fbclid) && String(s.utm_source || "") === "eposta") return `${base} · e-posta: ${s.utm_campaign ?? ""}`.trim();
+  return [base, s.utm_campaign, s.utm_content, s.via_email ? `e-posta: ${s.via_email}` : null].filter(Boolean).join(" · ");
 }
 
 type Order = {

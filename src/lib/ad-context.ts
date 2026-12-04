@@ -13,6 +13,7 @@ const TTL = 30 * 24 * 3600 * 1000;
 export type AdSource = {
   utm_source?: string; utm_medium?: string; utm_campaign?: string; utm_content?: string; utm_term?: string;
   fbclid?: string; gclid?: string; landing?: string; ts: number;
+  via_email?: string; // reklamdan sonra tıklanan hizmet e-postası (bilgi; kaynağı değiştirmez)
 };
 
 /** Sayfa açılışında bir kez: URL'de kampanya parametresi varsa sakla */
@@ -30,6 +31,17 @@ export function captureAdSource() {
     // E-postadaki bağlantı (utm_medium=email, src/lib/email-utm.ts) önceki reklam tıklamasının kimliğini silmesin:
     // Meta / Google dönüşümü (fbclid → _fbc) reklama yazılmaya devam etsin; kaynak yine "son tıklama" (e-posta)
     if (src.utm_medium === "email") { const prev = readSource(); if (prev) { src.fbclid ??= prev.fbclid; src.gclid ??= prev.gclid; } }
+    // SİTENİN KENDİ HİZMET E-POSTASI (utm_source=eposta: şifre sıfırlama, e-posta doğrulama, sipariş… — src/lib/email-utm.ts)
+    // reklamla başlayan alışverişin ortasında tıklanırsa kaynağı EZMEZ (kullanıcı 2026-12-04: Google reklamından gelip ödeme
+    // öncesi şifresini sıfırlayan müşterinin siparişi "Google reklamı · sifre-sifirlama" göründü, kampanya adı kayboldu).
+    // Reklam kaynağı (kampanya adıyla) kalır; e-posta yalnız not olarak eklenir. CRM kampanya e-postası kendi işaretini taşır.
+    if (src.utm_source === "eposta") {
+      const prev = readSource();
+      if (prev && (prev.gclid || prev.fbclid || (prev.utm_source && prev.utm_source !== "eposta"))) {
+        window.localStorage.setItem(KEY, JSON.stringify({ ...prev, via_email: src.utm_campaign }));
+        return;
+      }
+    }
     window.localStorage.setItem(KEY, JSON.stringify(src));
   } catch { /* takip kritik değil */ }
 }
