@@ -26,16 +26,19 @@ const SUPABASE_WS = SUPABASE_ORIGIN.replace(/^https:/, "wss:");
 const IYZICO = "https://*.iyzipay.com";
 // Meta Pixel (yalnız çerez onayıyla yüklenir — src/components/MarketingTags.tsx)
 const META = "https://connect.facebook.net https://www.facebook.com";
+// Google Ads satış ölçümü (kullanıcı 2026-12-04: AW-468636099 istekleri pagead2.googlesyndication.com'a gidiyor, CSP engelliyordu →
+// dönüşüm Ads'e hiç ulaşmıyordu). Google'ın Ads CSP listesi; yalnız pazarlama izniyle yüklenir (src/components/GoogleAnalytics.tsx)
+const GADS = "https://www.googleadservices.com https://googleads.g.doubleclick.net https://*.doubleclick.net https://pagead2.googlesyndication.com https://www.google.com https://www.google.com.tr";
 const CSP = [
   "default-src 'self'",
   // Google Analytics 4: Google'ın önerdiği CSP listesi (support.google.com/tagmanager → CSP)
-  `script-src 'self' 'unsafe-inline' https://*.googletagmanager.com https://connect.facebook.net ${IYZICO}`,
+  `script-src 'self' 'unsafe-inline' https://*.googletagmanager.com ${GADS} https://connect.facebook.net ${IYZICO}`,
   `style-src 'self' 'unsafe-inline' ${IYZICO}`,
-  `img-src 'self' data: blob: ${SUPABASE_ORIGIN} https://ewnuurgmxhksbjixbian.supabase.co https://images.unsplash.com https://img.youtube.com https://*.google-analytics.com https://*.googletagmanager.com https://www.facebook.com ${IYZICO}`,
+  `img-src 'self' data: blob: ${SUPABASE_ORIGIN} https://ewnuurgmxhksbjixbian.supabase.co https://images.unsplash.com https://img.youtube.com https://*.google-analytics.com https://*.googletagmanager.com ${GADS} https://www.facebook.com ${IYZICO}`,
   `font-src 'self' data: ${IYZICO}`,
-  `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS} https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com ${META} ${IYZICO}`,
+  `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS} https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com ${GADS} ${META} ${IYZICO}`,
   `media-src 'self' blob: ${SUPABASE_ORIGIN}`,
-  `frame-src 'self' ${IYZICO} https://www.youtube.com https://www.youtube-nocookie.com`,
+  `frame-src 'self' ${IYZICO} https://www.youtube.com https://www.youtube-nocookie.com https://*.doubleclick.net https://www.googletagmanager.com`,
   "frame-ancestors 'self'",
   "object-src 'none'",
   "base-uri 'self'",

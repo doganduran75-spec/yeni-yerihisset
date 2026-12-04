@@ -19,5 +19,21 @@ export default {
       t.add(/__yhAdsOn && hasMarketingConsent\(\)/.test(an) && /send_to: GOOGLE_ADS_PURCHASE/.test(an) && /transaction_id: params\.orderId/.test(an) ? "ok" : "fail",
         "Satış dönüşümü: pazarlama izni şart, sipariş tutarı + numarasıyla (çift sayım yok)", "src/lib/analytics.ts trackPurchase");
     });
+    // 2026-12-04: Ads istekleri (pagead2.googlesyndication.com/ccm/collect) güvenlik kuralına (CSP) takılıyordu → dönüşüm Ads'e ulaşmıyordu
+    const adsHosts = ["pagead2.googlesyndication.com", "googleads.g.doubleclick.net", "www.googleadservices.com", "www.google.com"];
+    const cspOk = (csp) => ["connect-src", "img-src", "script-src"].every((d) => {
+      const line = (csp.split(";").find((x) => x.trim().startsWith(d)) || "");
+      return adsHosts.every((h) => line.includes(`https://${h}`));
+    });
+    await t.part("Güvenlik kuralı (CSP)", async () => {
+      const nc = rd("next.config.ts");
+      t.add(/const GADS = "[^"]*pagead2\.googlesyndication\.com/.test(nc) && (nc.match(/\$\{GADS\}/g) || []).length >= 3 ? "ok" : "fail",
+        "Google Ads ölçüm adresleri güvenlik kuralında izinli (script / görsel / bağlantı)", "next.config.ts GADS");
+      try {
+        const r = await fetch(`${t.APP}/`, { method: "HEAD" });
+        const csp = r.headers.get("content-security-policy") || "";
+        t.add(!csp ? "warn" : cspOk(csp) ? "ok" : "fail", "Çalışan sitede Ads istekleri engellenmiyor (CSP başlığı)", csp ? "" : "CSP başlığı yok");
+      } catch (e) { t.add("warn", "CSP başlığı okunamadı", String(e?.message || e)); }
+    });
   },
 };
