@@ -1759,6 +1759,10 @@ export default {
             "Telegram “Site hatası” konusu varsayılan açık; müşteri hataları dakikalık taranır; test kayıtları gönderilmez", "konu / tarama eksik");
           ok(/export const onRequestError/.test(ins) && /from\("client_errors"\)\.insert/.test(ins) && /split\("\?"\)\[0\]/.test(ins) && /NEXT_\(REDIRECT\|NOT_FOUND/.test(ins),
             "Sunucu hataları (instrumentation onRequestError) kaydediliyor; adresin sorgu kısmı atılıyor; yönlendirme / 404 sayılmıyor", "instrumentation eksik");
+          // 2026-12-04: "The destination stream closed early" (ziyaretçi sayfa gelmeden ayrıldı) Telegram'a site hatası diye düştü
+          { const m = ins.match(/const CLIENT_GONE = (\/.*\/i);/); let re = null; try { re = m && new Function(`return ${m[1]}`)(); } catch { /* yok */ }
+            ok(!!re && re.test("The destination stream closed early.") && re.test("aborted") && !re.test("Cannot read properties of undefined") && /if \(CLIENT_GONE\.test\(message\)\) return;/.test(ins),
+              "Ziyaretçi sayfa gelmeden ayrılınca (bağlantı koptu) site hatası sayılmıyor; gerçek hatalar sayılıyor", "CLIENT_GONE süzgeci eksik"); }
           ok(/reportCrash\(error, "page"\)/.test(er) && /reportCrash\(error, "root"\)/.test(ge) && !/from "@\/lib\/supabase"/.test(rc),
             "Hata ekranları (sayfa + kök) çökmeyi bildiriyor; bildirim Supabase istemcisine bağlı değil", "hata ekranı bildirimi eksik");
           ok(/NO_ORDER_HOURS = 4/.test(tg) && /NO_ORDER_MIN_SESSIONS = 3/.test(tg) && /eq\("event_type", "checkout_step"\)/.test(tg) && /hour < 10 \|\| hour >= 23/.test(tg),

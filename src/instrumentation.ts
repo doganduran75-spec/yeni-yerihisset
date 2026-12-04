@@ -6,6 +6,7 @@
 import type { Instrumentation } from "next";
 
 const recent = new Map<string, number>();
+const CLIENT_GONE = /destination stream closed early|premature close|ECONNRESET|EPIPE|^aborted$|socket hang up/i;
 
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -14,6 +15,9 @@ export const onRequestError: Instrumentation.onRequestError = async (err, reques
     const digest = e && typeof e === "object" && "digest" in e ? String(e.digest) : "";
     if (/^NEXT_(REDIRECT|NOT_FOUND|HTTP_ERROR_FALLBACK)/.test(digest) || digest === "DYNAMIC_SERVER_USAGE") return;
     const message = String(err instanceof Error ? err.message : err).replace(/\s+/g, " ").slice(0, 220);
+    // Ziyaretçi sayfa gelmeden ayrıldı / bağlantı koptu (kullanıcı 2026-12-04: "The destination stream closed early" Telegram'a
+    // site hatası diye düştü; sayfa sağlam). Sunucu hatası değil → kaydedilmez.
+    if (CLIENT_GONE.test(message)) return;
     const path = String(request?.path || "").split("?")[0].slice(0, 120);
     const where = context?.routePath || path;
     const key = `${where}|${message}`;
