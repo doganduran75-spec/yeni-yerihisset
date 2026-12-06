@@ -4,16 +4,20 @@
 // PRENSİP HİKÂYESİ — telefonda ilk ziyarette tam ekran (kullanıcı kararları 2026-10-18; eski karşılama videosunun yerine).
 //  * Instagram story gibi: üstte TURUNCU ilerleme çubukları; dokun → sonraki (sol kenar → önceki), basılı tut → durur.
 //  * Süreler panelden (Ayarlar › Ana Sayfa › Barefoot prensipleri › Hikâyede kaç saniye).
-//  * En altta alt menü yüksekliğinde "Alışverişe geç"; hikâye bitince (ya da düğmeyle) mağaza seçimi açılır.
+//  * En altta alt menü yüksekliğinde "Alışverişe geç"; hikâye bitince (ya da düğmeyle) hikâye kapanır, ana sayfadaki
+//    görselli kategori kutularına inilir. (2026-12-06: sondaki "Mağazanı seç" sorusu kalktı — rakiplerde açılışta soru yok,
+//    siteye girmeden önceki her ek adım ziyaretçi kaybettiriyor.)
+//  * ÖLÇÜM (kullanıcı 2026-12-06, "hikâyeyi görenle görmeyenin gezinmesini ölçelim"): hikâyeyi görecek ilk ziyaretçilerin
+//    yarısına hikâye gösterilmez (yazı-tura satır içi betikte, lib/story-preload.ts). Grup tarayıcıda "görüldü" kaydının
+//    başında tutulur (g: gösterildi, x: gösterilmedi); istatistikte "story_ab" adımı → Excel › Hikâye testi.
 //  * Gösterilmez: bilgisayarda, daha önce görene, reklamdan / kampanyadan gelene (gclid, fbclid, utm_…), "hareketi azalt"
 //    tercihinde. Ana sayfadaki "Barefoot nedir? İzle" yeniden açar; ?hikaye=1 deneme için zorlar.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { useHomeContent } from "@/lib/home-content-context";
-import SegmentChooser from "@/components/SegmentChooser";
 import { track } from "@/lib/track";
 import { optimizedImg } from "@/lib/principle-image";
-import { STORIES_SEEN_KEY, STORY_AD_PARAMS, STORY_WAIT_CLASS } from "@/lib/story-preload";
+import { STORIES_SEEN_KEY, STORY_AD_PARAMS, STORY_WAIT_CLASS, STORY_AB_SHARE } from "@/lib/story-preload";
 
 export const STORIES_OPEN_EVENT = "yh:stories-open";
 // Koşullar app/page.tsx'teki erken indirme betiğiyle (lib/story-preload.ts) ortak
@@ -28,7 +32,6 @@ export default function PrincipleStories() {
   const items = P.items.filter((x) => x.show && x.title);
   const [open, setOpen] = useState(false);
   const [idx, setIdx] = useState(0);
-  const [phase, setPhase] = useState<"story" | "choose">("story");
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState(0); // 0..1 (aktif hikâye)
   const elapsed = useRef(0);
@@ -38,8 +41,9 @@ export default function PrincipleStories() {
   const start = useCallback((src: "ilk" | "tekrar") => {
     source.current = src;
     elapsed.current = 0;
-    setIdx(0); setProgress(0); setPhase("story"); setPaused(false); setOpen(true);
-    try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch { /* yok */ }
+    setIdx(0); setProgress(0); setPaused(false); setOpen(true);
+    // İlk ziyarette grup "g" (gösterildi) olarak yazılır; tekrar açılışta önceki kayıt (grup) korunur
+    try { if (src === "ilk" || !localStorage.getItem(SEEN_KEY)) localStorage.setItem(SEEN_KEY, `${src === "ilk" ? "g" : "t"}:${Date.now()}`); } catch { /* yok */ }
     track("story_shown", { source: src });
   }, []);
 
@@ -53,8 +57,12 @@ export default function PrincipleStories() {
       if (window.innerWidth >= 768 || localStorage.getItem(SEEN_KEY)) { unwait(); return; }
       if (AD_PARAMS.some((k) => q.has(k)) || [...q.keys()].some((k) => k.startsWith("utm_"))) { unwait(); return; }
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { unwait(); return; }
+      // Ölçüm: yarısına gösterilmez (yazı-tura satır içi betikte; betik yoksa burada)
+      const w = window as unknown as { __yhStoryAb?: string };
+      const g = w.__yhStoryAb || (Math.random() < STORY_AB_SHARE ? "g" : "x");
+      if (g === "x") { localStorage.setItem(SEEN_KEY, `x:${Date.now()}`); unwait(); return; }
     } catch { unwait(); return; }
-    start("ilk"); // eslint-disable-line react-hooks/set-state-in-effect
+    start("ilk");
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Hikâye ekrana geldi (üstte, z-70) → arkadaki örtü kalkar; site hikâyenin ARKASINDA hazır bekler
   useEffect(() => { if (open) unwait(); }, [open]);
@@ -76,13 +84,23 @@ export default function PrincipleStories() {
 
   const idxRef = useRef(0);
   useEffect(() => { idxRef.current = idx; }, [idx]);
+  // Hikâye bitti / "Alışverişe geç": hikâye kapanır, ana sayfadaki görselli kategori kutularına inilir (soru yok)
+  const finish = useCallback((why: string) => {
+    setOpen(false);
+    track("story_close", { why, at: idxRef.current + 1 });
+    // kapanış işlendikten (sayfa kilidi kalktıktan) sonra kaydır
+    setTimeout(() => {
+      try { document.getElementById("kategoriler")?.scrollIntoView({ block: "start" }); } catch { /* yok */ }
+    }, 60);
+  }, []);
+
   const next = useCallback(() => {
     elapsed.current = 0; setProgress(0);
     const i = idxRef.current;
-    if (i + 1 >= items.length) { setPhase("choose"); track("story_complete", { source: source.current }); return; }
+    if (i + 1 >= items.length) { track("story_complete", { source: source.current }); finish("bitti"); return; }
     track("story_progress", { i: i + 2 });
     setIdx(i + 1);
-  }, [items.length]);
+  }, [items.length, finish]);
   const prev = () => { elapsed.current = 0; setProgress(0); setIdx((i) => Math.max(0, i - 1)); };
 
   // GÖRSEL GELMEDEN SÜRE BAŞLAMAZ (kullanıcı 2026-11-23: telefonda ilk açılışta görsel yüklenmeden süre doldu, sonraki
@@ -93,7 +111,7 @@ export default function PrincipleStories() {
   const curImg = (cur ? (full ? cur.imageTall || cur.image : cur.image || cur.imageTall) : "") || "";
   const [ready, setReady] = useState<Record<string, true>>({});
   const markReady = useCallback((u: string) => setReady((r) => (r[u] ? r : { ...r, [u]: true })), []);
-  const waiting = open && phase === "story" && !!curImg && !ready[curImg];
+  const waiting = open && !!curImg && !ready[curImg];
   useEffect(() => {
     if (!waiting) return;
     const t = setTimeout(() => markReady(curImg), 10000);
@@ -102,7 +120,7 @@ export default function PrincipleStories() {
 
   // Zamanlayıcı (duraklatılabilir; görsel gelene kadar başlamaz)
   useEffect(() => {
-    if (!open || phase !== "story" || paused || waiting) return;
+    if (!open || paused || waiting) return;
     const dur = Math.max(1, Number(items[idx]?.seconds) || 4) * 1000;
     let last = performance.now();
     let raf = 0;
@@ -115,7 +133,7 @@ export default function PrincipleStories() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [open, phase, paused, waiting, idx, items, next]);
+  }, [open, paused, waiting, idx, items, next]);
 
   // GÖRSELLER SIRAYLA (kullanıcı 2026-11-22): önce ekrandaki hikâye, o gelince sıradaki, o gelince bir sonraki…
   // chain: sıradaki görsellerden kaçının yüklenmesine izin var (ekrandaki yüklenince başlar). Eskiden hepsi aynı anda.
@@ -125,9 +143,9 @@ export default function PrincipleStories() {
 
   const close = (why: string) => {
     setOpen(false);
-    track("story_close", { why, at: idx + 1, phase });
+    track("story_close", { why, at: idx + 1 });
   };
-  const shop = () => { track("story_shop_click", { at: idx + 1 }); setPhase("choose"); };
+  const shop = () => { track("story_shop_click", { at: idx + 1 }); finish("alisveris"); };
 
   if (!open || items.length === 0) return null;
   const it = items[idx];
@@ -152,7 +170,7 @@ export default function PrincipleStories() {
     <div className={`md:hidden fixed inset-0 z-[70] flex flex-col bg-[#F4EFE6]`} role="dialog" aria-modal="true" aria-label="Barefoot nedir?"
       style={{ fontFamily: "var(--font-jakarta), system-ui, sans-serif" }}>
       {/* Tam ekran: görsel arkada, alt yarıda okunurluk için koyu geçiş */}
-      {full && phase === "story" && (
+      {full && (
         <div className="absolute inset-0 select-none touch-manipulation" {...tap}>
           {fullImg && <img key={fullImg} {...optimizedImg(fullImg, "100vw")} fetchPriority="high" onLoad={() => { allowNext(fullImg); markReady(fullImg); }} onError={() => markReady(fullImg)} alt={it.title} draggable={false} className="absolute inset-0 w-full h-full object-cover pointer-events-none" style={shift ? { transform: `translateY(${-shift}%)` } : undefined} />}
           {/* sonraki görseller SIRAYLA önceden yüklensin (kısa sürelerde boş ekran olmasın): biri bitince sıradaki */}
@@ -167,27 +185,27 @@ export default function PrincipleStories() {
       <div className="relative flex gap-1.5 px-3 pointer-events-none" style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}>
         {items.map((x, i) => (
           <div key={x.title} className={`h-[3px] flex-1 rounded-full overflow-hidden bg-black/10`}>
-            <div className="h-full rounded-full" style={{ background: ORANGE, width: `${(phase === "choose" || i < idx ? 1 : i === idx ? progress : 0) * 100}%` }} />
+            <div className="h-full rounded-full" style={{ background: ORANGE, width: `${(i < idx ? 1 : i === idx ? progress : 0) * 100}%` }} />
           </div>
         ))}
       </div>
       <div className="relative flex items-center justify-between px-4 pt-3">
-        {full && phase === "story" ? (
+        {full ? (
           // Kaçıncı görsel olduğu yalnız üstteki çubuklarda (yazıda "2 / 5" yok — kullanıcı 2026-11-15)
           // Tam ekran: üstte büyük "BAREFOOT NEDİR?" (panelde "Üst yazı"); marka satırı yok (kullanıcı 2026-11-15)
           <span className="text-[26px] leading-none font-black tracking-tight text-[#3F6D14]" style={{ fontFamily: "var(--font-epilogue), system-ui, sans-serif" }}>{P.eyebrow}</span>
-        ) : phase === "story" ? (
+        ) : (
           <span className="text-[13px] font-bold text-[#3F6D14]">YeriHisset · Barefoot nedir?</span>
-        ) : <span />}
+        )}
         <button type="button" aria-label="Kapat" onClick={() => close("x")} className="p-1 text-slate-600"><X size={24} /></button>
       </div>
 
-      {full && phase === "story" ? (
+      {full ? (
         <div className="relative flex-1 min-h-0 flex flex-col justify-end px-6 pb-5 pointer-events-none">
           <h2 className="text-[32px] leading-tight font-black text-[#1C1C19]" style={{ fontFamily: "var(--font-epilogue), system-ui, sans-serif" }}>{it.title}</h2>
           <p className="mt-2 text-[17px] leading-snug text-[#42493A]">{it.text}</p>
         </div>
-      ) : phase === "story" ? (
+      ) : (
         <div className="flex-1 min-h-0 flex flex-col select-none touch-manipulation"
           onPointerDown={() => { downAt.current = Date.now(); setPaused(true); }}
           onPointerUp={(e) => {
@@ -208,24 +226,15 @@ export default function PrincipleStories() {
             <p className="mt-2 text-[16px] leading-snug text-[#42493A]">{it.text}</p>
           </div>
         </div>
-      ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-6">
-          {/* Son ekran (kullanıcı 2026-11-15): başlık "Mağazanı seç", alt yazı ve üstteki marka satırı yok */}
-          <h2 className="text-2xl font-black text-[#1C1C19] mb-5">Mağazanı seç</h2>
-          <SegmentChooser compact source="hikaye" onPick={() => close("segment")} />
-          <button type="button" onClick={() => close("ana_sayfa")} className="mt-5 w-full text-center text-sm font-semibold text-slate-500 py-3">Ana sayfaya dön</button>
-        </div>
       )}
 
       {/* Alt menü yüksekliğinde "Alışverişe geç" */}
-      {phase === "story" && (
-        <div className={`relative px-4 pt-2 ${full ? "" : "bg-[#F4EFE6]"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-          <button type="button" onClick={shop}
-            className="w-full h-16 rounded-2xl text-white text-[17px] font-bold active:scale-[0.99] transition-transform" style={{ background: "#3F6D14" }}>
-            {P.shopButton}
-          </button>
-        </div>
-      )}
+      <div className={`relative px-4 pt-2 ${full ? "" : "bg-[#F4EFE6]"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <button type="button" onClick={shop}
+          className="w-full h-16 rounded-2xl text-white text-[17px] font-bold active:scale-[0.99] transition-transform" style={{ background: "#3F6D14" }}>
+          {P.shopButton}
+        </button>
+      </div>
     </div>
   );
 }

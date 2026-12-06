@@ -10,6 +10,7 @@
  *  - seçim YAPILMADI → deneme modunda tam kayıt, KVKK modunda kimliksiz sayım (mod /api/track'ten öğrenilir)
  */
 import { consentFor, type ConsentChoice } from "./consent";
+import { STORIES_SEEN_KEY } from "./story-preload";
 
 type QueuedEvent = { type: string; path: string; meta?: unknown; ts: number };
 
@@ -120,6 +121,23 @@ function readJSON<T>(key: string): T | null {
   }
 }
 
+// HİKÂYE TESTİ (kullanıcı 2026-12-06; lib/story-preload.ts STORY_AB_SHARE): ilk ziyarette hikâyeyi gören (g) / görmeyen (x)
+// grup "görüldü" kaydının başında. Hikâye çerez sorusundan ÖNCE geldiği için o anki adımlar kaydedilemez; grup, izinli ilk
+// oturuma bir kez "story_ab" adımı olarak eklenir (yalnız karar 2 saat içindeyse = aynı ilk ziyaret).
+const STORY_AB_SENT = "yh:story-ab-sent";
+function storyAbEvent(): QueuedEvent | null {
+  try {
+    const store = ls();
+    if (!store || store.getItem(STORY_AB_SENT)) return null;
+    const m = /^([gx]):(\d+)$/.exec(store.getItem(STORIES_SEEN_KEY) || "");
+    if (!m || Date.now() - Number(m[2]) > 2 * 3600_000) return null;
+    store.setItem(STORY_AB_SENT, "1");
+    return { type: "story_ab", path: location.pathname, meta: { group: m[1] === "g" ? "gordu" : "gormedi" }, ts: Date.now() };
+  } catch {
+    return null;
+  }
+}
+
 function flush(useBeacon = false) {
   if (flushTimer) {
     clearTimeout(flushTimer);
@@ -136,6 +154,8 @@ function flush(useBeacon = false) {
   if (!fullTracking()) { flushAnon(queue.splice(0, queue.length), useBeacon); return; }
   getSessionId();
   bootstrapSession(); // ilk sayfada mod geç öğrenildiyse kaynak burada yakalanır
+  const ab = storyAbEvent();
+  if (ab) queue.unshift(ab);
 
   const payload = {
     cs: consentFor("stats") === true ? "1" : "", // sunucu KVKK modunda izinsiz tam kaydı kimliksize çevirir

@@ -32,7 +32,8 @@ export default {
 
       // 2) Kod: kutular ve kartlar seçilen kapakları kullanıyor, her ziyarette biri görünüyor, seçim penceresi sitedeki oranda
       const home = rd("src/app/page.tsx"), hc = rd("src/components/HomeCategories.tsx"), sc = rd("src/components/SegmentChooser.tsx");
-      const mg = rd("src/app/magaza/page.tsx"), rc = rd("src/components/RotatingCover.tsx"), lay = rd("src/app/layout.tsx");
+      // 2026-12-06: kart görselleri lib/segment-covers.ts'e taşındı (/magaza + alt menüdeki mağaza paneli ortak)
+      const mg = rd("src/app/magaza/page.tsx") + rd("src/lib/segment-covers.ts"), rc = rd("src/components/RotatingCover.tsx"), lay = rd("src/app/layout.tsx");
       const css = rd("src/app/globals.css"), pick = rd("src/components/admin/settings/CoverPickerDialog.tsx"), tab = rd("src/components/admin/settings/CategoriesTab.tsx");
       const ok1 = /cover_images/.test(home) && /<RotatingCover/.test(hc) && /<RotatingCover/.test(sc) && /segment_covers/.test(mg) && /createAdminClient/.test(mg);
       t.add(ok1 ? "ok" : "fail", "Ana sayfa kutuları ve mağaza kartları seçilen kapakları kullanıyor", ok1 ? "" : "page.tsx / HomeCategories / SegmentChooser / magaza satırları eksik");
@@ -87,7 +88,7 @@ export default {
       // 2026-11-23: telefonda ilk açılışta görsel gelmeden süre doluyordu → süre görsel yüklenince başlıyor (hata / 10 sn sonra
       // yine başlar), beklerken yükleniyor işareti; görsel servisi yalnız WebP (AVIF ilk üretimde yavaş)
       const cfg = rd("next.config.ts");
-      const ok5 = /if \(!open \|\| phase !== "story" \|\| paused \|\| waiting\) return;/.test(ps) && /setTimeout\(\(\) => markReady\(curImg\), 10000\)/.test(ps)
+      const ok5 = /if \(!open \|\| paused \|\| waiting\) return;/.test(ps) && /setTimeout\(\(\) => markReady\(curImg\), 10000\)/.test(ps)
         && /onError=\{\(\) => markReady\(fullImg\)\}/.test(ps) && /\{waiting && <div[^>]*><Loader2/.test(ps)
         && /formats: \["image\/webp"\]/.test(cfg) && !/image\/avif/.test(cfg.replace(/\/\/[^\r\n]*/g, ""));
       t.add(ok5 ? "ok" : "fail", "Hikâyede süre görsel yüklenince başlıyor (yüklenene kadar bekliyor); görseller hızlı üretilen WebP", ok5 ? "" : "PrincipleStories bekleme / next.config formats");

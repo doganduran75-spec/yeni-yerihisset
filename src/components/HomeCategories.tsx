@@ -21,7 +21,8 @@ export default function HomeCategories({ tiles, variant }: { tiles: CategoryTile
   if (!HC.categories.enabled || tiles.length === 0) return null;
   const desk = variant === "desktop";
   return (
-    <section className={desk ? "container mx-auto px-8 pt-12 max-w-6xl" : "px-5 pt-5 pb-2"}>
+    // id: telefonda hikâye bitince buraya inilir (PrincipleStories, 2026-12-06 — sondaki mağaza sorusunun yerine)
+    <section id={desk ? undefined : "kategoriler"} className={desk ? "container mx-auto px-8 pt-12 max-w-6xl" : "px-5 pt-5 pb-2 scroll-mt-16"}>
       <h2 className="mb-3" style={{ fontFamily: EPI, fontWeight: 600, fontSize: desk ? 28 : 21, color: "#1C1C19", letterSpacing: "-0.01em" }}>{HC.categories.title}</h2>
       <div className={desk ? "grid grid-cols-4 gap-5" : "grid grid-cols-2 gap-3"}>
         {tiles.map((t) => (

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, Store, Search, Gift, User, X } from "lucide-react";
 import SegmentChooser from "@/components/SegmentChooser";
+import type { SegmentCovers } from "@/lib/segment-covers";
 import { useSectionFlags } from "@/lib/section-flags-client";
 
 // Mobil alt sekme çubuğu (app hissi). Yalnız mobilde; masaüstünde gizli.
@@ -24,6 +25,14 @@ export default function MobileTabBar() {
   // Mağaza: hangi mağaza? Alttan açılan panel (Yetişkin / 0–4 Yaş İlkadım) — kullanıcı kararı 2026-10-18
   const [shopOpen, setShopOpen] = useState(false);
   useEffect(() => { setShopOpen(false); }, [pathname]); // eslint-disable-line react-hooks/set-state-in-effect
+  // Panel görselli (kullanıcı 2026-12-06): kart görselleri panel ilk açıldığında bir kez alınır (/api/segment-covers, 60 sn önbellek)
+  const [covers, setCovers] = useState<SegmentCovers>({});
+  const coversAsked = useRef(false);
+  useEffect(() => {
+    if (!shopOpen || coversAsked.current) return;
+    coversAsked.current = true;
+    fetch("/api/segment-covers").then((r) => (r.ok ? r.json() : {})).then((d) => setCovers(d || {})).catch(() => {});
+  }, [shopOpen]);
   // Klavye açıkken (yazı kutusu odakta) alt menü gizlenir: iOS'ta sabit alt çubuk klavyenin üstüne çıkıp formu kapatıyordu
   // (ziyaretçi videosu 2026-11-29 — giriş ve adres formu). body[data-typing] → globals.css gizler.
   useEffect(() => {
@@ -92,7 +101,7 @@ export default function MobileTabBar() {
               <p className="text-lg font-black text-slate-900">Hangi mağaza?</p>
               <button type="button" aria-label="Kapat" onClick={() => setShopOpen(false)} className="text-slate-400"><X size={22} /></button>
             </div>
-            <SegmentChooser compact source="alt_menu" onPick={() => setShopOpen(false)} />
+            <SegmentChooser compact images={covers} source="alt_menu" onPick={() => setShopOpen(false)} />
           </div>
         </div>
       )}

@@ -73,6 +73,7 @@ const EVENT_LABEL: Record<string, { txt: string; icon: any }> = {
   purchase: { txt: "SATIN ALDI", icon: CreditCard },
   opportunity_click: { txt: "fırsat tıkladı", icon: MousePointerClick },
   campaign_landing: { txt: "kampanya linki", icon: MousePointerClick },
+  story_ab: { txt: "hikâye testi", icon: Layers },
 };
 
 function eventDetail(e: any): string {
@@ -87,6 +88,7 @@ function eventDetail(e: any): string {
     case "coupon_apply": return `${m.code} → ${m.success ? "geçerli" : "RED: " + (m.reason || "?")}`;
     case "purchase": return `${fmtTRY(m.value)} · ${m.coupon ? "kupon: " + m.coupon : "kuponsuz"}`;
     case "hero_click": return m.side === "kesif" ? "Barefoot nedir?" : "Mağaza";
+    case "story_ab": return m.group === "gordu" ? "ilk ziyarette hikâyeyi gördü" : "hikâye gösterilmedi (karşılaştırma grubu)";
     default: return "";
   }
 }
@@ -192,6 +194,39 @@ export default function AdminAnalyticsPage() {
     return Object.values(map).sort((a: any, b: any) => b.sessions - a.sessions);
   }, [humanSessions, eventsBySession]);
 
+  // HİKÂYE TESTİ (kullanıcı 2026-12-06): telefonda ilk ziyarette hikâyeyi gören / görmeyen (yazı-tura) iki grubun gezintisi.
+  // Grup yalnız çerezi kabul eden ilk ziyaretlerde bilinir (story_ab adımı); iki grupta da aynı koşul → karşılaştırılabilir.
+  const storyTest = useMemo(() => {
+    const g: Record<string, { n: number; pages: number; views: number; cart: number; buy: number; rev: number }> = {};
+    for (const s of humanSessions) {
+      const evs = eventsBySession[s.session_id] || [];
+      const ab = evs.find((e) => e.event_type === "story_ab");
+      if (!ab) continue;
+      const r = (g[ab.meta?.group === "gordu" ? "gordu" : "gormedi"] ??= { n: 0, pages: 0, views: 0, cart: 0, buy: 0, rev: 0 });
+      r.n++;
+      let cartHit = false;
+      for (const e of evs) {
+        if (e.event_type === "page_view") r.pages++;
+        else if (e.event_type === "view_item") r.views++;
+        else if (e.event_type === "add_to_cart" || e.event_type === "quick_buy") cartHit = true;
+        else if (e.event_type === "purchase") { r.buy++; r.rev += Number(e.meta?.value || 0); }
+      }
+      if (cartHit) r.cart++;
+    }
+    const r1 = (x: number) => Math.round(x * 100) / 100;
+    return (["gordu", "gormedi"] as const).map((k) => {
+      const r = g[k] || { n: 0, pages: 0, views: 0, cart: 0, buy: 0, rev: 0 };
+      return {
+        Grup: k === "gordu" ? "Hikâyeyi gördü" : "Hikâye gösterilmedi",
+        Ziyaret: r.n,
+        "Ort. sayfa": r.n ? r1(r.pages / r.n) : 0,
+        "Ziyaret başına ürün görüntüleme": r.n ? r1(r.views / r.n) : 0,
+        "Sepete ekleyen %": r.n ? r1((r.cart / r.n) * 100) : 0,
+        Satış: r.buy, "Ciro (₺)": r1(r.rev),
+      };
+    });
+  }, [humanSessions, eventsBySession]);
+
   // Ziyaretçi listesi: arama + tür süzgeci (tamamı Excel'e, ekrana sayfa sayfa)
   const personName = (s: any) => {
     const pr = s.user_id ? profiles[s.user_id] : null;
@@ -266,6 +301,7 @@ export default function AdminAnalyticsPage() {
       }
       sheet(steps, "Adımlar");
       sheet(noResultSearches.map((r) => ({ Arama: r.term, Adet: r.count })), "Sonuçsuz aramalar");
+      sheet(storyTest, "Hikâye testi");
       XLSX.writeFile(wb, `istatistik_${new Date().toISOString().slice(0, 10)}_${periodLabel.replace(/\s+/g, "")}.xlsx`);
     } finally {
       setExporting(false);

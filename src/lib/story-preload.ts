@@ -9,6 +9,10 @@ import { optimizedImg } from "@/lib/principle-image";
 
 export const STORIES_SEEN_KEY = "yh:stories-seen";
 export const STORY_AD_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid"];
+/** HİKÂYE TESTİ (kullanıcı 2026-12-06: "hikâyeyi görenle görmeyenin gezinmesini ölçelim"): hikâyeyi görecek ilk ziyaretçinin
+ *  hikâyeyi görme olasılığı. Görmeyen yarı "görüldü" kaydına x:… yazılır (bir daha da açılmaz), gören g:… —
+ *  track.ts bu grubu ilk oturuma "story_ab" adımı olarak ekler → İstatistik › Excel › Hikâye testi. Test bitince 1 yap. */
+export const STORY_AB_SHARE = 0.5;
 /** Hikâye açılana kadar siteyi örten sınıf (<html>; globals.css) */
 export const STORY_WAIT_CLASS = "yh-story-wait";
 
@@ -36,7 +40,9 @@ export function storyPreloadScript(principles: P): string | null {
     + `if(innerWidth>=768||localStorage.getItem(${j(STORIES_SEEN_KEY)}))return;`
     + `var a=${j(STORY_AD_PARAMS)};for(var i=0;i<a.length;i++)if(q.has(a[i]))return;`
     + `var k=Array.from(q.keys());for(var j=0;j<k.length;j++)if(k[j].indexOf("utm_")===0)return;`
-    + `if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;}`
+    + `if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;`
+    // Hikâye testi: yazı-tura; gösterilmeyecekse örtü / ön-indirme yok, grup kaydı yazılır (PrincipleStories okur)
+    + `if(Math.random()>=${j(STORY_AB_SHARE)}){localStorage.setItem(${j(STORIES_SEEN_KEY)},"x:"+Date.now());return;}window.__yhStoryAb="g";}`
     // HİKÂYE ÖNCE (kullanıcı 2026-12-06: "site açılırken arka planda websitesi gözüküyor, sonra 1. prensip yükleniyor"):
     // hikâyeyi görecek ziyaretçide site, hikâye açılana kadar düz zeminle örtülür (globals.css html.yh-story-wait).
     // Örtüyü PrincipleStories hikâye ekrana gelince kaldırır; bir şey ters giderse 8 sn sonra kendiliğinden kalkar.
