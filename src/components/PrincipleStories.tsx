@@ -13,7 +13,7 @@ import { useHomeContent } from "@/lib/home-content-context";
 import SegmentChooser from "@/components/SegmentChooser";
 import { track } from "@/lib/track";
 import { optimizedImg } from "@/lib/principle-image";
-import { STORIES_SEEN_KEY, STORY_AD_PARAMS } from "@/lib/story-preload";
+import { STORIES_SEEN_KEY, STORY_AD_PARAMS, STORY_WAIT_CLASS } from "@/lib/story-preload";
 
 export const STORIES_OPEN_EVENT = "yh:stories-open";
 // Koşullar app/page.tsx'teki erken indirme betiğiyle (lib/story-preload.ts) ortak
@@ -43,18 +43,21 @@ export default function PrincipleStories() {
     track("story_shown", { source: src });
   }, []);
 
-  // İlk ziyaret: uygun mu?
+  // İlk ziyaret: uygun mu? Hikâye açılmayacaksa siteyi örten zemin (story-preload) hemen kalkar
+  const unwait = () => { try { document.documentElement.classList.remove(STORY_WAIT_CLASS); } catch { /* yok */ } };
   useEffect(() => {
-    if (!P.storiesEnabled || items.length === 0) return;
+    if (!P.storiesEnabled || items.length === 0) { unwait(); return; }
     try {
       const q = new URLSearchParams(window.location.search);
       if (q.get("hikaye") === "1") { start("tekrar"); return; } // eslint-disable-line react-hooks/set-state-in-effect
-      if (window.innerWidth >= 768 || localStorage.getItem(SEEN_KEY)) return;
-      if (AD_PARAMS.some((k) => q.has(k)) || [...q.keys()].some((k) => k.startsWith("utm_"))) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    } catch { return; }
+      if (window.innerWidth >= 768 || localStorage.getItem(SEEN_KEY)) { unwait(); return; }
+      if (AD_PARAMS.some((k) => q.has(k)) || [...q.keys()].some((k) => k.startsWith("utm_"))) { unwait(); return; }
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { unwait(); return; }
+    } catch { unwait(); return; }
     start("ilk"); // eslint-disable-line react-hooks/set-state-in-effect
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Hikâye ekrana geldi (üstte, z-70) → arkadaki örtü kalkar; site hikâyenin ARKASINDA hazır bekler
+  useEffect(() => { if (open) unwait(); }, [open]);
 
   // "Barefoot nedir? İzle" bağlantısı
   useEffect(() => {

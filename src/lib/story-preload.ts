@@ -9,6 +9,8 @@ import { optimizedImg } from "@/lib/principle-image";
 
 export const STORIES_SEEN_KEY = "yh:stories-seen";
 export const STORY_AD_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid"];
+/** Hikâye açılana kadar siteyi örten sınıf (<html>; globals.css) */
+export const STORY_WAIT_CLASS = "yh-story-wait";
 
 type P = HomeContent["principles"] & { storiesEnabled?: boolean; storyFullscreen?: boolean };
 
@@ -35,6 +37,10 @@ export function storyPreloadScript(principles: P): string | null {
     + `var a=${j(STORY_AD_PARAMS)};for(var i=0;i<a.length;i++)if(q.has(a[i]))return;`
     + `var k=Array.from(q.keys());for(var j=0;j<k.length;j++)if(k[j].indexOf("utm_")===0)return;`
     + `if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;}`
+    // HİKÂYE ÖNCE (kullanıcı 2026-12-06: "site açılırken arka planda websitesi gözüküyor, sonra 1. prensip yükleniyor"):
+    // hikâyeyi görecek ziyaretçide site, hikâye açılana kadar düz zeminle örtülür (globals.css html.yh-story-wait).
+    // Örtüyü PrincipleStories hikâye ekrana gelince kaldırır; bir şey ters giderse 8 sn sonra kendiliğinden kalkar.
+    + `var h=document.documentElement;h.classList.add(${j(STORY_WAIT_CLASS)});setTimeout(function(){h.classList.remove(${j(STORY_WAIT_CLASS)})},8000);`
     + `var l=document.createElement("link");l.rel="preload";l.as="image";l.setAttribute("fetchpriority","high");`
     + `l.href=${j(o.src)};`
     + (o.srcSet ? `l.setAttribute("imagesrcset",${j(o.srcSet)});l.setAttribute("imagesizes",${j(o.sizes || "100vw")});` : "")

@@ -196,3 +196,13 @@ body[data-typing] .yh-tabbar { display: none; }
 html:not([data-cv]) .yh-cv[data-first],
 html[data-cv="0"] .yh-cv[data-show~="0"], html[data-cv="1"] .yh-cv[data-show~="1"], html[data-cv="2"] .yh-cv[data-show~="2"],
 html[data-cv="3"] .yh-cv[data-show~="3"], html[data-cv="4"] .yh-cv[data-show~="4"], html[data-cv="5"] .yh-cv[data-show~="5"] { display: block; }
+
+/* HİKÂYE ÖNCE (kullanıcı 2026-12-06): telefonda ilk ziyarette prensip hikâyesi açılana kadar site görünmesin —
+   src/lib/story-preload.ts <html>'e sınıfı ekler, PrincipleStories hikâye ekrana gelince kaldırır (en geç 8 sn). */
+html.yh-story-wait body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 69; /* hikâye (z-70) üstte kalır */
+  background: #F4EFE6;
+}

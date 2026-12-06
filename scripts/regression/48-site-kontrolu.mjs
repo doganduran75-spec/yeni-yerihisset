@@ -18,6 +18,12 @@ export default {
         && /innerWidth>=768/.test(sp) && /utm_/.test(sp) && /prefers-reduced-motion/.test(sp) && /optimizedImg\(src, "100vw"\)/.test(sp)
         && /replace\(\/<\/g/.test(sp) ? "ok" : "fail",
         "Ana sayfa hikâye görselini erken indirir; koşullar hikâyeyle ortak, aynı boyut (çift indirme yok), </script> kaçışlı");
+      // 2026-12-06: telefonda önce site görünüyor, sonra hikâye açılıyordu → hikâye açılana kadar site düz zeminle örtülür
+      const css = rd("src/app/globals.css");
+      t.add(/h\.classList\.add\(\$\{j\(STORY_WAIT_CLASS\)\}\);setTimeout\(function\(\)\{h\.classList\.remove/.test(sp) && /STORY_WAIT_CLASS = "yh-story-wait"/.test(sp)
+        && /html\.yh-story-wait body::after \{[\s\S]{0,120}position: fixed;[\s\S]{0,60}z-index: 69;/.test(css) && /fixed inset-0 z-\[70\]/.test(ps)
+        && /useEffect\(\(\) => \{ if \(open\) unwait\(\); \}, \[open\]\)/.test(ps) && (ps.match(/unwait\(\); return;/g) || []).length >= 4 ? "ok" : "fail",
+        "Telefonda ilk ziyarette önce hikâye: site hikâye açılana kadar örtülü (hikâye açılmazsa örtü hemen / en geç 8 sn'de kalkar)");
       t.add(/Cross-Origin-Opener-Policy", value: "same-origin-allow-popups"/.test(rd("next.config.ts")) && !/Cross-Origin-Embedder-Policy/.test(rd("next.config.ts")) ? "ok" : "fail",
         "COOP same-origin-allow-popups; COEP yok");
       t.add(/htmlLimitedBots: \/\.\*\//.test(rd("next.config.ts")) ? "ok" : "fail", "Meta etiketleri (canonical / robots) akışla gövdeye değil <head>'e (Search Console kopya sayfa)", "next.config.ts htmlLimitedBots");
