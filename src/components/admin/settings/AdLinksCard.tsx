@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input";
 import { Copy, Check, Link2 } from "lucide-react";
 import { SEGMENTS, type Segment } from "@/config/segments";
+import { SEASON_PATH } from "@/lib/season";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://yerihisset.com";
 const CHANNELS = {
@@ -73,7 +74,8 @@ export default function AdLinksCard() {
           <Input value={camp} onChange={(e) => setCamp(e.target.value)} placeholder="ör. Ekim ilkadım" className="max-w-sm" />
         </div>
         <div className="space-y-2">
-          {[...(Object.keys(SEGMENTS) as Segment[]).map((seg) => ({ label: SEGMENTS[seg].label, path: SEGMENTS[seg].path })), ...extra].map(({ label, path }) => {
+          {/* Sezon sayfası (2026-12-06): reklamların asıl adresi — açık sezonun kategorileri (Ayarlar › Kategoriler › Sezon sayfası) */}
+          {[{ label: "Sezon sayfası (önerilen)", path: SEASON_PATH }, ...(Object.keys(SEGMENTS) as Segment[]).map((seg) => ({ label: SEGMENTS[seg].label, path: SEGMENTS[seg].path })), ...extra].map(({ label, path }) => {
             const u = url(path);
             return (
               <div key={path} data-ad-link className="flex items-center gap-2 rounded-lg border bg-slate-50 px-3 py-2">

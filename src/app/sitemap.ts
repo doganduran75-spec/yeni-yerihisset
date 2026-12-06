@@ -68,6 +68,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Segment mağazaları (Yetişkin / 0–4 Yaş İlkadım)
     { url: `${SITE_URL}/magaza/yetiskin`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
     { url: `${SITE_URL}/magaza/ilkadim`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
+    // Sezon sayfası (2026-12-06): reklamların gittiği mevsime uygun modeller (kışın bot + ayakkabı)
+    { url: `${SITE_URL}/sezon`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
     { url: `${SITE_URL}/barefoot-nedir`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.8 },
     { url: `${SITE_URL}/bilgi-bankasi`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.7 },
     { url: `${SITE_URL}/firsatlar`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.5 },

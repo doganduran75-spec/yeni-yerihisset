@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { Plus, Trash2, Loader2, Bookmark, FileText, Image as ImageIcon } from "lucide-react";
 import ListPageContentDialog from "./ListPageContentDialog";
 import CoverPickerDialog, { productImages } from "./CoverPickerDialog";
+import SeasonPagesCard from "./SeasonPagesCard";
 import { SEGMENTS, type Segment } from "@/config/segments";
 
 type Category = { id: string; name: string; slug: string; created_at: string; intro?: string | null; faq?: any; sort_order?: number | null; cover_images?: string[] | null };
@@ -179,6 +180,8 @@ export default function CategoriesTab() {
           })}
         </CardContent>
       </Card>
+
+      <SeasonPagesCard />
 
       <Card className="shadow-sm border-muted">
         <CardHeader className="pb-3">
