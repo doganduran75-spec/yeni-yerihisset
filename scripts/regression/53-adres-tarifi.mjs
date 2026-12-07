@@ -34,8 +34,9 @@ export default {
         "Ödeme sayfasında ve Adreslerim formunda ayrı \"Adres tarifi / kuryeye not\" alanı");
       t.add(/note: String\(a\.note \|\| ""\)\.trim\(\) \|\| undefined/.test(rd("src/app/api/admin/orders/labels/route.ts"))
         && /orderAddressNote\(order\.shipping_address\)/.test(rd("src/components/admin/ShippingLabelBox.tsx"))
-        && /l\.id in notes \?/.test(rd("src/lib/shipping-label.ts")) ? "ok" : "fail",
-        "Etikette adres tarifi altta büyük (tek etikette kutuya dolar, toplu etikette siparişten)");
+        && /l\.id in notes \?/.test(rd("src/lib/shipping-label.ts"))
+        && /\.pack \{ flex: 1 0 auto;/.test(rd("src/lib/shipping-label.ts")) && /\.note\.long \{ font-size: 1\.4em; \}/.test(rd("src/lib/shipping-label.ts")) ? "ok" : "fail",
+        "Etikette adres tarifi altta büyük, paket içeriğinin üstüne binmez (uzun tarif küçülür; tek etikette kutuya dolar, toplu etikette siparişten)");
       t.add(/case "set_address": return NextResponse\.json\(await setOrderAddress\(/.test(rd("src/app/api/kargonomi/ship/route.ts"))
         && /Kargo firması seçildi — adres artık buradan değişmez/.test(flow)
         && /<OrderAddressBox/.test(rd("src/app/admin/orders/page.tsx")) && /op: "set_address"/.test(rd("src/components/admin/OrderAddressBox.tsx")) ? "ok" : "fail",

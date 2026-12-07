@@ -28,6 +28,8 @@ export function buildLabelsHtml(labels: Label[], sender: Sender, size: LabelSize
       `<li><b>${i.qty} ×</b> ${esc(i.title)}${i.variant ? ` — <b>${esc(i.variant)}</b>` : ""}${i.sku ? ` <span class="sku">${esc(i.sku)}</span>` : ""}</li>`).join("");
     const more = l.items.length > maxItems ? `<li class="more">+${l.items.length - maxItems} kalem daha</li>` : "";
     const qty = l.items.reduce((a, i) => a + i.qty, 0);
+    // Not: baştaki virgül / nokta atılır; uzun tarif (70+ karakter) daha küçük basılır ki paket içeriğinin üstüne binmesin (2026-12-07)
+    const note = String(l.note || "").replace(/^[\s,.;:\-]+/, "").trim();
     return `<section class="label">
   <header><div class="carrier">${esc(trUpper(l.carrier || "Kargo"))}</div><div class="ord"><span>${esc(CHANNEL[l.channel] || l.channel)}</span><b>${esc(l.order)}</b></div></header>
   <div class="bc">${code128Svg(l.code, { height: 80 })}<div class="code">${esc(l.code)}</div></div>
@@ -39,7 +41,7 @@ export function buildLabelsHtml(labels: Label[], sender: Sender, size: LabelSize
   </div>
   <div class="from"><span class="tag">GÖNDEREN</span> <b>${esc(sender.name)}</b>${sender.address ? ` · ${esc(sender.address)}` : ""}${sender.phone ? ` · ${esc(sender.phone)}` : ""}</div>
   <div class="pack"><div class="tag">PAKET İÇERİĞİ · ${qty} adet</div><ul>${items}${more}</ul></div>
-  ${l.note?.trim() ? `<div class="note">${esc(l.note.trim())}</div>` : ""}
+  ${note ? `<div class="note${note.length > 70 ? " long" : ""}">${esc(note)}</div>` : ""}
   <footer><span>Sipariş: ${esc(day(l.date))}</span><span>Yazdırıldı: ${esc(new Date().toLocaleString("tr-TR"))}</span></footer>
 </section>`;
   }).join("");
@@ -64,11 +66,12 @@ header { display: flex; justify-content: space-between; align-items: flex-start;
 .city { font-size: 1.25em; margin-top: 1mm; }
 .tel { font-size: 1.1em; margin-top: 1mm; font-weight: bold; }
 .from { font-size: 0.85em; line-height: 1.3; }
-.pack { flex: 1; min-height: 0; border-top: 0.3mm dashed #000; padding-top: 2mm; }
+.pack { flex: 1 0 auto; border-top: 0.3mm dashed #000; padding-top: 2mm; }
 .pack ul { margin: 1mm 0 0; padding-left: 4mm; line-height: 1.35; }
 .sku { font-family: "Courier New", monospace; font-size: 0.85em; color: #333; }
 .more { list-style: none; font-style: italic; }
 .note { font-size: 2em; font-weight: bold; line-height: 1.2; white-space: pre-wrap; border: 0.6mm solid #000; border-radius: 2mm; padding: 1.5mm 2.5mm; }
+.note.long { font-size: 1.4em; }
 footer { display: flex; justify-content: space-between; font-size: 0.75em; color: #333; }
 @media print { body { background: #fff; } .bar { display: none; } .label { margin: 0; } }
 </style></head><body>

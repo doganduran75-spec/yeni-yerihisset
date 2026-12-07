@@ -8,7 +8,7 @@ export const ADDRESS_NOTE_MAX = 200;
 
 /** Notu temizle: boşluklar tek, en çok 200 karakter; boşsa null */
 export function cleanAddressNote(v: unknown): string | null {
-  const s = String(v ?? "").replace(/\s+/g, " ").trim().slice(0, ADDRESS_NOTE_MAX);
+  const s = String(v ?? "").replace(/\s+/g, " ").replace(/^[\s,.;:\-]+/, "").trim().slice(0, ADDRESS_NOTE_MAX);
   return s || null;
 }
 
