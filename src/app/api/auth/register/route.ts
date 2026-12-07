@@ -5,6 +5,7 @@ import { botVerdict, botResponse } from "@/lib/bot-guard";
 import { issueEmailVerification } from "@/lib/email-verify";
 import { recordSignupTerms, SIGNUP_TERMS_REQUIRED_ERROR } from "@/lib/terms-acceptance";
 import { setMarketingConsent } from "@/lib/marketing-consent";
+import { mailCooldownOk } from "@/lib/mail-cooldown";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Onay e-postası gönder (app SMTP + kendi token) — bloklamaz
+  await mailCooldownOk(supabase, "verify", email); // "Tekrar gönder" 60 sn sonra açılır (2026-12-07)
   const mail = await issueEmailVerification(created.user.id, email, [firstName, lastName].filter(Boolean).join(" "));
 
   return NextResponse.json({ ok: true, userId: created.user.id, emailStatus: mail.status });

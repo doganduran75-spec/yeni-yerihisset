@@ -21,6 +21,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { trAuthError } from "@/lib/auth-errors";
 import { useBotTrap } from "@/components/BotTrap";
+import { useCooldown } from "@/lib/use-cooldown";
 
 export default function LoginPage() {
   return (
@@ -54,6 +55,9 @@ function LoginForm() {
   const [pendingVerify, setPendingVerify] = useState<string | null>(null); // gönderilen e-posta
   const [verifyNote, setVerifyNote] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+  // "Tekrar gönder" 60 sn bekler (2026-12-07): yeni bağlantı öncekini geçersiz kılıyor; sunucuda da aynı kural
+  const resetCd = useCooldown();
+  const verifyCd = useCooldown();
   const [editEmail, setEditEmail] = useState<string | null>(null); // düzeltme inputu (açıksa değer)
   const [savingEmail, setSavingEmail] = useState(false);
 
@@ -67,6 +71,7 @@ function LoginForm() {
       const res = await fetch("/api/auth/resend-verification", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) } });
       const d = await res.json().catch(() => ({}));
       setVerifyNote(res.ok ? "Onay e-postası yeniden gönderildi." : (d?.error || "Gönderilemedi."));
+      if (res.ok || d?.cooldown) verifyCd.start();
     } finally { setResending(false); }
   }
   async function saveNewEmail() {
@@ -75,7 +80,7 @@ function LoginForm() {
     try {
       const res = await fetch("/api/auth/change-email", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ email: editEmail.trim().toLowerCase() }) });
       const d = await res.json().catch(() => ({}));
-      if (res.ok) { setPendingVerify(editEmail.trim().toLowerCase()); setEditEmail(null); setVerifyNote("E-posta güncellendi, yeni adrese onay bağlantısı gönderildi."); }
+      if (res.ok) { setPendingVerify(editEmail.trim().toLowerCase()); setEditEmail(null); verifyCd.start(); setVerifyNote("E-posta güncellendi, yeni adrese onay bağlantısı gönderildi."); }
       else setVerifyNote(d?.error || "Güncellenemedi.");
     } finally { setSavingEmail(false); }
   }
@@ -124,7 +129,8 @@ function LoginForm() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || "İstek gönderilemedi.");
-    setSuccess("Bu e-posta kayıtlıysa şifre belirleme bağlantısı gönderildi. Lütfen gelen kutunu (ve spam / gereksiz klasörünü) kontrol et.");
+    setSuccess("Bu e-posta kayıtlıysa şifre belirleme bağlantısı gönderildi. Lütfen gelen kutunu (ve spam / gereksiz klasörünü) kontrol et. Yalnız son gönderilen bağlantı çalışır.");
+    resetCd.start();
   }
   async function resetFromHint() {
     setLoading(true); setError(null); setSuccess(null);
@@ -214,6 +220,7 @@ function LoginForm() {
           }
           // Onay kutusunu göster (hesap aktif; alışverişe devam edilebilir)
           setPendingVerify(formData.email);
+          verifyCd.start();
         }
       }
     } catch (err: any) {
@@ -290,8 +297,8 @@ function LoginForm() {
                     Alışverişe Devam Et
                   </Button>
                   <div className="flex gap-2">
-                    <Button type="button" variant="outline" onClick={resendVerification} disabled={resending} className="flex-1 h-11 rounded-xl text-xs font-bold">
-                      {resending ? "Gönderiliyor…" : "Tekrar Gönder"}
+                    <Button type="button" variant="outline" onClick={resendVerification} disabled={resending || verifyCd.left > 0} className="flex-1 h-11 rounded-xl text-xs font-bold" data-resend-cooldown>
+                      {resending ? "Gönderiliyor…" : verifyCd.left ? `Tekrar Gönder · ${verifyCd.label}` : "Tekrar Gönder"}
                     </Button>
                     <Button type="button" variant="outline" onClick={() => setEditEmail(pendingVerify)} className="flex-1 h-11 rounded-xl text-xs font-bold">
                       E-postamı Düzelt
@@ -430,9 +437,9 @@ function LoginForm() {
                   <b>Eski sitemizden üyeysen</b> yeni sitemizde şifren yok; bir kez yeni şifre belirlemen yeterli.
                   E-postana şifre belirleme bağlantısı gönderelim.
                 </p>
-                <Button type="button" disabled={loading || !formData.email} onClick={resetFromHint}
+                <Button type="button" disabled={loading || !formData.email || resetCd.left > 0} onClick={resetFromHint}
                   className="w-full h-auto min-h-11 py-2.5 whitespace-normal leading-tight rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">
-                  Şifre belirleme bağlantısı gönder
+                  {resetCd.left ? `Bağlantı gönderildi · tekrar ${resetCd.label}` : "Şifre belirleme bağlantısı gönder"}
                 </Button>
               </div>
             )}
@@ -446,11 +453,12 @@ function LoginForm() {
 
             <Button 
               type="submit" 
-              disabled={loading}
+              disabled={loading || (forgot && resetCd.left > 0)}
+              data-forgot-cooldown={forgot && resetCd.left > 0 ? "1" : undefined}
               className="w-full h-auto min-h-14 py-3 whitespace-normal leading-tight rounded-2xl bg-olive-600 hover:bg-olive-700 text-sm font-black tracking-wide sm:tracking-widest uppercase shadow-xl shadow-olive-100 group transition-all"
             >
               {/* Uzun yazı telefonda düğmeye sığmıyordu ("IFIRLAMA…" — ziyaretçi videosu 2026-11-29): kısaltıldı + satıra kırılabilir */}
-              {loading ? "İŞLEM YAPILIYOR..." : forgot ? "BAĞLANTIYI GÖNDER" : (isLogin ? "GİRİŞ YAP" : "HESAP OLUŞTUR")}
+              {loading ? "İŞLEM YAPILIYOR..." : forgot ? (resetCd.left ? `TEKRAR GÖNDER · ${resetCd.label}` : "BAĞLANTIYI GÖNDER") : (isLogin ? "GİRİŞ YAP" : "HESAP OLUŞTUR")}
               <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
             </Button>
 

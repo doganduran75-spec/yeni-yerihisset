@@ -15,6 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useCartStore } from "@/store/useCartStore";
 import { trackPurchase } from "@/lib/analytics";
+import { useCooldown } from "@/lib/use-cooldown";
 
 type Summary = {
   orderNumber: number | null;
@@ -68,6 +69,9 @@ function SiparisTamamInner() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
 
+  // "Tekrar gönder" 60 sn bekler (2026-12-07): ilk e-posta az önce gitti, yeni bağlantı öncekini geçersiz kılar
+  const resendCd = useCooldown();
+  useEffect(() => { if (s?.isGuest) resendCd.start(); }, [s?.isGuest]); // eslint-disable-line react-hooks/exhaustive-deps
   async function resendActivation() {
     setActivationState("sending");
     try {
@@ -76,6 +80,8 @@ function SiparisTamamInner() {
         body: JSON.stringify({ orderId }),
       });
       const j = await res.json().catch(() => ({}));
+      if (res.ok || j?.cooldown) resendCd.start();
+      if (j?.cooldown) { setActivationState("idle"); return; }
       setActivationMsg(res.ok ? "" : j?.error || "");
       setActivationState(res.ok ? "sent" : "error");
     } catch { setActivationState("error"); }
@@ -188,9 +194,9 @@ function SiparisTamamInner() {
                 </div>
               ) : (
                 <>E-posta gelmedi mi? (Spam klasörüne de bak){" "}
-                  <button type="button" onClick={resendActivation} disabled={activationState === "sending"}
-                    className="font-bold text-olive-700 underline disabled:opacity-50">
-                    {activationState === "sending" ? "Gönderiliyor…" : "Tekrar gönder"}
+                  <button type="button" onClick={resendActivation} disabled={activationState === "sending" || resendCd.left > 0}
+                    className="font-bold text-olive-700 underline disabled:opacity-50 disabled:no-underline" data-resend-cooldown>
+                    {activationState === "sending" ? "Gönderiliyor…" : resendCd.left ? `Tekrar gönder · ${resendCd.label}` : "Tekrar gönder"}
                   </button>
                 </>
               )}

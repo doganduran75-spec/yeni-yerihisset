@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
 import { issueEmailVerification } from "@/lib/email-verify";
 import { formMailAllowed } from "@/lib/form-mail-quota";
+import { mailCooldownOk } from "@/lib/mail-cooldown";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -61,6 +62,7 @@ export async function POST(req: NextRequest) {
   await (supabase as any).from("profiles").update({ email: newEmail }).eq("id", user.id);
 
   const name = [p?.first_name, p?.last_name].filter(Boolean).join(" ");
+  await mailCooldownOk(supabase, "verify", newEmail); // "Tekrar gönder" 60 sn sonra açılır (2026-12-07)
   const mail = await issueEmailVerification(user.id, newEmail, name);
   return NextResponse.json({ ok: true, emailStatus: mail.status });
 }

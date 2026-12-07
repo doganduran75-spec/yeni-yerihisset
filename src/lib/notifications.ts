@@ -9,6 +9,7 @@ import { customerCancelCheck } from "./customer-cancel-rule";
 import { cancelUrl } from "./customer-cancel-link";
 import { createAdminClient } from "./supabase-admin";
 import { buildSmtpConfig } from "./smtp-config";
+import { mailCooldownOk } from "./mail-cooldown";
 
 export type NotificationTrigger =
   | "order_placed"
@@ -1199,8 +1200,11 @@ export async function sendGuestActivationEmail(params: {
   email: string;
   name?: string | null;
   orderLabel?: string | null;
+  stamp?: boolean; // false: çağıran 60 sn beklemesini zaten kontrol etti (Tekrar gönder)
 }): Promise<{ status: "sent" | "failed"; error?: string }> {
   const supabase = createAdminClient();
+  // İlk gönderim de 60 sn beklemeyi başlatır — sipariş ekranındaki "Tekrar gönder" hemen yeni bağlantı üretmesin (2026-12-07)
+  if (params.stamp !== false) await mailCooldownOk(supabase, "guest", params.email);
   const storeUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://yerihisset.com";
   const { data: settings } = await (supabase as any).from("settings").select("*").limit(1).maybeSingle();
   const storeName = settings?.store_name || "YeriHisset";

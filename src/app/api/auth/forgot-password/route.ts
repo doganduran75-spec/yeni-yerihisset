@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase-admin";
 import { rateLimited, clientIp, TOO_MANY } from "@/lib/rate-limit";
 import { botVerdict, botResponse } from "@/lib/bot-guard";
 import { sendPasswordRecoveryEmail } from "@/lib/notifications";
+import { mailCooldownOk } from "@/lib/mail-cooldown";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -26,6 +27,8 @@ async function sendRecovery(email: string) {
     .eq("email", email)
     .maybeSingle();
   if (!profile) return;
+  // 60 sn içinde ikinci istek e-posta göndermez (2026-12-07): yeni bağlantı öncekini geçersiz kılıyordu, müşteri karışıyordu
+  if (!(await mailCooldownOk(supabase, "forgot", email))) return;
 
   const { data: linkData, error: linkErr } = await supabase.auth.admin.generateLink({
     type: "recovery",

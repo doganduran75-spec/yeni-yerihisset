@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { rateLimited, clientIp, TOO_MANY } from "@/lib/rate-limit";
 import { sendGuestActivationEmail, reportCustomerEmailFailure } from "@/lib/notifications";
+import { mailCooldownOk } from "@/lib/mail-cooldown";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -25,11 +26,16 @@ export async function POST(req: NextRequest) {
   const { data: profile } = await (supabase as any)
     .from("profiles").select("email, first_name").eq("id", order.user_id).maybeSingle();
   if (!profile?.email) return NextResponse.json({ error: "E-posta bulunamadı" }, { status: 404 });
+  // 60 sn içinde ikinci kez gönderme (2026-12-07): yeni bağlantı öncekini geçersiz kılar
+  if (!(await mailCooldownOk(supabase, "guest", profile.email))) {
+    return NextResponse.json({ error: "E-postayı az önce gönderdik — gelen kutunu ve gereksiz klasörünü kontrol et; 1 dakika sonra yeniden gönderebilirsin.", cooldown: true }, { status: 429 });
+  }
 
   const res = await sendGuestActivationEmail({
     email: profile.email,
     name: profile.first_name ?? null,
     orderLabel: order.order_number ? `YH${order.order_number}` : null,
+    stamp: false,
   });
   if (res.status !== "sent") {
     console.error("[guest-activation]", order.id, res.error);

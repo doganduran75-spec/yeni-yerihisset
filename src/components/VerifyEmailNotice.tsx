@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { MailWarning } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useCooldown } from "@/lib/use-cooldown";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -13,6 +14,7 @@ export default function VerifyEmailNotice({ reason, onState, className = "" }: {
   const [state, setState] = useState<string | null>(null);
   const [email, setEmail] = useState<string>("");
   const [sending, setSending] = useState(false);
+  const cd = useCooldown(); // 60 sn sonra yeniden gönderilebilir (2026-12-07)
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,6 +42,7 @@ export default function VerifyEmailNotice({ reason, onState, className = "" }: {
       });
       const d = await res.json().catch(() => ({}));
       setNote(res.ok ? `Doğrulama e-postası ${email} adresine gönderildi. Gelen kutunu (ve gereksiz klasörünü) kontrol et.` : d?.error || "Gönderilemedi, biraz sonra tekrar dene.");
+      if (res.ok || d?.cooldown) cd.start();
     } finally { setSending(false); }
   }
 
@@ -55,10 +58,10 @@ export default function VerifyEmailNotice({ reason, onState, className = "" }: {
       </div>
       <button
         onClick={resend}
-        disabled={sending}
+        disabled={sending || cd.left > 0}
         className="h-10 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold disabled:opacity-60 shrink-0"
       >
-        {sending ? "Gönderiliyor…" : "Doğrulama e-postası gönder"}
+        {sending ? "Gönderiliyor…" : cd.left ? `Gönderildi · tekrar ${cd.label}` : "Doğrulama e-postası gönder"}
       </button>
     </div>
   );
