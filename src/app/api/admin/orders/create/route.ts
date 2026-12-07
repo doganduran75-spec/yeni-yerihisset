@@ -3,6 +3,7 @@ import { kickMarketplaceSync } from "@/lib/marketplace/sync";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
 import { resolveShipping } from "@/lib/shipping";
+import { shippingSnapshot } from "@/lib/address-note";
 
 type NewOrderItem = {
   product_id: string;
@@ -74,13 +75,7 @@ export async function POST(req: NextRequest) {
   const shippingCost = shipInfo.cost;
   const totalAmount = Math.max(0, productTotal + shippingCost - coupon_discount);
 
-  const shippingAddressJson = JSON.stringify({
-    name: `${address.first_name} ${address.last_name}`,
-    phone: address.phone,
-    address: address.address_detail,
-    district: address.district,
-    city: address.city,
-  });
+  const shippingAddressJson = JSON.stringify(shippingSnapshot(address)); // adres tarifi varsa "note" (etikete basılır, kargoya gitmez)
 
   const isBankTransfer = payment_method === "bank_transfer";
 

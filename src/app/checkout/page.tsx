@@ -43,6 +43,7 @@ import { track } from "@/lib/track";
 import { getAdContext } from "@/lib/ad-context";
 import { reportClientError } from "@/lib/report-error";
 import { taxIdLabel } from "@/lib/tax-id";
+import { ADDRESS_NOTE_MAX } from "@/lib/address-note";
 
 // iyzico banka red kodu → müşteriye sabit açıklama (adresteki serbest metin gösterilmez; bilinmeyen kod → açıklama yok)
 const BANK_DECLINE_TEXT: Record<string, string> = {
@@ -68,7 +69,7 @@ export default function CheckoutPage() {
   const [addresses, setAddresses] = useState<any[]>([]);
   const bot = useBotTrap(); // misafir siparişte bot koruması (sunucu: src/lib/bot-guard.ts)
   const [isGuest, setIsGuest] = useState(false); // giriş yapmadan alışveriş
-  const [guestAddr, setGuestAddr] = useState({ phone: "", city: "", district: "", addressDetail: "" });
+  const [guestAddr, setGuestAddr] = useState({ phone: "", city: "", district: "", addressDetail: "", addressNote: "" });
   const [shippingMethods, setShippingMethods] = useState<any[]>([]);
   const [selectedShippingMethodId, setSelectedShippingMethodId] = useState<string>("");
   const [shippingLoaded, setShippingLoaded] = useState(false);
@@ -410,6 +411,7 @@ export default function CheckoutPage() {
       city: guestAddr.city,
       district: guestAddr.district,
       addressDetail: guestAddr.addressDetail.trim(),
+      addressNote: guestAddr.addressNote.trim() || undefined,
     } : undefined;
 
     // ── Kredi kartı → iyzico akışı ──────────────────────────────────────────
@@ -931,6 +933,18 @@ export default function CheckoutPage() {
                        className={cn("flex min-h-[90px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-olive-600 placeholder:text-slate-400", errCls("address"))}
                      />
                    </div>
+                   {/* Adres tarifi ayrı (2026-12-07): tarif açık adrese karışınca kargo firması adresi reddediyordu; not etikete basılır */}
+                   <div className="space-y-2" id="f-address-note">
+                     <label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] px-1">ADRES TARİFİ / KURYEYE NOT <span className="normal-case tracking-normal font-bold text-slate-400">(isteğe bağlı)</span></label>
+                     <Input
+                       value={guestAddr.addressNote}
+                       maxLength={ADDRESS_NOTE_MAX}
+                       onChange={(e) => setGuestAddr({ ...guestAddr, addressNote: e.target.value })}
+                       placeholder="Ör. eczanenin karşısı, gelince arayın, bina şifresi…"
+                       className="h-12 rounded-2xl bg-white border-slate-200 font-medium"
+                       data-checkout-address-note
+                     />
+                   </div>
                  </div>
                ) : addresses.length === 0 ? (
                  <div 
@@ -974,6 +988,7 @@ export default function CheckoutPage() {
                         <p className="font-black text-slate-900 text-lg italic uppercase">{addr.first_name} {addr.last_name}</p>
                         <div className="space-y-1 mt-3">
                            <p className="text-xs text-slate-500 font-medium line-clamp-2 leading-relaxed">{addr.address_detail}</p>
+                           {(addr as any).delivery_note && <p className="text-[11px] text-slate-400 font-medium line-clamp-1 mt-1">Tarif: {(addr as any).delivery_note}</p>}
                            <p className="text-xs font-black text-slate-900 uppercase tracking-tight italic">{addr.district} / {addr.city}</p>
                         </div>
                      </div>

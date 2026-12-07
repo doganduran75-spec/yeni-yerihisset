@@ -13,6 +13,7 @@ import { resolveShipping } from "@/lib/shipping";
 import { readAdContext } from "@/lib/meta-capi";
 import { setMarketingConsent } from "@/lib/marketing-consent";
 import { termsAccepted, recordTermsAcceptance, TERMS_REQUIRED_ERROR } from "@/lib/terms-acceptance";
+import { shippingSnapshot } from "@/lib/address-note";
 
 type CartItem = {
   product_id: string;
@@ -169,13 +170,7 @@ export async function POST(req: NextRequest) {
   const totalAmount = Math.max(0, Math.round((preTotal - creditApplied) * 100) / 100);
   const fullyCredited = totalAmount <= 0; // kredi tüm tutarı karşıladı → iyzico'ya gerek yok
 
-  const shippingAddressJson = JSON.stringify({
-    name: `${address.first_name} ${address.last_name}`,
-    phone: address.phone,
-    address: address.address_detail,
-    district: address.district,
-    city: address.city,
-  });
+  const shippingAddressJson = JSON.stringify(shippingSnapshot(address)); // adres tarifi varsa "note" (etikete basılır, kargoya gitmez)
 
   // Fatura adresi snapshot'ı (TCKN dahil). Teslimatla aynıysa teslimatı kopyalar.
   const billingFrom = (a: any, same: boolean) => ({

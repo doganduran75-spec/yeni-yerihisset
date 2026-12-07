@@ -12,6 +12,7 @@ import { resolveShipping } from "@/lib/shipping";
 import { readAdContext } from "@/lib/meta-capi";
 import { setMarketingConsent } from "@/lib/marketing-consent";
 import { termsAccepted, recordTermsAcceptance, TERMS_REQUIRED_ERROR } from "@/lib/terms-acceptance";
+import { shippingSnapshot } from "@/lib/address-note";
 
 type CartItem = {
   product_id: string;
@@ -147,13 +148,7 @@ export async function POST(req: NextRequest) {
   const fullyCredited = totalAmount <= 0; // kredi tüm tutarı karşıladı
 
   // Adres bilgisi (JSON olarak sakla)
-  const shippingAddressJson = JSON.stringify({
-    name: `${address.first_name} ${address.last_name}`,
-    phone: address.phone,
-    address: address.address_detail,
-    district: address.district,
-    city: address.city,
-  });
+  const shippingAddressJson = JSON.stringify(shippingSnapshot(address)); // adres tarifi varsa "note" (etikete basılır, kargoya gitmez)
 
   // Fatura adresi snapshot'ı. Teslimatla aynıysa (veya seçim yoksa) teslimat
   // adresini kopyalarız; farklı bir adres seçildiyse onu doğrulayıp saklarız.

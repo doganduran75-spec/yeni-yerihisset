@@ -12,6 +12,7 @@ import OrderTimeline from "@/components/admin/OrderTimeline";
 import KargonomiDialog from "@/components/admin/KargonomiDialog";
 import CarrierPickDialog from "@/components/admin/CarrierPickDialog";
 import ReturnExpectedDialog from "@/components/admin/ReturnExpectedDialog";
+import OrderAddressBox from "@/components/admin/OrderAddressBox";
 import ShippingLabelBox from "@/components/admin/ShippingLabelBox";
 import { printShippingLabels, printExchangeLabel, labelOutdated, labelCode } from "@/lib/shipping-label";
 import { CANCEL_REASONS, cancelReason } from "@/lib/cancel-reasons";
@@ -1917,20 +1918,14 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                   <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                     <MapPin size={13} /> Teslimat Adresi
                   </h4>
-                  <div className="text-sm bg-muted/30 p-3 rounded-lg border h-full">
-                    <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap text-xs">
-                      {(() => {
-                        try {
-                          const a = typeof selectedOrder.shipping_address === "string"
-                            ? JSON.parse(selectedOrder.shipping_address)
-                            : selectedOrder.shipping_address;
-                          return `${a.name}\n${a.address}\n${a.district ? a.district + ", " : ""}${a.city}\n${a.phone || ""}`;
-                        } catch {
-                          return selectedOrder.shipping_address || "—";
-                        }
-                      })()}
-                    </p>
-                  </div>
+                  <OrderAddressBox
+                    order={selectedOrder as any}
+                    editable={!isMarketplace(selectedOrder) && selectedOrder.status !== "cancelled"}
+                    onChange={(fields) => {
+                      setSelectedOrder((prev) => (prev ? { ...prev, ...fields } : prev));
+                      setOrders((prev) => prev.map((o) => (o.id === selectedOrder.id ? { ...o, ...fields } : o)));
+                    }}
+                  />
                 </div>
               </div>
 

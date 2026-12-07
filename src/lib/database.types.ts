@@ -2413,6 +2413,7 @@ export type Database = {
           city: string
           company_name: string | null
           created_at: string | null
+          delivery_note: string | null
           district: string
           first_name: string
           id: string
@@ -2431,6 +2432,7 @@ export type Database = {
           city: string
           company_name?: string | null
           created_at?: string | null
+          delivery_note?: string | null
           district: string
           first_name: string
           id?: string
@@ -2449,6 +2451,7 @@ export type Database = {
           city?: string
           company_name?: string | null
           created_at?: string | null
+          delivery_note?: string | null
           district?: string
           first_name?: string
           id?: string

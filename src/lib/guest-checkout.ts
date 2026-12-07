@@ -8,17 +8,18 @@
 // Mevcut hesapta profil değiştirilmez ve kampanya izni verilmez (created:false) — e-posta doğrulanmadı.
 
 import type { createAdminClient } from "@/lib/supabase-admin";
+import { cleanAddressNote } from "@/lib/address-note";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
 export type GuestInput = {
   email?: string; firstName?: string; lastName?: string; phone?: string;
-  city?: string; district?: string; addressDetail?: string;
+  city?: string; district?: string; addressDetail?: string; addressNote?: string;
 };
 
 export type GuestAddress = {
   first_name: string; last_name: string; phone: string;
-  address_detail: string; district: string; city: string;
+  address_detail: string; district: string; city: string; delivery_note?: string | null;
 };
 
 export async function resolveGuest(
@@ -39,7 +40,7 @@ export async function resolveGuest(
   if (phone.length !== 10) return { ok: false, error: "Telefon 10 haneli olmalı.", code: 400 };
   if (!city || !district || !addressDetail) return { ok: false, error: "Teslimat adresi bilgileri eksik.", code: 400 };
 
-  const address = { first_name: first, last_name: last, phone, address_detail: addressDetail, district, city };
+  const address = { first_name: first, last_name: last, phone, address_detail: addressDetail, district, city, delivery_note: cleanAddressNote(g.addressNote) };
 
   // Bu e-posta zaten kayıtlı mı? Şifreli üye → giriş iste; şifresiz hesap → o hesaba bağla
   const { data: existing } = await (supabase as any).from("profiles").select("id, first_name, last_name, phone").eq("email", email).maybeSingle();

@@ -13,11 +13,12 @@ import { supabase } from "@/lib/supabase";
 import { siteAlert } from "@/components/ui/site-dialog";
 import { printShippingLabels, labelOutdated, labelCode } from "@/lib/shipping-label";
 import { printBasitLabel } from "@/lib/basit-label-print";
+import { orderAddressNote } from "@/lib/address-note";
 
 type O = {
   id: string; channel?: string | null; status?: string | null;
   cargo_provider?: string | null; cargo_tracking_number?: string | null; kargonomi_tracking_code?: string | null; kargo_api?: string | null;
-  label_printed_code?: string | null; label_printed_at?: string | null;
+  label_printed_code?: string | null; label_printed_at?: string | null; shipping_address?: unknown;
 };
 
 export default function ShippingLabelBox({ order, onChange }: { order: O; onChange: (fields: Record<string, any>) => void }) {
@@ -29,8 +30,10 @@ export default function ShippingLabelBox({ order, onChange }: { order: O; onChan
   const [carriers, setCarriers] = useState<string[]>([]);
   const [carrier, setCarrier] = useState(order.cargo_provider || "");
   const [track, setTrack] = useState(order.cargo_tracking_number || "");
-  const [note, setNote] = useState(""); // teslimat notu — etiketin altına büyük basılır (kullanıcı 2026-11-04), kaydedilmez
-  useEffect(() => { setNote(""); }, [order.id]);
+  // Teslimat notu — etiketin altına büyük basılır (kullanıcı 2026-11-04). Siparişte adres tarifi varsa kendiliğinden dolar (2026-12-07)
+  const savedNote = orderAddressNote(order.shipping_address);
+  const [note, setNote] = useState(savedNote);
+  useEffect(() => { setNote(savedNote); }, [order.id, savedNote]);
   useEffect(() => { setCarrier(order.cargo_provider || ""); setTrack(order.cargo_tracking_number || ""); setEdit(false); }, [order.id, order.cargo_provider, order.cargo_tracking_number]);
   useEffect(() => {
     if (!edit || carriers.length) return;
@@ -41,7 +44,7 @@ export default function ShippingLabelBox({ order, onChange }: { order: O; onChan
 
   async function print() {
     setBusy(true);
-    const r = await printShippingLabels([order.id], note.trim() ? { [order.id]: note.trim() } : undefined);
+    const r = await printShippingLabels([order.id], { [order.id]: note.trim() }); // boşsa not basılmaz
     setBusy(false);
     if (r.error) return siteAlert({ title: "Etiket yazdırılamadı", message: r.error, tone: "danger" });
     if (r.printed) onChange({ label_printed_code: code, label_printed_at: new Date().toISOString() });

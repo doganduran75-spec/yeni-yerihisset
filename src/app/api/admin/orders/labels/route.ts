@@ -106,6 +106,7 @@ export async function POST(req: NextRequest) {
         city: a.city || "",
         phone: a.phone || o.customer_phone || o.profiles?.phone || "", // varsa görünür
       },
+      note: String(a.note || "").trim() || undefined, // adres tarifi (2026-12-07) — etiketin altında büyük; yazdırırken değiştirilebilir
       items: ((o.order_items as any[]) || []).map((i) => ({
         qty: Number(i.quantity) || 1,
         title: i.title || i.products?.title || "Ürün",

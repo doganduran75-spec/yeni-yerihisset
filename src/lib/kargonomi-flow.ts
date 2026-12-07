@@ -14,6 +14,7 @@
 // gönderinin sağlayıcısı orders.kargo_api (NULL = kargonomi). Siparişin kargonomi_* alanları iki sağlayıcıda ortak.
 // Kod gelmeden sipariş kargolanmış sayılmaz (stok / iptal kuralları değişmez).
 
+import { cargoSafeText, cleanAddressNote } from "@/lib/address-note";
 import { createAdminClient } from "@/lib/supabase-admin";
 import {
   KargonomiError, createShipment, getOffers, confirmProvider, getShipment, cancelShipment,
@@ -100,9 +101,10 @@ export function recipient(o: any) {
   let addr: any = {};
   try { addr = typeof o.shipping_address === "string" ? JSON.parse(o.shipping_address) : o.shipping_address || {}; } catch { /* boş */ }
   const p = o.profiles || {};
-  const name = String(addr.name || o.customer_name || [p.first_name, p.last_name].filter(Boolean).join(" ")).trim();
+  // Kargo firmaları yalnız Latin harf, rakam, sade noktalama kabul ediyor (2026-12-07, YH38462: adresteki "**" → Kargonomi 422)
+  const name = cargoSafeText(addr.name || o.customer_name || [p.first_name, p.last_name].filter(Boolean).join(" "));
   const phone = phone10(addr.phone || o.customer_phone || p.phone);
-  const address = String(addr.address || "").trim();
+  const address = cargoSafeText(addr.address);
   if (name.split(/\s+/).length < 2 || name.length < 5) throw new KargonomiError(422, "Alıcı adı soyadıyla birlikte olmalı (sipariş adresi).");
   if (!isTrPhone(phone)) throw new KargonomiError(422, `Alıcı telefonu eksik / hatalı (${phone || "yok"}) — “Telefonu düzelt” ile doğru numarayı gir.`);
   if (address.length < 10) throw new KargonomiError(422, "Açık adres çok kısa (sipariş adresi).");
@@ -271,6 +273,27 @@ export async function setOrderPhone(sb: Sb, orderId: string, raw: unknown) {
   await update(sb, orderId, { shipping_address: wasString ? JSON.stringify(addr) : addr, customer_phone: phone });
   await note(sb, orderId, `Alıcı telefonu düzeltildi (${String(old) || "yok"} → ${phone})`);
   return { ok: true, phone };
+}
+
+/** Teslimat adresini + adres tarifini düzelt (kullanıcı 2026-12-07, YH38462: tarif adresin içindeydi, kargo reddetti).
+ *  Tarif ("note") kargo firmasına gitmez, etikette altta büyük basılır. Firma seçilmemiş taslak varsa silinir (yeni teklif
+ *  düzeltilmiş adresle açılır); firma seçildiyse adres değişmez. */
+export async function setOrderAddress(sb: Sb, orderId: string, rawAddress: unknown, rawNote: unknown) {
+  const address = String(rawAddress ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+  const noteText = cleanAddressNote(rawNote);
+  if (address.length < 10) throw new KargonomiError(400, "Açık adres çok kısa (mahalle, sokak, numara, daire).");
+  const o = await loadOrder(sb, orderId);
+  if (o.kargonomi_confirmed_at || o.kargonomi_tracking_code) throw new KargonomiError(409, "Kargo firması seçildi — adres artık buradan değişmez; önce gönderiyi iptal et.");
+  if (o.kargonomi_shipment_id) await cancelOrderShipment(sb, orderId);
+  let addr: any = {};
+  const wasString = typeof o.shipping_address === "string";
+  try { addr = wasString ? JSON.parse(o.shipping_address) : o.shipping_address || {}; } catch { addr = {}; }
+  const old = String(addr.address || "");
+  addr.address = address;
+  if (noteText) addr.note = noteText; else delete addr.note;
+  await update(sb, orderId, { shipping_address: wasString ? JSON.stringify(addr) : addr });
+  await note(sb, orderId, `Teslimat adresi düzeltildi (önceki: ${old.slice(0, 300) || "yok"})`);
+  return { ok: true, shipping_address: wasString ? JSON.stringify(addr) : addr };
 }
 
 export async function cancelOrderShipment(sb: Sb, orderId: string) {

@@ -10,7 +10,7 @@ type Label = {
   id: string; order: string; channel: string; date: string; code: string; carrier: string;
   to: { name: string; company: string; address: string; district: string; city: string; phone: string };
   items: { qty: number; title: string; variant: string; sku: string }[];
-  note?: string; // teslimat notu (yazdırırken girilir, kaydedilmez) — etiketin altında 2 kat büyük
+  note?: string; // teslimat notu: siparişteki adres tarifi (2026-12-07) ya da yazdırırken girilen — etiketin altında 2 kat büyük
 };
 type Sender = { name: string; address: string; phone: string };
 
@@ -94,7 +94,8 @@ export async function printShippingLabels(ids: string[], notes?: Record<string, 
     if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
     if (!d.labels?.length) { w.close(); return { printed: 0, skipped: d.skipped || [] }; }
     w.document.open();
-    const labels = notes ? (d.labels as Label[]).map((l) => ({ ...l, note: notes[l.id] })) : d.labels;
+    // Tek sipariş: kutudaki not (boşaltıldıysa not basılmaz); toplu: siparişteki adres tarifi
+    const labels = notes ? (d.labels as Label[]).map((l) => (l.id in notes ? { ...l, note: notes[l.id] } : l)) : d.labels;
     w.document.write(buildLabelsHtml(labels, d.sender, d.size === "100x150" ? "100x150" : "a5"));
     w.document.close();
     return { printed: d.labels.length, skipped: d.skipped || [] };

@@ -58,6 +58,7 @@ import { customerCancelCheck } from "@/lib/customer-cancel-rule";
 import { isValidTckn, taxIdLabel } from "@/lib/tax-id";
 import { REVIEW_IMAGE_MAX_BYTES } from "@/lib/review-images";
 import { ledgerLabel } from "@/lib/affiliate-cash";
+import { ADDRESS_NOTE_MAX, cleanAddressNote } from "@/lib/address-note";
 
 type TabType = "orders" | "addresses" | "profile" | "security" | "affiliate" | "coupons" | "messages";
 // Akordiyon bölüm anahtarları (tek akordiyon; üst menü yok)
@@ -261,6 +262,7 @@ function AccountPageInner() {
     city: "",
     district: "",
     address_detail: "",
+    delivery_note: "",
     is_default_shipping: false,
     is_default_billing: false,
     is_corporate: false,
@@ -612,6 +614,7 @@ function AccountPageInner() {
       city: "",
       district: "",
       address_detail: "",
+      delivery_note: "",
       is_default_shipping: firstAddr,
       is_default_billing: firstAddr,
       is_corporate: false,
@@ -640,6 +643,7 @@ function AccountPageInner() {
     // Kurumsal değilse şirket/vergi alanlarını boşalt (tutarlılık için)
     const { error } = await supabase.from('user_addresses').insert({
       ...addressForm,
+      delivery_note: cleanAddressNote(addressForm.delivery_note),
       company_name: addressForm.is_corporate ? addressForm.company_name.trim() : null,
       tax_office: addressForm.is_corporate ? addressForm.tax_office.trim() : null,
       tax_number: addressForm.is_corporate ? addressForm.tax_number.replace(/\D/g, "") : null,
@@ -660,6 +664,7 @@ function AccountPageInner() {
       city: "",
       district: "",
       address_detail: "",
+      delivery_note: "",
       is_default_shipping: false,
       is_default_billing: false,
       is_corporate: false,
@@ -1234,6 +1239,18 @@ function AccountPageInner() {
                             placeholder="Mahalle, sokak, bina ve daire bilgileri..."
                           />
                         </div>
+                        {/* Adres tarifi ayrı (2026-12-07): açık adrese karışınca kargo firması reddediyordu; etikete basılır */}
+                        <div className="space-y-2">
+                          <label className="text-xs font-bold uppercase text-slate-500 px-1">Adres tarifi / kuryeye not <span className="normal-case font-medium text-slate-400">(isteğe bağlı)</span></label>
+                          <Input
+                            maxLength={ADDRESS_NOTE_MAX}
+                            value={addressForm.delivery_note || ""}
+                            onChange={e => setAddressForm({...addressForm, delivery_note: e.target.value})}
+                            placeholder="Ör. eczanenin karşısı, gelince arayın, bina şifresi…"
+                            className="h-12"
+                            data-address-note
+                          />
+                        </div>
 
                         <div className="flex flex-col gap-4 p-4 bg-slate-50 rounded-2xl border-2 border-slate-100">
                            <div className="flex items-center gap-3">
@@ -1327,6 +1344,7 @@ function AccountPageInner() {
                              )}
                              <p className="flex items-center gap-2 text-slate-400 italic text-xs"><Box size={12} /> {addr.phone}</p>
                              <p className="line-clamp-2 mt-2 leading-relaxed text-slate-500">{addr.address_detail}</p>
+                             {addr.delivery_note && <p className="line-clamp-1 mt-1 text-xs text-slate-400">Tarif: {addr.delivery_note}</p>}
                              <p className="font-black text-slate-900 mt-2 uppercase tracking-tight">{addr.district} / {addr.city}</p>
                           </div>
 
