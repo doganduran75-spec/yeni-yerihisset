@@ -5,7 +5,7 @@ import { afterSaleAdminUrl, exchangeOptions } from "@/lib/after-sale";
 import { sendAltDeliveredEmail, sendReturnLabelEmail, sendAltShippedEmail, RETURN_METHOD_LABEL } from "@/lib/after-sale-mail";
 import { kickMarketplaceSync } from "@/lib/marketplace/sync";
 import { autoInvoiceSiteOrder } from "@/lib/parasut-invoice";
-import { cancelAltShipment } from "@/lib/exchange-shipping";
+import { cancelAltShipment, altPickedUp } from "@/lib/exchange-shipping";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -92,6 +92,13 @@ export async function POST(req: NextRequest) {
       // Müşteriye "yeni numaran yola çıktı" (kullanıcı 2026-11-26)
       const { data: its } = await sb.from("order_items").select("variant_name, products(title)").in("id", added);
       const lines = ((its as any[]) || []).map((i) => `${i.products?.title ?? "Ürün"}${i.variant_name ? ` (${i.variant_name})` : ""}`);
+      // Kargo entegrasyonuyla gönderildiyse e-posta KURYE PAKETİ ALINCA gider (kullanıcı 2026-12-08 — normal siparişteki
+      // "kargoya verildi" gibi; src/lib/exchange-shipping.ts checkAltShipment). Elle kod girildiyse (entegrasyon dışı) hemen.
+      if (c.alt_shipment_id && !altPickedUp(c.alt_kargo_api, c.alt_kargo_status)) {
+        await sb.from("order_cases").update({ alt_mail_pending: { lines } }).eq("id", c.id);
+        await note(`Değişim: alternatif gönderildi${swapped ? ` (yönetici değiştirdi: ${swapped})` : ""}${tracking ? ` (takip: ${tracking})` : ""} — müşteriye e-posta kurye paketi alınca gidecek`);
+        return NextResponse.json({ ok: true, added, email: "pending" });
+      }
       const r = await sendAltShippedEmail(orderId, lines, tracking).catch((e) => ({ status: "failed", error: e?.message }));
       await note(`Değişim: alternatif gönderildi${swapped ? ` (yönetici değiştirdi: ${swapped})` : ""}${tracking ? ` (takip: ${tracking})` : ""} — müşteriye e-posta ${r.status === "sent" ? "gönderildi" : "gönderilemedi"}`);
       return NextResponse.json({ ok: true, added, email: r.status });
@@ -124,6 +131,7 @@ export async function POST(req: NextRequest) {
         status: "requested", items, updated_at: now,
         alt_tracking: null, alt_shipment_id: null, alt_kargo_api: null, alt_label_code: null, alt_kargo_provider: null, alt_kargo_status: null,
         alt_kargo_error: null, alt_confirmed_at: null, alt_checked_at: null, alt_label_printed_at: null, alt_desi: null, alt_offers: null,
+        alt_mail_pending: null,
       }).eq("id", c.id);
       await note(`Değişim: ${Number(count || 0) + 2}. ürün gönderilecek → ${[...upd.values()].map((x) => x.want_label).join(", ")} (öncekiler olmadı; müşteride kalıyor, seçimden sonra birlikte geri gelir)`);
       return NextResponse.json({ ok: true });
@@ -131,7 +139,7 @@ export async function POST(req: NextRequest) {
 
     case "alt_delivered": {
       if (!c || c.kind !== "exchange" || c.status !== "alt_shipped") return NextResponse.json({ error: "Kargodaki alternatif yok" }, { status: 400 });
-      await sb.from("order_cases").update({ status: "alt_delivered", updated_at: now }).eq("id", c.id);
+      await sb.from("order_cases").update({ status: "alt_delivered", alt_mail_pending: null, updated_at: now }).eq("id", c.id); // teslim: "yola çıktı" artık gitmez
       const r = await sendAltDeliveredEmail(orderId).catch((e) => ({ status: "failed", error: e?.message }));
       await note(`Değişim: alternatif teslim edildi — "hangisi oldu?" e-postası ${r.status === "sent" ? "gönderildi" : "gönderilemedi"}`);
       return NextResponse.json({ ok: true, email: r.status });

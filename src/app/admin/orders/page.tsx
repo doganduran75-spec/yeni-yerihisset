@@ -3081,7 +3081,7 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, 
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { siteAlert({ message: d.error || "İşlem yapılamadı", tone: "danger" }); return; }
-      siteAlert({ message: d.email === "failed" ? "Kaydedildi ama müşteriye e-posta gönderilemedi." : "Kaydedildi.", tone: d.email === "failed" ? "danger" : "success" });
+      siteAlert({ message: d.email === "failed" ? "Kaydedildi ama müşteriye e-posta gönderilemedi." : d.email === "pending" ? "Kaydedildi. Müşteriye “yeni numaran yola çıktı” e-postası kurye paketi alınca gidecek." : "Kaydedildi.", tone: d.email === "failed" ? "danger" : "success" });
       onDone();
     } finally { setBusy(false); }
   }
@@ -3187,7 +3187,7 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, 
               ? (kase.items || []).map((x: any) => ({ order_item_id: x.order_item_id, variant_id: swap[x.order_item_id]?.variant_id || x.want_variant_id }))
               : null;
             const reserved = kase.status === "reserved" && !picks;
-            if (await siteConfirm({ title: "Alternatif gönderilsin mi?", message: reserved ? "Stok girince ayrılan ürün gönderildi olarak işaretlenir (stok yeniden düşmez). Müşteriye “yeni numaran yola çıktı” e-postası gider." : `${picks ? "Seçtiğin ürün" : "İstenen numara"} siparişe eklenir ve stoğu düşer. Müşteriye “yeni numaran yola çıktı” e-postası gider.`, confirmText: "Gönder" }))
+            if (await siteConfirm({ title: "Alternatif gönderilsin mi?", message: `${reserved ? "Stok girince ayrılan ürün gönderildi olarak işaretlenir (stok yeniden düşmez)." : `${picks ? "Seçtiğin ürün" : "İstenen numara"} siparişe eklenir ve stoğu düşer.`} Müşteriye “yeni numaran yola çıktı” e-postası ${kase.alt_shipment_id ? "kurye paketi alınca" : "hemen"} gider.`, confirmText: "Gönder" }))
               call({ op: "ship_alt", tracking, ...(picks ? { items: picks } : {}) });
           }}>Alternatifi gönder</Button>
         </div>

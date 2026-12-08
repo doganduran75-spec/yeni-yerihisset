@@ -11,11 +11,11 @@
 import { createAdminClient } from "@/lib/supabase-admin";
 import {
   KargonomiError, createShipment, getOffers, confirmProvider, getShipment, cancelShipment, findStateId, findCityId,
-  trackingOf, carrierTrackingOf, FAILED_STATUSES, DELIVERED_STATUS, PROBLEM_STATUSES,
+  trackingOf, carrierTrackingOf, FAILED_STATUSES, DELIVERED_STATUS, PROBLEM_STATUSES, MOVING_STATUS,
 } from "@/lib/kargonomi";
 import * as bk from "@/lib/basitkargo";
 import { cargoConfig, cargoReady, cargoRecipient, PROVIDER_NAME } from "@/lib/kargonomi-flow";
-import { sendAltDeliveredEmail } from "@/lib/after-sale-mail";
+import { sendAltDeliveredEmail, sendAltShippedEmail } from "@/lib/after-sale-mail";
 import { pickOffer } from "@/lib/exchange-ship-rules";
 
 type Sb = ReturnType<typeof createAdminClient>;
@@ -36,6 +36,15 @@ async function load(sb: Sb, orderId: string) {
 }
 const saveCase = (sb: Sb, id: string, f: Record<string, unknown>) => (sb as any).from("order_cases").update({ ...f, updated_at: new Date().toISOString() }).eq("id", id);
 const note = (sb: Sb, orderId: string, t: string) => (sb as any).from("order_events").insert({ order_id: orderId, type: "note", note: t.slice(0, 400) });
+
+/** Kurye paketi aldı mı (kargo durumu "teslim sürecinde" ya da sonrası)? "Yeni numaran yola çıktı" e-postası ancak o zaman
+ *  gider — normal siparişteki "kargoya verildi" ile aynı kural (kullanıcı 2026-12-08: e-posta "Alternatifi gönder"e basınca
+ *  gidiyordu, paket daha bizdeyken; takip kodu kargo okutana kadar bir şey göstermez). */
+export function altPickedUp(api: string | null | undefined, status: string | null | undefined): boolean {
+  const s = String(status || "");
+  if (!s) return false;
+  return api === "basitkargo" ? [...bk.MOVING_STATUSES, "DELIVERED"].includes(s) : [MOVING_STATUS, DELIVERED_STATUS].includes(s);
+}
 
 /** Pencere için: sağlayıcılar + desi (taslakta yoksa ilk gönderininki) + ilk gönderinin firması (teklif önerisi) */
 export async function altShipmentInfo(sb: Sb, orderId: string) {
@@ -168,6 +177,16 @@ export async function checkAltShipment(sb: Sb, orderId: string) {
   if (carrier && carrier !== (c.alt_tracking || code) && (!c.alt_tracking || c.alt_tracking === (c.alt_label_code || code))) f.alt_tracking = carrier;
   await saveCase(sb, c.id, f);
   if (problem && c.alt_kargo_status !== status) await note(sb, orderId, `Değişim gönderisi: ${label}`);
+  // Bekleyen "yeni numaran yola çıktı" e-postası: kurye alınca gider (bir kez). Doğrudan "teslim edildi" geldiyse gönderilmez —
+  // müşteriye "hangisi oldu?" e-postası gidiyor.
+  if (c.alt_mail_pending && ["alt_shipped", "alt_delivered"].includes(c.status) && altPickedUp(c.alt_kargo_api, status)) {
+    const { data: took } = await s.from("order_cases").update({ alt_mail_pending: null }).eq("id", c.id).not("alt_mail_pending", "is", null).select("id");
+    if (took?.length && !delivered) {
+      const lines = Array.isArray(c.alt_mail_pending?.lines) ? c.alt_mail_pending.lines.map(String) : [];
+      const r = await sendAltShippedEmail(orderId, lines, (f.alt_tracking as string) || c.alt_tracking || c.alt_label_code || null).catch((e: any) => ({ status: "failed", error: e?.message }));
+      await note(sb, orderId, `Değişim: kurye paketi aldı (${label}) — "yeni numaran yola çıktı" e-postası ${r.status === "sent" ? "gönderildi" : "gönderilemedi"}`);
+    }
+  }
   if (delivered && c.status === "alt_shipped") {
     const { data: moved } = await s.from("order_cases").update({ status: "alt_delivered", updated_at: new Date().toISOString() }).eq("id", c.id).eq("status", "alt_shipped").select("id");
     if (moved?.length) {
@@ -206,10 +225,11 @@ export async function cancelAltShipment(sb: Sb, orderId: string) {
 /** Cron (5 dakikada bir, pollKargonomi ile): kodu beklenen + kargodaki değişim gönderileri (kodu gelmişler saatte bir) */
 export async function pollAltShipments(sb: Sb = createAdminClient()) {
   const hourAgo = new Date(Date.now() - 3600_000).toISOString();
-  const { data } = await (sb as any).from("order_cases").select("order_id, alt_label_code, alt_checked_at")
+  const { data } = await (sb as any).from("order_cases").select("order_id, alt_label_code, alt_checked_at, alt_mail_pending")
     .not("alt_shipment_id", "is", null).is("closed_at", null).in("status", TRACKED)
     .gte("alt_confirmed_at", new Date(Date.now() - TRACK_DAYS * 86400_000).toISOString()).limit(30);
-  const rows = ((data as any[]) || []).filter((r) => !r.alt_label_code || !r.alt_checked_at || r.alt_checked_at < hourAgo);
+  // Kodu gelmemiş ya da e-postası kurye alınca gidecek olan her turda (5 dk), diğerleri saatte bir
+  const rows = ((data as any[]) || []).filter((r) => !r.alt_label_code || r.alt_mail_pending || !r.alt_checked_at || r.alt_checked_at < hourAgo);
   const errors: string[] = [];
   for (const r of rows) {
     try { await checkAltShipment(sb, r.order_id); }
