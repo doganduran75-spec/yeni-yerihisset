@@ -7,7 +7,7 @@ export type SizeRow = { label: string; alt?: string | null; min_mm: number; max_
 export type SizeChart = { title?: string | null; note?: string | null; kids: boolean; grow_up_mm: number; rows: SizeRow[] };
 
 export type SizeAdvice =
-  | { kind: "fit" | "grow" | "edge"; row: SizeRow; base: SizeRow }
+  | { kind: "fit" | "grow" | "edge" | "thick"; row: SizeRow; base: SizeRow }
   | { kind: "below" | "above"; row: SizeRow; base: null };
 
 /** "25,5" (cm) / "255" (mm) / "25.5 cm" → mm. Geçersizse null. */
@@ -20,7 +20,11 @@ export function parseFootMm(input: string): number | null {
 
 export const sortedRows = (c: SizeChart) => [...(c.rows || [])].sort((a, b) => a.min_mm - b.min_mm);
 
-export function recommendSize(chart: SizeChart, footMm: number): SizeAdvice | null {
+/** Bot gibi kalın çorapla giyilen ürün (kategori slug'ı) → ölçünün bir büyük numarası önerilir (kullanıcı 2026-12-09) */
+export const THICK_SOCK_CATEGORIES = ["bot"];
+export const needsSizeUp = (categorySlug: string | null | undefined) => !!categorySlug && THICK_SOCK_CATEGORIES.includes(categorySlug);
+
+export function recommendSize(chart: SizeChart, footMm: number, opts?: { sizeUp?: boolean }): SizeAdvice | null {
   const rows = sortedRows(chart);
   if (!rows.length) return null;
   if (footMm < rows[0].min_mm) return { kind: "below", row: rows[0], base: null };
@@ -31,6 +35,8 @@ export function recommendSize(chart: SizeChart, footMm: number): SizeAdvice | nu
   const base = rows[i];
   const next = rows[i + 1];
   if (chart.grow_up_mm > 0 && next && footMm >= base.max_mm - chart.grow_up_mm) return { kind: "grow", row: next, base };
+  // Kalın çorap payı (bot): ölçünün numarasının bir büyüğü (en büyük numaradaysa o numara)
+  if (opts?.sizeUp && !chart.kids) return next ? { kind: "thick", row: next, base } : { kind: "fit", row: base, base };
   if (!chart.kids && footMm >= base.max_mm - 1 && next) return { kind: "edge", row: base, base };
   return { kind: "fit", row: base, base };
 }

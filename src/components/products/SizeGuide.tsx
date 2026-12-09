@@ -9,11 +9,12 @@ import { type SizeChart, parseFootMm, recommendSize, rowMatches, sortedRows, cm 
 // büyüme payı), o numaranın stoğu gösterilir, tek tıkla seçilir. Tablo: Ayarlar › Markalar.
 type V = { id: string; value: string; stock: number };
 
-export default function SizeGuide({ chart, variants, onPick }: { chart: SizeChart; variants: V[]; onPick: (variantId: string) => void }) {
+// sizeUp: bot gibi kalın çorapla giyilen ürün → bir büyük numara önerilir (kullanıcı 2026-12-09)
+export default function SizeGuide({ chart, variants, onPick, sizeUp = false }: { chart: SizeChart; variants: V[]; onPick: (variantId: string) => void; sizeUp?: boolean }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const mm = parseFootMm(input);
-  const advice = mm ? recommendSize(chart, mm) : null;
+  const advice = mm ? recommendSize(chart, mm, { sizeUp }) : null;
   const variantFor = (label: { label: string; alt?: string | null }) => variants.find((v) => rowMatches(label as any, v.value)); // eslint-disable-line @typescript-eslint/no-explicit-any
   const rec = advice ? variantFor(advice.row) : undefined;
   const rows = sortedRows(chart);
@@ -63,6 +64,7 @@ export default function SizeGuide({ chart, variants, onPick }: { chart: SizeChar
                         <p className="text-sm text-slate-700">Ayak ölçün <b>{cm(mm!)} cm</b> →</p>
                         <p className="text-2xl font-black text-olive-800">{advice.row.label}{advice.row.alt ? <span className="text-base font-bold text-olive-600"> ({advice.row.alt})</span> : null}</p>
                         {advice.kind === "grow" && <p className="text-xs text-olive-800">Ölçün {advice.base.label} aralığının üst sınırına yakın; ayak hızlı büyüdüğü için bir üst bedeni öneriyoruz.</p>}
+                        {advice.kind === "thick" && <p className="text-xs text-olive-800" data-size-up-note>Ölçüne göre numaran {advice.base.label}; botlar kalın çorapla giyildiği için bir büyüğünü ({advice.row.label}) öneriyoruz.</p>}
                         {advice.kind === "edge" && <p className="text-xs text-olive-800">Ölçün aralığın üst sınırında. Genelde alıştığın numara uyar; ayağın genişse bir büyüğünü düşünebilirsin.</p>}
                         {advice.row.note && <p className="text-xs text-slate-500">{advice.row.note}</p>}
                         {rec ? (

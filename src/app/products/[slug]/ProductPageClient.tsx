@@ -39,6 +39,7 @@ import { supabase } from "@/lib/supabase";
 import { trackViewItem, trackAddToCart } from "@/lib/analytics";
 import { fetchLiveStocks, fetchItemStock } from "@/lib/live-stock";
 import SizeGuide from "@/components/products/SizeGuide";
+import { needsSizeUp } from "@/lib/size-chart";
 import { sortedRows, type SizeChart } from "@/lib/size-chart";
 import { productSpecs } from "@/config/product-specs";
 import { safeHtml, isPlainText } from "@/lib/safe-html";
@@ -509,9 +510,16 @@ export default function ProductPageClient({ product, initialSize = null, initial
                       chart={sizeChart}
                       variants={activeVariants.map((v) => ({ id: v.id, value: v.variant_options?.value ?? "", stock: vStock(v) }))}
                       onPick={(id) => { const v = activeVariants.find((x) => x.id === id); if (v) setSelectedVariant(v); }}
+                      sizeUp={needsSizeUp(product.categories?.slug)}
                     />
                   )}
                 </div>
+                {/* Bot: kalın çorapla giyilir → bir büyük numara (kullanıcı 2026-12-09) */}
+                {needsSizeUp(product.categories?.slug) && (
+                  <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2" data-boot-size-note>
+                    🧦 Botlar kalın çorapla giyilir: alıştığın numaranın <b>bir büyüğünü</b> seçmeni öneririz.
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-3">
                   {activeVariants.map((v) => {
                     const hasStock = vStock(v) > 0;

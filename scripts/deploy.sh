@@ -96,6 +96,24 @@ done
 for path in "/" "/products" "/firsatlar"; do
   curl -s -o /dev/null "http://localhost:3000${path}" || true
 done
+# ESKİ SÜRÜM ÖNBELLEKTE (2026-12-02 gözlemi): süreçler sırayla yenilenirken eski süreç ana sayfayı (revalidate 60) yeni
+# klasöre ESKİ sürüm kimliğiyle yazabiliyor → birkaç dk eski sayfa. Kimliği farklı sayfa varsa süre dolunca bir kez
+# çağır (yeni süreç yeniden üretir), sonra doğrula.
+dpl_of() { curl -s -m 20 "http://localhost:3000$1" 2>/dev/null | grep -o 'data-dpl-id="[^"]*"' | head -1 | cut -d'"' -f2 || true; }
+STALE=""
+for path in "/" "/products" "/firsatlar" "/magaza" "/sezon"; do
+  d=$(dpl_of "$path" || true)
+  if [ -n "$d" ] && [ "$d" != "$NEXT_DEPLOYMENT_ID" ]; then STALE="$STALE $path"; fi
+done
+if [ -n "$STALE" ]; then
+  echo "  eski sürüm önbellekte:$STALE → ~1 dk sonra yenileniyor"
+  sleep 62
+  for path in $STALE; do curl -s -o /dev/null "http://localhost:3000${path}" || true; done
+  sleep 4
+  LEFT=""
+  for path in $STALE; do if [ "$(dpl_of "$path" || true)" != "$NEXT_DEPLOYMENT_ID" ]; then LEFT="$LEFT $path"; fi; done
+  if [ -z "$LEFT" ]; then echo "  ✓ yenilendi"; else echo "  ! hâlâ eski:$LEFT (bir sonraki ziyarette yenilenir)"; fi
+fi
 
 echo "✓ Dağıtım tamam."
 
