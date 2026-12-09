@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { setCampaign } from "@/lib/track";
+import { useCartStore } from "@/store/useCartStore";
 
 // Satış ortaklığı takibinin İLK halkası: ?ref=KOD ile gelen ziyaretçiyi yakalar.
 //  1) affiliate_ref çerezini yazar (30 gün) — checkout bunu okuyup siparişi
@@ -50,9 +51,12 @@ export default function AffiliateRefCapture() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ code, path: window.location.pathname }),
           keepalive: true,
-        }).then((r) => {
+        }).then(async (r) => {
           // Kod geçersiz/pasif → az önce yazdığımız çerezi geri al (sonraki geçerli ref'i engellemesin)
           if (r.status === 404 && isNew) document.cookie = "affiliate_ref=; path=/; max-age=0; SameSite=Lax";
+          // Ortağın kuponu sepete kendiliğinden (kullanıcı 2026-12-10) — sepette diğer kuponlarla birleşir, sepette denetlenir
+          const j = await r.json().catch(() => null);
+          if (j?.coupon) useCartStore.getState().addCouponCode(String(j.coupon));
         }).catch(() => { /* takip kritik değil */ });
       }
 

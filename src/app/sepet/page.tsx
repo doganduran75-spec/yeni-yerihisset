@@ -187,7 +187,8 @@ function CartCard({
 }
 
 // ── İndirimlerin: hesaptaki kuponlar + YeriHisset Kredisi (kullanıcı kararları 2026-10-24) ─────────────
-// Müşteri kod YAZMAZ: hesabına tanımlı kuponları listeden seçer (birden çok — aynı tür dahil birleşir);
+// Hesabına tanımlı kuponları listeden seçer (birden çok — aynı tür dahil birleşir); 2026-12-10'dan beri
+// "Kupon kodun var mı?" ile kod da yazılabilir (kullanıcı: satış ortağı kuponu MERT10 girilebilsin);
 // kampanya bağlantısından gelen kod da burada görünür. Kredi "Kullan" ile sepette uygulanır, ödeme adımı bunu alır.
 // Geçersiz kalan kupon (alt limit, kapsam dışı ürün…) sebebiyle gösterilir ve seçimden çıkar.
 function CouponSection({
@@ -199,7 +200,10 @@ function CouponSection({
   onApplied: (discount: number, freeShipping: boolean) => void;
   onCredit: (amount: number) => void;
 }) {
-  const { couponCode, setCouponCode, creditUse, setCreditUse, items } = useCartStore();
+  const { couponCode, setCouponCode, addCouponCode, creditUse, setCreditUse, items } = useCartStore();
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeInput, setCodeInput] = useState("");
+  const [typed, setTyped] = useState(""); // son yazılan kod — geçmezse hatası kutunun altında kalır
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const [userCoupons, setUserCoupons] = useState<any[]>([]);
   const [scopeNames, setScopeNames] = useState<Record<string, string>>({});
@@ -322,7 +326,7 @@ function CouponSection({
   if (loggedIn === false) {
     return (
       <p className="text-xs text-slate-500 flex items-center gap-1.5">
-        <Ticket size={13} className="text-olive-600" /> Kuponun ya da YeriHisset Kredin varsa{" "}
+        <Ticket size={13} className="text-olive-600" /> Kupon kodun ya da YeriHisset Kredin varsa{" "}
         <Link href="/login?redirect=/sepet" className="font-bold text-olive-600 underline">giriş yap</Link>.
       </p>
     );
@@ -330,13 +334,23 @@ function CouponSection({
   // Hesaptaki kuponlar + kampanya bağlantısından gelen (hesapta olmayan) kodlar
   const known = new Set(userCoupons.map((x) => String(x.coupons?.code || "").toUpperCase()));
   const extra = selected.filter((c) => !known.has(c));
-  if (!userCoupons.length && !extra.length && creditBalance <= 0) return null;
+  const hasList = userCoupons.length > 0 || extra.length > 0 || creditBalance > 0;
+  const applyTyped = () => {
+    const c = codeInput.trim().toUpperCase().replace(/\s+/g, "");
+    if (!c) return;
+    setTyped(c);
+    addCouponCode(c);
+    setCodeInput("");
+  };
+  const typedRes = typed ? results[typed] : undefined;
 
   return (
     <div className="space-y-2.5">
+      {hasList && (
       <h4 className="text-xs font-black uppercase tracking-wider flex items-center gap-2 text-olive-700">
         <Ticket size={14} className="text-olive-600" /> İndirimlerin {loading && <Loader2 size={12} className="animate-spin" />}
       </h4>
+      )}
       {[...userCoupons.map((x) => ({ code: String(x.coupons?.code || "").toUpperCase(), c: x.coupons })), ...extra.map((code) => ({ code, c: null as any }))].map(({ code, c }) => {
         const on = selected.includes(code);
         const r = results[code];
@@ -367,6 +381,36 @@ function CouponSection({
             : <button type="button" disabled={creditMax <= 0} onClick={() => setCreditUse(creditBalance)} className="text-xs font-black text-white bg-emerald-600 rounded-full px-3 py-1.5 disabled:opacity-40">Kullan</button>}
         </div>
       )}
+      {/* Kupon kodu yaz (kullanıcı 2026-12-10) — geçen kod yukarıdaki listeye eklenir, geçmeyenin sebebi burada */}
+      <div data-coupon-code-box>
+        {!codeOpen ? (
+          <button type="button" onClick={() => setCodeOpen(true)} className="text-xs font-bold text-olive-700 underline underline-offset-2 flex items-center gap-1.5">
+            <Ticket size={13} className="text-olive-600" /> Kupon kodun var mı?
+          </button>
+        ) : (
+          <div className="space-y-1.5">
+            <div className="flex gap-2">
+              <input
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyTyped(); } }}
+                placeholder="Kupon kodu"
+                maxLength={40}
+                autoCapitalize="characters"
+                autoFocus
+                className="flex-1 min-w-0 h-10 rounded-xl border-2 border-slate-200 focus:border-olive-500 outline-none px-3 text-sm font-bold tracking-wide uppercase"
+                data-coupon-code-input
+              />
+              <button type="button" onClick={applyTyped} disabled={!codeInput.trim() || loading}
+                className="shrink-0 h-10 rounded-xl bg-olive-600 hover:bg-olive-700 text-white text-sm font-bold px-4 disabled:opacity-40">
+                Uygula
+              </button>
+            </div>
+            {typedRes && !typedRes.ok && <p className="text-[11px] font-bold text-red-600">{typed}: {typedRes.error}</p>}
+            {typedRes?.ok && <p className="text-[11px] font-bold text-green-700">{typed} uygulandı.</p>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
