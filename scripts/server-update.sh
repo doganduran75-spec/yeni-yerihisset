@@ -3,6 +3,14 @@
 #
 #   bash /opt/yerihisset-app/scripts/server-update.sh           → bekleyen güncellemeleri yükler, sonucu söyler
 #   bash /opt/yerihisset-app/scripts/server-update.sh --reboot  → yeniden başlatma hazırlığını denetler, sunucuyu yeniden başlatır
+#   bash /opt/yerihisset-app/scripts/server-update.sh --install-auto → GECE OTOMATİK GÜNCELLEME kurar (her gece 04:30, cron)
+#   (cron) server-update.sh --auto → sessiz güncelleme, YENİDEN BAŞLATMAZ; sonucu durum dosyasına yazar
+#
+# GECE OTOMATİK GÜNCELLEME (kullanıcı 2026-12-09: "restart gerektirmeyenleri gece otomatik yapalım, bana hiç gösterme"):
+# yedekten (03:30) sonra 04:30'da bekleyen güncellemeler yüklenir. Sonuç $AUTO_STATE'e yazılır; sağlık kontrolü
+# (scripts/server-health.sh) okur: başarılıysa panelde hiçbir şey görünmez, hata verirse panoda "Bugünün işleri"ne iş düşer.
+# Yeniden başlatma gerekirse iş düşer ("Sunucuyu yeniden başlat"); 7 gün yapılmazsa ya da güvenlik güncellemesi 1 günden
+# uzun yüklenemezse panoda turuncu uyarı + Telegram / e-posta.
 #
 # Çıktının sonunda tek bir "SONUÇ" satırı vardır: TAMAM / YENİDEN BAŞLATMA GEREKİYOR / HATA (→ Claude'a danış).
 # Yeniden başlatmada Docker (Supabase) ve pm2 (site) kendiliğinden kalkmalı: --reboot bunu önce denetler,
@@ -13,10 +21,45 @@ for d in /root/.nvm/versions/node/*/bin; do [ -d "$d" ] && PATH="$PATH:$d"; done
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 APP_DIR="${APP_DIR:-/opt/yerihisset-app}"
 LOG=/var/log/yerihisset-update.log
+AUTO_STATE=/var/lib/yerihisset-health/auto-update.state
+AUTO=false
+# Gece güncellemesinin sonucu (sağlık kontrolü okur): last_run / ok (1|0) / msg
+auto_state() {
+  $AUTO || return 0
+  mkdir -p "$(dirname "$AUTO_STATE")"
+  printf 'last_run=%s\nok=%s\nmsg=%s\n' "$(date +%s)" "$1" "$(printf '%s' "$2" | tr '\n' ' ' | cut -c1-200)" >"$AUTO_STATE"
+}
 
 line() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
-fail() { line; echo "SONUÇ: ✗ HATA — $1"; echo "→ Bu çıktının tamamını kopyalayıp Claude'a danış. (Ayrıntılı kayıt: $LOG)"; exit 1; }
+fail() {
+  line; echo "SONUÇ: ✗ HATA — $1"; echo "→ Bu çıktının tamamını kopyalayıp Claude'a danış. (Ayrıntılı kayıt: $LOG)"
+  if $AUTO; then auto_state 0 "$1"; bash "$APP_DIR/scripts/server-health.sh" --quiet >/dev/null 2>&1 || true; fi
+  exit 1
+}
 [ "$(id -u)" = 0 ] || { echo "root olarak çalıştırılmalı (sudo -i)."; exit 1; }
+
+# ── --install-auto: gece otomatik güncelleme (cron) ──────────────────────────
+if [ "${1:-}" = "--install-auto" ]; then
+  printf '%s\n' "# YeriHisset gece otomatik güncellemesi (scripts/server-update.sh --auto) — yeniden BAŞLATMAZ; yedekten (03:30) sonra" \
+    "30 4 * * * root /bin/bash $APP_DIR/scripts/server-update.sh --auto >/dev/null 2>&1" >/etc/cron.d/yerihisset-auto-update
+  chmod 644 /etc/cron.d/yerihisset-auto-update
+  printf '%s\n' "/var/log/yerihisset-update.log {" "  monthly" "  rotate 6" "  compress" "  missingok" "  notifempty" "}" >/etc/logrotate.d/yerihisset-update
+  bash "$APP_DIR/scripts/server-health.sh" --quiet >/dev/null 2>&1 || true
+  line
+  echo "SONUÇ: ✓ TAMAM — gece otomatik güncelleme kuruldu (her gece 04:30, yeniden başlatmaz)."
+  echo "→ Panelde güncellemeler artık sarı görünmez; yeniden başlatma gerekirse panoda iş olarak çıkar."
+  exit 0
+fi
+
+# ── --auto: cron'dan sessiz çalışma (çıktı kayda) ─────────────────────────────
+if [ "${1:-}" = "--auto" ]; then
+  AUTO=true
+  exec >>"$LOG" 2>&1
+  # Dağıtım sürüyorsa bu gece atla (yarın tekrar)
+  if [ -f /run/yerihisset-deploying ] && [ $(( $(date +%s) - $(cat /run/yerihisset-deploying 2>/dev/null || echo 0) )) -lt 1200 ]; then
+    echo "$(date '+%F %T') gece güncellemesi atlandı: dağıtım sürüyor"; exit 0
+  fi
+fi
 
 # Yeniden başlatma sonrası her şey kendiliğinden kalkar mı? (fix=true → düzeltilebileni düzeltir)
 READY_MSG=()
@@ -96,7 +139,7 @@ fi
 echo "YeriHisset — sunucu güncellemesi ($(date '+%d.%m.%Y %H:%M'))"; line
 echo "$(date '+%F %T') ===== güncelleme başladı" >>"$LOG"
 echo "1/4 Paket listesi yenileniyor…"
-apt-get update -q >>"$LOG" 2>&1 || fail "paket listesi yenilenemedi (apt-get update)."
+apt-get -o DPkg::Lock::Timeout=600 update -q >>"$LOG" 2>&1 || fail "paket listesi yenilenemedi (apt-get update)."
 
 PKGS=$(apt list --upgradable 2>/dev/null | tail -n +2 | cut -d/ -f1)
 N=$(printf '%s' "$PKGS" | grep -c . || true)
@@ -113,26 +156,32 @@ fi
 
 echo "2/4 Güncellemeler yükleniyor (birkaç dakika sürebilir)…"
 if [ "$N" -gt 0 ]; then
-  apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --with-new-pkgs upgrade >>"$LOG" 2>&1 \
+  apt-get -y -q -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --with-new-pkgs upgrade >>"$LOG" 2>&1 \
     || { tail -n 15 "$LOG"; fail "güncelleme yüklenirken hata çıktı (son satırlar yukarıda)."; }
 fi
 LEFT=$(/usr/lib/update-notifier/apt-check 2>&1 || echo "?;?")
 echo "   Kalan: ${LEFT%%;*} paket (güvenlik: ${LEFT##*;})$([ "${LEFT%%;*}" != 0 ] && echo ' — Ubuntu bazılarını kademeli dağıtır, sonraki günlerde gelir; sorun değil')"
 
 echo "3/4 Site ve veritabanı kontrol ediliyor…"
-sleep 5
-DOWN=$(docker ps -a --format '{{.Names}}|{{.State}}' 2>/dev/null | awk -F'|' '$2 != "running" {print $1}' | paste -sd, -)
-CODE=$(curl -s -o /dev/null -m 15 -w '%{http_code}' http://127.0.0.1:3000/ || echo 000)
+# Docker güncellendiyse konteynerler / site birkaç dakikada kalkar → gecede 3 dakikaya kadar bekle (yanlış "hata" işi düşmesin)
+for i in $(seq 1 $($AUTO && echo 36 || echo 1)); do
+  sleep 5
+  DOWN=$(docker ps -a --format '{{.Names}}|{{.State}}' 2>/dev/null | awk -F'|' '$2 != "running" {print $1}' | paste -sd, -)
+  CODE=$(curl -s -o /dev/null -m 15 -w '%{http_code}' http://127.0.0.1:3000/ || echo 000)
+  [ -z "$DOWN" ] && { [ "${CODE:0:1}" = 2 ] || [ "${CODE:0:1}" = 3 ]; } && break
+done
 [ -z "$DOWN" ] && echo "   ✓ Konteynerler çalışıyor" || echo "   ✗ Çalışmayan konteyner: $DOWN"
 [ "${CODE:0:1}" = 2 ] || [ "${CODE:0:1}" = 3 ] && echo "   ✓ Site yanıt veriyor (HTTP $CODE)" || echo "   ✗ Site yanıt vermiyor (HTTP $CODE)"
+
+if [ -n "$DOWN" ] || ! { [ "${CODE:0:1}" = 2 ] || [ "${CODE:0:1}" = 3 ]; }; then
+  fail "güncelleme sonrası site / veritabanı çalışmıyor."
+fi
+auto_state 1 "$([ "$N" -gt 0 ] && echo "$N paket yüklendi" || echo "güncelleme yoktu")$([ -f /var/run/reboot-required ] && echo ' · yeniden başlatma gerekiyor')"
 
 echo "4/4 Panel durumu yenileniyor…"
 bash "$APP_DIR/scripts/server-health.sh" --quiet >>"$LOG" 2>&1 || true
 
 line
-if [ -n "$DOWN" ] || ! { [ "${CODE:0:1}" = 2 ] || [ "${CODE:0:1}" = 3 ]; }; then
-  fail "güncelleme sonrası site / veritabanı çalışmıyor."
-fi
 if [ -f /var/run/reboot-required ]; then
   echo "Yeniden başlatma isteyen paketler: $(sort -u /var/run/reboot-required.pkgs 2>/dev/null | paste -sd' ' - || echo '?')"
   ready false

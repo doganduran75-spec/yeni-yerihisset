@@ -514,6 +514,9 @@ export async function composeDailySummary(sb: SB): Promise<string> {
     const h = await getServerHealth(sb);
     const bad = h.checks.filter((c: any) => c.status !== "ok");
     health = bad.length ? `🟠 Sunucu: ${bad.slice(0, 3).map((c: any) => esc(c.label)).join(", ")}${bad.length > 3 ? "…" : ""}` : "🟢 Sunucu: sağlıklı";
+    // Sunucu işleri (yeniden başlat / gece güncellemesi hata — 2026-12-09): uyarı değil, özette iş satırı
+    const tasks = h.checks.filter((c: any) => String(c.key).startsWith("task:"));
+    if (tasks.length) health += `\n🛠 Sunucu işi: ${tasks.map((c: any) => esc(c.label)).join(", ")}`;
   } catch { /* sağlık okunamadı — özet yine gider */ }
 
   const todo = [

@@ -31,6 +31,7 @@ export default function AdminDashboard() {
   const [openOrders, setOpenOrders] = useState<OpenOrder[]>([]);
   const [manualStockCount, setManualStockCount] = useState(0);
   const [msgCount, setMsgCount] = useState(0);         // cevapsız müşteri mesajı (sipariş konuşması)
+  const [serverTasks, setServerTasks] = useState<{ key: string; label: string; value: string }[]>([]); // sunucu işleri (yeniden başlat / gece güncellemesi hata)
   const [mailApprovalCount, setMailApprovalCount] = useState(0); // onay bekleyen müşteri e-postası (MIG 20261185, /admin/email-onay)
   const [qnaCount, setQnaCount] = useState(0);         // cevap bekleyen Trendyol müşteri sorusu (MIG 20261184)
   const [reviewCount, setReviewCount] = useState(0);   // onay bekleyen yorum
@@ -221,6 +222,8 @@ export default function AdminDashboard() {
       { n: returnInvoiceDue, label: "İade faturası / gider pusulası", href: "/admin/orders?iade=return_invoice_due" },
       todoRow("undelivered"),
       todoRow("other"),
+      // Sunucu işleri (kullanıcı 2026-12-09): güncellemeler gece kendiliğinden yüklenir; yalnız yeniden başlatma ya da hata iş olur
+      ...serverTasks.map((t) => ({ n: 1, label: t.label, href: "/admin/settings?tab=system#sunucu", hideZero: true })),
       { n: manualStockCount, label: "Stok geldi — elden haber verilecek", href: "/admin/crm/stock-notifications?tab=manual" },
     ] },
     { title: "Bekleyebilir", rows: [
@@ -246,7 +249,7 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-3">
       {/* 1) SİSTEM — göz ucuyla (sorun varsa üstte belirgin uyarı; ayrıntı: /admin/system) */}
-      <SystemStatusStrip />
+      <SystemStatusStrip onData={(d) => setServerTasks(d.tasks || [])} />
 
       {/* 2) SATIŞ — özet · kişiler · bugünün işleri */}
       <DashboardSummary>

@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/lib/supabase";
 import { ServerCog, CheckCircle2, AlertTriangle, XCircle, Loader2, ChevronDown, ChevronUp, Copy, Check as CheckIcon, LifeBuoy, History as HistoryIcon, Download } from "lucide-react";
 
-type Check = { key: string; label: string; status: "ok" | "warn" | "fail"; value: string; hint: string };
+type Check = { key: string; label: string; status: "ok" | "warn" | "fail"; value: string; hint: string; alert?: boolean };
 
 function ago(iso: string): string {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -34,6 +34,19 @@ const ASK = "Çıktının tamamını kopyalayıp Claude'a gönder (silme / yenid
 function runbook(c: Check): Step[] {
   const k = c.key;
   // Yalnız yeniden başlatma kaldıysa doğrudan --reboot; bekleyen güvenlik güncellemesi de varsa önce yükleme (aşağıdaki yol)
+  // Gece otomatik güncelleme (2026-12-09): yeniden başlatma işi / 7 gündür bekleyen yeniden başlatma
+  if (k === "task:reboot" || (k === "updates" && /yeniden başlatma \d+ gündür/.test(c.value))) return [
+    { t: "Sakin bir saat seç — site 2-3 dakika kapanır. Sunucuya SSH ile bağlan ve çalıştır:", cmd: `bash ${APP}/scripts/server-update.sh --reboot` },
+    { t: "Önce her şeyin açılışta kendiliğinden kalkacağını denetler; hazırsa 10 saniye sonra yeniden başlatır (SSH bağlantın kopar, bu normal)." },
+    { t: "5 dakika sonra panoyu yenile (Ctrl+Shift+R); 15 dakika içinde iş listeden düşer." },
+    { t: "Çıktıda “SONUÇ: ✗ HATA” yazarsa yeniden başlatılmaz — " + ASK },
+  ];
+  // Gece güncellemesi hata verdi / güvenlik güncellemesi yüklenemedi → elle çalıştır, sonucu gör
+  if (k === "task:update_failed" || (k === "updates" && /yüklenemedi/.test(c.value))) return [
+    { t: "Sunucuya SSH ile bağlan ve güncellemeyi elle çalıştır (birkaç dakika sürer, site açık kalır):", cmd: `bash ${APP}/scripts/server-update.sh` },
+    { t: "“✓ TAMAM” → iş 15 dakika içinde düşer. “↻ YENİDEN BAŞLATMA GEREKİYOR” → panoda “Sunucuyu yeniden başlat” işi çıkar." },
+    { t: "“✗ HATA” → " + ASK },
+  ];
   if (k === "updates" && /yeniden başlatma/.test(c.value) && Number(c.value.match(/güvenlik: (\d+)/)?.[1] || 0) === 0) return [
     { t: "Sakin bir saat seç — site 2-3 dakika kapanır. Sunucuya SSH ile bağlan ve çalıştır:", cmd: `bash ${APP}/scripts/server-update.sh --reboot` },
     { t: "Önce her şeyin açılışta kendiliğinden kalkacağını denetler; hazırsa 10 saniye sonra yeniden başlatır (SSH bağlantın kopar, bu normal)." },
@@ -90,7 +103,7 @@ function CopyCmd({ cmd }: { cmd: string }) {
 }
 
 function Guide({ c }: { c: Check }) {
-  const [open, setOpen] = useState(c.key === "updates");
+  const [open, setOpen] = useState(c.key === "updates" || c.key.startsWith("task:"));
   const steps = runbook(c);
   return (
     <div className="mt-2 pl-6">
@@ -295,8 +308,10 @@ export default function ServerHealthCard() {
     })();
   }, []);
 
-  const problems = d?.checks.filter((c) => c.status !== "ok") ?? [];
-  const oks = d?.checks.filter((c) => c.status === "ok") ?? [];
+  // "task:" kontrolleri (yeniden başlat / gece güncellemesi hata) yeşil sayılır ama yol tarifiyle üstte gösterilir
+  const isTask = (c: Check) => c.key.startsWith("task:");
+  const problems = d?.checks.filter((c) => c.status !== "ok" || isTask(c)) ?? [];
+  const oks = d?.checks.filter((c) => c.status === "ok" && !isTask(c)) ?? [];
   const border = !d ? "border-l-slate-300" : d.status === "fail" ? "border-l-red-500" : d.status === "warn" ? "border-l-amber-400" : "border-l-emerald-500";
 
   return (
@@ -322,7 +337,7 @@ export default function ServerHealthCard() {
         ) : (
           <>
             {problems.map((c) => (
-              <div key={c.key} className={`rounded-xl p-2.5 ${c.status === "fail" ? "bg-red-50" : "bg-amber-50"}`}>
+              <div key={c.key} className={`rounded-xl p-2.5 ${c.status === "fail" ? "bg-red-50" : c.alert ? "bg-orange-50" : isTask(c) ? "bg-slate-50" : "bg-amber-50"}`}>
                 <div className="flex gap-2">
                   {ICON[c.status]}
                   <div className="min-w-0">

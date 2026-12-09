@@ -13,7 +13,7 @@ import { clientIp } from "@/lib/rate-limit";
 //   e-posta (mail_health: son gönderimler + 15 dk'da bir SMTP girişi) · yedek (backup_runs) · saldırı (bot_blocks + SSH denemeleri) · yetkisiz giriş (yönetici girişleri,
 //   yeni IP'den sunucu girişi) · hata alan müşteriler (client_errors + gönderilemeyen müşteri e-postaları)
 type Status = "ok" | "warn" | "fail";
-type Tile = { key: string; label: string; status: Status; value: string; hint?: string; anchor: string; ack?: string[] }; // ack: "Evet, bendim" ile kapatılabilecek uyarı anahtarları
+type Tile = { key: string; label: string; status: Status; value: string; hint?: string; anchor: string; ack?: string[]; urgent?: boolean }; // urgent: turuncu (acil — Telegram da gider) // ack: "Evet, bendim" ile kapatılabilecek uyarı anahtarları
 
 const ago = (iso?: string | null) => {
   if (!iso) return "hiç";
@@ -109,6 +109,7 @@ export async function GET(req: NextRequest) {
     const bad = checks.filter((c) => c.status !== "ok" && !String(c.key).startsWith("ssh"));
     tiles.push({
       key: "server", label: "Site ve sunucu", anchor: "sunucu",
+      urgent: !stale && bad.some((c) => c.status === "warn" && c.alert), // ör. güvenlik güncellemesi yüklenemedi (kullanıcı 2026-12-09)
       status: stale ? "fail" : bad.some((c) => c.status === "fail") ? "fail" : bad.length ? "warn" : "ok",
       value: stale ? `son kontrol ${ago(h?.created_at)}` : bad.length ? bad.map((c) => c.label).join(", ") : `${checks.length} kontrol sağlıklı · ${ago(h.created_at)}`,
       hint: stale ? "Sağlık kontrolü çalışmıyor (cron) — sunucuya bakılmalı" : bad[0]?.hint,
@@ -207,6 +208,9 @@ export async function GET(req: NextRequest) {
   const overall: Status = tiles.reduce<Status>((w, t) => (order[t.status] < order[w] ? t.status : w), "ok");
   return NextResponse.json({
     ok: true, overall, tiles,
+    // Sunucu işleri (scripts/server-health.sh "task:" kontrolleri — yeniden başlat, gece güncellemesi hata verdi): üstte uyarı
+    // değil, panoda Bugünün işleri'nde satır (kullanıcı 2026-12-09)
+    tasks: checks.filter((c) => String(c.key).startsWith("task:")).map((c) => ({ key: c.key, label: c.label, value: c.value })),
     details: {
       healthChecks: checks,
       healthAt: health.data?.created_at ?? null,

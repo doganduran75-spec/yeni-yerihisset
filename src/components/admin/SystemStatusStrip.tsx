@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 // PANONUN ÜST ŞERİDİ — sisteme göz ucuyla bak: her kontrol yeşil / sarı / kırmızı.
 // Sorun varsa şeridin üstünde belirgin uyarı (satışa geçmeden önce görülsün). Ayrıntı: /admin/system
 // Veri: /api/admin/system-status (aynı veriyi Sistem sayfası da kullanır → onData ile paylaşılır).
-export type SystemStatus = { overall: "ok" | "warn" | "fail"; tiles: { key: string; label: string; status: "ok" | "warn" | "fail"; value: string; hint?: string; anchor: string; ack?: string[] }[]; details: any };
+export type SystemStatus = { overall: "ok" | "warn" | "fail"; tiles: { key: string; label: string; status: "ok" | "warn" | "fail"; value: string; hint?: string; anchor: string; ack?: string[]; urgent?: boolean }[]; tasks?: { key: string; label: string; value: string }[]; details: any };
 
 const ICON = {
   ok: <CheckCircle2 size={18} className="text-green-600 shrink-0" />,
@@ -52,12 +52,16 @@ export default function SystemStatusStrip({ onData, linkTo = "/admin/settings?ta
   if (!d) return <div className="rounded-xl border bg-white p-3 text-sm text-muted-foreground flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Sistem kontrol ediliyor…</div>;
 
   const problems = d.tiles.filter((t) => t.status !== "ok");
+  // Turuncu = acil (kullanıcı 2026-12-09: ör. güvenlik güncellemesi yüklenemedi; Telegram da gider) · sarı = dikkat · kırmızı = sorun
+  const urgent = d.overall === "warn" && problems.some((t) => t.urgent);
+  const box = d.overall === "fail" ? "border-red-300 bg-red-50" : urgent ? "border-orange-400 bg-orange-50" : "border-amber-300 bg-amber-50";
+  const ink = d.overall === "fail" ? "text-red-800" : urgent ? "text-orange-900" : "text-amber-900";
   return (
     <section className="space-y-2">
       {problems.length > 0 && (
-        <div className={`rounded-xl border-2 p-3 space-y-1.5 ${d.overall === "fail" ? "border-red-300 bg-red-50" : "border-amber-300 bg-amber-50"}`}>
-          <p className={`text-sm font-black ${d.overall === "fail" ? "text-red-800" : "text-amber-900"}`}>
-            {d.overall === "fail" ? "Sistemde sorun var — önce buna bak" : "Sistemde dikkat edilmesi gereken bir şey var"}
+        <div className={`rounded-xl border-2 p-3 space-y-1.5 ${box}`} data-system-urgent={urgent ? "1" : undefined}>
+          <p className={`text-sm font-black ${ink}`}>
+            {d.overall === "fail" ? "Sistemde sorun var — önce buna bak" : urgent ? "Acil — bugün bakılmalı" : "Sistemde dikkat edilmesi gereken bir şey var"}
           </p>
           {problems.map((t) => (
             <div key={t.key} className="flex flex-wrap items-start gap-2 text-sm">

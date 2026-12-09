@@ -174,11 +174,43 @@ elif [ "$ZOMBIE" -ge 20 ];  then add zombies warn "Zombi süreçler" "$ZOMBIE" "
 else add zombies ok "Zombi süreçler" "$ZOMBIE" ""; fi
 
 # 9) Güncellemeler + yeniden başlatma
+# GECE OTOMATİK GÜNCELLEME kuruluysa (scripts/server-update.sh --install-auto; kullanıcı 2026-12-09) panelde sarı YOK:
+#   * bekleyen güncelleme → gece 04:30'da kendiliğinden yüklenir (gösterilmez)
+#   * gece güncellemesi hata verdi → "task:update_failed" (panoda Bugünün işleri'nde iş; üstte uyarı yok)
+#   * yeniden başlatma gerekiyor → "task:reboot" (panoda iş)
+#   * ACİL (turuncu + Telegram / e-posta): güvenlik güncellemesi 26 saattir yüklenemiyor ya da yeniden başlatma 7 gündür bekliyor
+# Kurulu değilse eski davranış (sarı).
 UPD=$(/usr/lib/update-notifier/apt-check 2>&1 || echo "0;0")
 UPD_ALL=${UPD%%;*}; UPD_SEC=${UPD##*;}
-if [ -f /var/run/reboot-required ]; then
+[[ "$UPD_SEC" =~ ^[0-9]+$ ]] || UPD_SEC=0
+AUTO_CRON=/etc/cron.d/yerihisset-auto-update
+AUTO_STATE=/var/lib/yerihisset-health/auto-update.state
+SEC_SINCE="$STATE_DIR/sec-pending-since"
+if [ "$UPD_SEC" -gt 0 ]; then [ -f "$SEC_SINCE" ] || echo "$NOW" >"$SEC_SINCE"; else rm -f "$SEC_SINCE"; fi
+SEC_AGE_H=0; [ -f "$SEC_SINCE" ] && SEC_AGE_H=$(( (NOW - $(cat "$SEC_SINCE" 2>/dev/null || echo "$NOW")) / 3600 ))
+REBOOT_AGE_D=-1; [ -f /var/run/reboot-required ] && REBOOT_AGE_D=$(( (NOW - $(stat -c %Y /var/run/reboot-required 2>/dev/null || echo "$NOW")) / 86400 ))
+REBOOT_PKGS=$(sort -u /var/run/reboot-required.pkgs 2>/dev/null | head -5 | paste -sd' ' -)
+if [ -f "$AUTO_CRON" ]; then
+  AU_RUN=$(grep -m1 '^last_run=' "$AUTO_STATE" 2>/dev/null | cut -d= -f2); AU_OK=$(grep -m1 '^ok=' "$AUTO_STATE" 2>/dev/null | cut -d= -f2)
+  AU_MSG=$(grep -m1 '^msg=' "$AUTO_STATE" 2>/dev/null | cut -d= -f2-)
+  AU_WHEN=""; [ -n "$AU_RUN" ] && AU_WHEN=$(date -d "@$AU_RUN" '+%d.%m %H:%M' 2>/dev/null)
+  if [ "$UPD_SEC" -gt 0 ] && [ "$SEC_AGE_H" -ge 26 ]; then
+    add updates warn "Güncellemeler" "ACİL: $UPD_SEC güvenlik güncellemesi $SEC_AGE_H saattir yüklenemedi" "Gece güncellemesi bunu yükleyemedi — Ayrıntı › Sunucu Sağlığı › Ne yapmalıyım?" true
+  elif [ "$REBOOT_AGE_D" -ge 7 ]; then
+    add updates warn "Güncellemeler" "ACİL: yeniden başlatma $REBOOT_AGE_D gündür bekliyor" "Sakin bir saatte yeniden başlat — Ayrıntı › Sunucu Sağlığı › Ne yapmalıyım?" true
+  else
+    add updates ok "Güncellemeler" "otomatik (her gece 04:30)${AU_WHEN:+ · son: $AU_WHEN ${AU_MSG}}" ""
+  fi
+  # Panodaki işler (üstte uyarı yok; status ok — "task:" anahtarlı kontroller Bugünün işleri'ne düşer)
+  if [ "$REBOOT_AGE_D" -ge 0 ]; then
+    add task:reboot ok "Sunucuyu yeniden başlat" "gerekiyor ($([ "$REBOOT_AGE_D" -eq 0 ] && echo bugün || echo "$REBOOT_AGE_D gündür"))${REBOOT_PKGS:+ · $REBOOT_PKGS}" "Sakin bir saatte (site 2-3 dk kapanır) — Ayrıntı › Sunucu Sağlığı › Ne yapmalıyım?"
+  fi
+  if [ "$AU_OK" = 0 ] && [ -n "$AU_RUN" ] && [ $(( NOW - AU_RUN )) -lt 259200 ]; then
+    add task:update_failed ok "Sunucu güncellemesi hata verdi" "gece güncellemesi ($AU_WHEN): ${AU_MSG:-hata}" "Ayrıntı › Sunucu Sağlığı › Ne yapmalıyım?"
+  fi
+elif [ -f /var/run/reboot-required ]; then
   add updates warn "Güncellemeler" "yeniden başlatma bekliyor (güvenlik: $UPD_SEC, toplam: $UPD_ALL)" "Sakin bir saatte yeniden başlatılmalı — Ayrıntı › Sunucu Sağlığı › Ne yapmalıyım?"
-elif [ "${UPD_SEC:-0}" -gt 0 ] 2>/dev/null; then
+elif [ "$UPD_SEC" -gt 0 ]; then
   add updates warn "Güncellemeler" "$UPD_SEC güvenlik güncellemesi bekliyor (toplam $UPD_ALL)" "Güvenlik güncellemeleri yüklenmeli — Ayrıntı › Sunucu Sağlığı › Ne yapmalıyım?"
 else
   add updates ok "Güncellemeler" "güvenlik güncellemesi yok (toplam $UPD_ALL)" ""
