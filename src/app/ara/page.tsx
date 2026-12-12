@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { getFreeShippingOver, qualifiesFreeShipping } from "@/lib/free-shipping-rule";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -17,10 +17,7 @@ export const metadata: Metadata = {
 };
 
 function getSupabase() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  return anonServerClient();
 }
 
 // Türkçe-duyarsız normalize

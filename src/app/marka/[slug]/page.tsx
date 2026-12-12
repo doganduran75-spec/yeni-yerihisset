@@ -1,5 +1,5 @@
 import { ListIntro, ListFaq, introDescription } from "@/components/ListPageContent";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { getFreeShippingOver, qualifiesFreeShipping } from "@/lib/free-shipping-rule";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -13,10 +13,7 @@ import { formatPriceDisplay, getMinPrice } from "@/lib/product-price";
 export const revalidate = 300;
 
 function getSupabase() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  return anonServerClient();
 }
 
 export async function generateMetadata({

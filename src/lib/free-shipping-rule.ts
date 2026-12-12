@@ -2,12 +2,12 @@
 // Ürün kartlarındaki "Ücretsiz Kargo" rozeti için kural — varsayılan (ilk aktif) kargo yöntemi.
 // Ödemedeki gerçek hesap: src/lib/shipping.ts (resolveShipping). Rozet aynı ayardan beslenir;
 // eskiden sabit "fiyat > 1000" yazıyordu, ayar değişince kartlar yanlış bilgi veriyordu.
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 
 /** 0 = her sipariş ücretsiz · sayı = bu tutar ve üstü ücretsiz · null = ücretsiz kargo yok */
 export async function getFreeShippingOver(): Promise<number | null> {
   try {
-    const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!) as any;
+    const sb = anonServerClient() as any;
     const { data } = await sb.from("shipping_methods").select("fee, free_over")
       .eq("is_active", true).order("is_default", { ascending: false }).order("sort_order").limit(1).maybeSingle();
     if (!data) return null;

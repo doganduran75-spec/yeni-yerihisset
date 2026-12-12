@@ -8,7 +8,7 @@
  */
 
 import { extractFaq } from "@/lib/description-faq";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient, anonServerDb } from "@/lib/supabase-server";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import type { Database } from "@/lib/database.types";
@@ -25,10 +25,7 @@ export const revalidate = 300;
 
 // Ürün verisi sunucu tarafında bir kez çekilir
 async function getProduct(slug: string) {
-  const supabase = createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  const supabase = anonServerDb();
 
   const { data } = await supabase
     .from("products")
@@ -55,7 +52,7 @@ async function getProduct(slug: string) {
 // Ürünün mağaza segmenti (kategoriden): gezinti yolu Mağaza › Yetişkin › Bot
 async function getSegment(categoryId: string | null | undefined): Promise<"yetiskin" | "ilkadim"> {
   if (!categoryId) return "yetiskin";
-  const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+  const supabase = anonServerClient();
   const { data } = await (supabase as any).from("categories").select("segment").eq("id", categoryId).maybeSingle();
   return data?.segment === "ilkadim" ? "ilkadim" : "yetiskin";
 }
@@ -63,7 +60,7 @@ async function getSegment(categoryId: string | null | undefined): Promise<"yetis
 // Marka hakkında (Ayarlar › Markalar › Sayfa metni): markanın bütün ürün sayfalarında aynı bölüm
 async function getBrandAbout(brandId: string | null | undefined): Promise<string | null> {
   if (!brandId) return null;
-  const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+  const supabase = anonServerClient();
   const { data } = await (supabase as any).from("brands").select("about").eq("id", brandId).maybeSingle();
   const about = String(data?.about || "").trim();
   return about && about !== "<p></p>" ? about : null;
@@ -72,17 +69,14 @@ async function getBrandAbout(brandId: string | null | undefined): Promise<string
 // Markanın ölçü tablosu (Ayarlar › Markalar) — "Beden tablosu · Numaramı bul"
 async function getSizeChart(brandId: string | null | undefined): Promise<SizeChart | null> {
   if (!brandId) return null;
-  const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+  const supabase = anonServerClient();
   const { data } = await (supabase as any).from("size_charts").select("title, note, kids, grow_up_mm, rows").eq("brand_id", brandId).maybeSingle();
   return data && Array.isArray(data.rows) && data.rows.length ? (data as SizeChart) : null;
 }
 
 // Yorum istatistikleri — aggregateRating schema için
 async function getReviewStats(productId: string): Promise<{ ratingValue: number; reviewCount: number } | null> {
-  const supabase = createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  const supabase = anonServerDb();
 
   // Sitede görünen yorumlar (order_reviews, onaylı) — 2026-11-19: eskiden kullanılmayan product_reviews'tan okuyordu.
   // Google kuralı: yalnız BU ürünün yorumları (ayar "tüm yorumlar her üründe" olsa da)
@@ -109,10 +103,7 @@ async function getReviewStats(productId: string): Promise<{ ratingValue: number;
 // yorum listesiyle aynı kural: ayar açıksa aynı kategorideki ürünlerinkiler, kapalıysa bu ürününkiler).
 // Yorum yoksa null → yıldız gösterilmez (eskiden sabit "4.0 (12)" yazıyordu).
 async function getRatingSummary(productId: string, categoryId: string | null): Promise<{ avg: number; count: number } | null> {
-  const supabase = createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  ) as any;
+  const supabase = anonServerDb() as any;
   const { data: st } = await supabase.from("settings").select("product_reviews_show_all").limit(1).maybeSingle();
   let q = supabase.from("order_reviews").select("rating_overall, rating_shipping, rating_quality, rating_communication, products!inner(category_id)").eq("is_approved", true);
   q = st?.product_reviews_show_all !== false && categoryId ? q.eq("products.category_id", categoryId) : q.eq("product_id", productId);

@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import type { Metadata } from "next";
 import HomeClient from "./HomeClient";
 import { getHomeContent } from "@/lib/home-content";
@@ -14,10 +14,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const revalidate = 60; // panelde değişen ana sayfa metni ~1 dk içinde yayında
 
 async function getFeaturedProducts() {
-  const sb = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  const sb = anonServerClient();
   const { data } = await sb
     .from("products")
     .select("*, brands(name), categories(name), product_variants(price, is_active)")
@@ -29,7 +26,7 @@ async function getFeaturedProducts() {
 // Kategori kutuları: her kategoriden stoktaki bir ürün görseli → segment mağazasında o kategori açılır.
 // Sıra: Yetişkin kategorileri (ürün sayısına göre), sonra İlkadım. İlkadım'ın tek kategorisi varsa /magaza/ilkadim.
 async function getCategoryTiles(): Promise<CategoryTile[]> {
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+  const sb = anonServerClient();
   const { data } = await (sb as any).from("products")
     .select("images, image_url, stock, price, has_variants, categories!inner(id, name, slug, segment, cover_images), product_variants(stock, is_active, price)")
     .eq("is_active", true).order("created_at", { ascending: false }).limit(300);

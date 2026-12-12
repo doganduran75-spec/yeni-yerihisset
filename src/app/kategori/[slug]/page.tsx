@@ -1,5 +1,5 @@
 import { ListIntro, ListFaq, introDescription } from "@/components/ListPageContent";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { getFreeShippingOver } from "@/lib/free-shipping-rule";
 import { notFound, permanentRedirect } from "next/navigation";
 import { SEGMENTS, isSegment } from "@/config/segments";
@@ -13,10 +13,7 @@ import { ChevronRight } from "lucide-react";
 export const revalidate = 300;
 
 function getSupabase() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  return anonServerClient();
 }
 
 export async function generateMetadata({

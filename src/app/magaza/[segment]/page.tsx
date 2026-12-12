@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -27,7 +27,7 @@ export function generateStaticParams() {
 async function storeTarget(slug: string): Promise<StoreTarget | null> {
   if (isSegment(slug)) return { seg: slug, cat: null, brand: null };
   if (!/^[a-z0-9-]{2,60}$/.test(slug)) return null;
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!) as any;
+  const sb = anonServerClient() as any;
   const [{ data: cats }, { data: rows }] = await Promise.all([
     sb.from("categories").select("slug, segment"),
     sb.from("products").select("brands(slug, name), categories(segment)").eq("is_active", true),
@@ -52,7 +52,7 @@ export default async function SegmentPage({ params }: { params: Promise<{ segmen
   const seg: Segment = target.seg;
   const S = SEGMENTS[seg];
   const other = SEGMENTS[otherSegment(seg)];
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+  const sb = anonServerClient();
   const [freeOver, { data: products }] = await Promise.all([
     getFreeShippingOver(),
     (sb as any).from("products")

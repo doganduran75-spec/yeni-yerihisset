@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { getSectionFlags } from "@/lib/section-flags";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://yerihisset.com";
@@ -7,10 +7,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://yerihisset.com";
 export const revalidate = 3600; // saatte bir yeniden oluştur
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  const supabase = anonServerClient();
 
   // Aktif ürünler + kategori / marka / bilgi bankası (arama motoru ve yapay zekâ tarayıcıları bu listeden keşfeder)
   const [{ data: products }, { data: cats }, { data: brands }, { data: kb }, { data: pages }] = await Promise.all([

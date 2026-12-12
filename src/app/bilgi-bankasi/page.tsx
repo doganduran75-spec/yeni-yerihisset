@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { getSectionFlags } from "@/lib/section-flags";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -21,10 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // Server-side Supabase (public anon key yeterli — RLS SELECT izni var)
 function getSupabase() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  return anonServerClient();
 }
 
 // HTML'den düz metin özet

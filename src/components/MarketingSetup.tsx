@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { unstable_cache } from "next/cache";
 import MarketingTags from "./MarketingTags";
 
@@ -6,7 +6,7 @@ import MarketingTags from "./MarketingTags";
 const getMetaPublic = unstable_cache(
   async (): Promise<{ pixelId: string | null; domainVerification: string | null }> => {
     try {
-      const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+      const supabase = anonServerClient();
       const { data } = await supabase.from("settings").select("meta_pixel_id, meta_domain_verification").limit(1).maybeSingle();
       const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
       return { pixelId: clean(data?.meta_pixel_id), domainVerification: clean(data?.meta_domain_verification) };

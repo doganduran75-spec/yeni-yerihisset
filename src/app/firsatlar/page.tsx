@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import FirsatlarClient from "./FirsatlarClient";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { getSectionFlags } from "@/lib/section-flags";
 
 // Kapalıyken (Fırsatlar ekranındaki kutu) sayfa açılır ama Google'a kapalı — src/lib/section-flags.ts (2026-11-15)
@@ -17,10 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 function getSupabase() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  return anonServerClient();
 }
 
 export const revalidate = 300;

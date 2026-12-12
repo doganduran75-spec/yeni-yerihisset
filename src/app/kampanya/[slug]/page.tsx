@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -9,7 +9,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 export const revalidate = 60;
 
 function getSupabase() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+  return anonServerClient();
 }
 
 export default async function KampanyaPage({ params }: { params: Promise<{ slug: string }> }) {

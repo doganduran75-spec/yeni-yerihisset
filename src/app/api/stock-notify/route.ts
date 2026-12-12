@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { SERVER_AUTH } from "@/lib/supabase-server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
         const anonClient = createClient(
           process.env.NEXT_PUBLIC_SUPABASE_URL!,
           process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-          { global: { headers: { Authorization: `Bearer ${token}` } } }
+          { global: { headers: { Authorization: `Bearer ${token}` } }, auth: SERVER_AUTH } // istek başına; yenileme zamanlayıcısı açmaz (src/lib/supabase-server.ts)
         );
         const { data } = await anonClient.auth.getUser();
         user = data.user ?? null;

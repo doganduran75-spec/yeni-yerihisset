@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { assignSignupCoupons } from "@/lib/member-status";
 
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   if (!token) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 });
 
   // Anahtarı Supabase doğrular (imza / süre); ardından içindeki amr okunur
-  const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+  const anon = anonServerClient();
   const { data: { user } } = await anon.auth.getUser(token);
   if (!user?.email) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 });
 

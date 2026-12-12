@@ -3,14 +3,14 @@
 // Panelde seçilen kapaklar (Ayarlar › Kategoriler › Mağaza kartları, en çok 3, ziyarette biri; settings.segment_covers,
 // MIG 20261195 — anon'a kapalı kolon, yönetici istemcisiyle okunur); seçilmemişse o mağazada stoktaki son AYAKKABININ görseli
 // (aksesuar kategorisi atlanır — Yetişkin kartında Denge Barı çıkıyordu, 2026-12-06).
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import type { Segment } from "@/config/segments";
 import { createAdminClient } from "@/lib/supabase-admin";
 
 export type SegmentCovers = Partial<Record<Segment, string | string[] | null>>;
 
 export async function segmentImages(): Promise<SegmentCovers> {
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+  const sb = anonServerClient();
   const out: SegmentCovers = {};
   let chosen: any = {};
   try {

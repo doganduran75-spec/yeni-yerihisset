@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { principleCardImage, PRINCIPLE_CARD_RATIO } from "@/lib/principle-image";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { staticPageMetadata } from "@/components/StaticPageView";
@@ -18,7 +18,7 @@ export const generateMetadata = () => staticPageMetadata("hakkimizda");
 
 async function brandList() {
   try {
-    const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+    const sb = anonServerClient();
     const { data } = await sb.from("brands").select("name, slug, logo_url").order("name");
     return (data as { name: string; slug: string; logo_url: string | null }[]) || [];
   } catch { return []; }

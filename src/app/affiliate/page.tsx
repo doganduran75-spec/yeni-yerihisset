@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -24,7 +24,7 @@ export const revalidate = 300;
 
 async function getDefaultRate(): Promise<number> {
   try {
-    const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+    const sb = anonServerClient();
     const { data } = await (sb as any).from("settings").select("affiliate_default_rate").limit(1).maybeSingle();
     return Number(data?.affiliate_default_rate ?? 10) || 10;
   } catch {

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -19,7 +19,7 @@ import { getActiveSeason, SEASON_PATH } from "@/lib/season";
 // Mağazayla aynı düzen (önce numara, sonra kategori); kategoriler sezondaki sırayla.
 export const revalidate = 300;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://yerihisset.com";
-const anon = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!) as any;
+const anon = () => anonServerClient() as any;
 
 export async function generateMetadata(): Promise<Metadata> {
   const season = await getActiveSeason(anon());

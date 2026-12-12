@@ -1,5 +1,5 @@
 import Script from "next/script";
-import { createClient } from "@supabase/supabase-js";
+import { anonServerClient } from "@/lib/supabase-server";
 import { unstable_cache } from "next/cache";
 import { GOOGLE_ADS_ID } from "@/lib/google-ads";
 
@@ -7,10 +7,7 @@ import { GOOGLE_ADS_ID } from "@/lib/google-ads";
 const getGaMeasurementId = unstable_cache(
   async (): Promise<string | null> => {
     try {
-      const supabase = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      );
+      const supabase = anonServerClient();
       const { data } = await supabase
         .from("settings")
         .select("ga_measurement_id")
