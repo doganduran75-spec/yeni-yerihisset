@@ -215,6 +215,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    // AYIRMAYI GERİ AL — STOK HATALIYDI (kullanıcı 2026-12-12: "stok sayımında 42 numara 1 adet var diye girdim, bekleyene ayrıldı,
+    // stok 0 oldu; ama yokmuş, nasıl geri alırım") — ayrılan kalem siparişten silinir, stok GERİ EKLENMEZ (o adet hiç yoktu;
+    // "talebi kapat" / başka ürün seçmek stoğu geri ekler, burada yanlış olur). Talep yeniden "Stok bekleniyor"; gerçek stok girince
+    // yine kendiliğinden ayrılır.
+    case "unreserve": {
+      if (!c || c.kind !== "exchange" || c.status !== "reserved") return NextResponse.json({ error: "Stok ayrılmış değişim talebi yok" }, { status: 400 });
+      if (c.alt_shipment_id) return NextResponse.json({ error: "Bu değişim için kargo kodu alınmış — önce kargo gönderisini iptal et" }, { status: 400 });
+      const its = ((c.items as any[]) || []);
+      const rel = its.filter((x) => x.reserved_item_id);
+      if (!rel.length) return NextResponse.json({ error: "Ayrılmış ürün yok" }, { status: 400 });
+      for (const x of rel) {
+        const { error } = await sb.from("order_items").delete().eq("id", x.reserved_item_id).eq("order_id", orderId).not("exchange_of", "is", null);
+        if (error) return NextResponse.json({ error: `Geri alınamadı: ${error.message}` }, { status: 400 });
+      }
+      await sb.from("order_cases").update({ items: its.map((x) => (x.reserved_item_id ? { ...x, wait: true, reserved_item_id: null } : x)), status: "waiting_stock", updated_at: now }).eq("id", c.id);
+      await note(`Değişim: stoğa ayırma geri alındı — girilen stok hatalıydı (${rel.map((x) => x.want_label).filter(Boolean).join(", ") || "ayrılan ürün"}); stok değişmedi, talep yeniden “Stok bekleniyor” (yönetici)`);
+      return NextResponse.json({ ok: true });
+    }
+
     case "close":
       if (!c) return NextResponse.json({ error: "Açık talep yok" }, { status: 400 });
       // Gönderilmemiş değişim gönderisi (kargo kodu alınmış) → iptal edilmeye çalışılır; olmazsa not (panelden iptal)

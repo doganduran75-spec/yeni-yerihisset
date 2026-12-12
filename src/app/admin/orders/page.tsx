@@ -3233,6 +3233,17 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, 
           }}>Stoğa girince gönder</Button>
         </div>
       )}
+      {kase.kind === "exchange" && kase.status === "reserved" && !kase.alt_shipment_id && (
+        // AYIRMAYI GERİ AL (kullanıcı 2026-12-12): stok sayımında yanlışlıkla girilen adet bekleyen değişime ayrıldı → kalem silinir,
+        // stok geri EKLENMEZ (o adet yoktu), talep yeniden "Stok bekleniyor"
+        <div data-unreserve className="flex flex-wrap items-center gap-2 pt-1 border-t">
+          <span className="text-muted-foreground flex-1 min-w-[180px]">Girilen stok hatalıysa (ürün aslında yok):</span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
+            if (await siteConfirm({ title: "Ayırma geri alınsın mı?", message: "Bu değişime ayrılan ürün siparişten çıkar. Stok değişmez (o adet aslında yoktu, stok 0 kalır). Talep yeniden “Stok bekleniyor” olur; gerçek stok girince yine kendiliğinden ayrılır. Müşteriye e-posta gitmez.", confirmText: "Geri al" }))
+              call({ op: "unreserve" });
+          }}>Ayırmayı geri al (stok hatalıydı)</Button>
+        </div>
+      )}
       {canShipAgain && (
         // BAŞKA NUMARA (kullanıcı 2026-12-02: "2. üründe olmadı, 3. ürünü göndermem gerekiyor") — numarayı seç → talep yeniden
         // "gönderilecek" olur; sonra her zamanki gibi kargo kodu → etiket → "Alternatifi gönder"
