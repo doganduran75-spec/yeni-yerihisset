@@ -3,7 +3,16 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { track, setTrackUser, initTrackFlush } from "@/lib/track";
+import { track, setTrackUser, initTrackFlush, markStaff } from "@/lib/track";
+
+// Yönetici girişi olan tarayıcı işaretlenir → ziyaretleri istatistikte "yönetici" diye ayrılır (src/lib/track.ts)
+async function markStaffIfAdmin(userId: string) {
+  try {
+    if (localStorage.getItem("yh:staff") === "1") return;
+    const { data } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
+    if ((data as { role?: string } | null)?.role === "admin") markStaff();
+  } catch { /* sessiz */ }
+}
 
 /**
  * İki iş yapar:
@@ -25,6 +34,7 @@ export default function VisitTracker() {
         setTrackUser(user?.id ?? null);
 
         if (!user) return;
+        await markStaffIfAdmin(user.id);
         const KEY = "yh:lastActivePing";
         const last = Number(localStorage.getItem(KEY) || 0);
         if (Date.now() - last < 60 * 60 * 1000) return; // saatte bir
@@ -39,8 +49,9 @@ export default function VisitTracker() {
     })();
 
     // Oturum değişiminde (giriş/çıkış) kimliği güncelle
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((e, session) => {
       setTrackUser(session?.user?.id ?? null);
+      if (e === "SIGNED_IN" && session?.user?.id) void markStaffIfAdmin(session.user.id);
     });
     return () => sub.subscription.unsubscribe();
   }, []);

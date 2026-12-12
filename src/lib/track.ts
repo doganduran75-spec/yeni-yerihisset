@@ -20,6 +20,20 @@ const UTM_KEY = "yh:utm";
 const LANDING_KEY = "yh:landing";
 const REF_KEY = "yh:ref";
 const SESSION_MAX_IDLE = 30 * 60 * 1000; // 30 dk
+// YÖNETİCİ (kullanıcı 2026-12-12: "istatistiklerde admin'i de ayıklamak"): bu tarayıcıda bir kez yönetici girişi olduysa
+// işaret kalır (çıkış yapınca da) → ziyaretleri silinmez, "yönetici" diye işaretlenir; istatistik varsayılan olarak ayıklar.
+// Yönetici panelinin (/admin) kendi sayfaları hiç kaydedilmez (ziyaretçi davranışı değil).
+const STAFF_KEY = "yh:staff";
+function isStaff(): boolean {
+  try { return localStorage.getItem(STAFF_KEY) === "1"; } catch { return false; }
+}
+/** VisitTracker: giriş yapan kullanıcı yöneticiyse bu tarayıcıyı işaretle */
+export function markStaff() {
+  try { localStorage.setItem(STAFF_KEY, "1"); } catch { /* yut */ }
+}
+function isAdminPath(p: string): boolean {
+  return p === "/admin" || p.startsWith("/admin/");
+}
 
 let queue: QueuedEvent[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -176,6 +190,7 @@ function flush(useBeacon = false) {
       }
     })(),
     utm: readJSON<Record<string, string>>(UTM_KEY) || undefined,
+    staff: isStaff() || undefined,
     events: queue.splice(0, queue.length),
   };
 
@@ -227,6 +242,7 @@ function landingSource(): string {
 }
 
 function flushAnon(events: QueuedEvent[], useBeacon: boolean) {
+  if (isStaff()) return; // kimliksiz sayımda işaret taşınamaz → yöneticinin gezintisi hiç sayılmaz
   const views = events.filter((e) => e.type === "page_view").map((e) => {
     const src = anonFirst ? landingSource() : "(site içi)";
     anonFirst = false;
@@ -267,6 +283,7 @@ export function sendConsent(choice: ConsentChoice) {
 export function track(type: string, meta?: unknown) {
   if (typeof window === "undefined") return;
   try {
+    if (isAdminPath(location.pathname)) return;
     snapshotLoad();
     loadMode();
     if (fullTracking()) {

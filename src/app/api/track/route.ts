@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { rateLimited } from "@/lib/rate-limit";
+import { isBotIp } from "@/lib/traffic-source";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -28,6 +29,20 @@ function deviceFrom(ua: string): string {
   if (/ipad|tablet/i.test(ua)) return "tablet";
   if (/mobi|android|iphone/i.test(ua)) return "mobile";
   return "desktop";
+}
+
+// Yönetici mi? (kullanıcı 2026-12-12: istatistikte yönetici ayıklansın) — tarayıcı işareti (body.staff) yoksa da giriş yapan
+// yöneticinin ziyareti işaretlenir. Küçük önbellek (10 dk, en çok 200 kişi — sınırsız büyümesin).
+const staffCache = new Map<string, { at: number; v: boolean }>();
+async function isAdminUser(supabase: any, userId: string | null): Promise<boolean> {
+  if (!userId) return false;
+  const c = staffCache.get(userId);
+  if (c && Date.now() - c.at < 600_000) return c.v;
+  const { data } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
+  const v = data?.role === "admin";
+  if (staffCache.size >= 200) staffCache.clear();
+  staffCache.set(userId, { at: Date.now(), v });
+  return v;
 }
 
 // Ayarlar › Çerez onayı (settings.cookie_consent_strict): false = deneme modu, true = KVKK modu. 60 sn önbellek.
@@ -76,7 +91,7 @@ export async function POST(req: NextRequest) {
 
   // 2) Kimliksiz sayım (istatistik izni yok): yalnız gün · sayfa · kaynak · cihaz; IP / kimlik saklanmaz
   if (body?.anon === true) {
-    if (BOT_RE.test(ua0)) return NextResponse.json({ ok: true, bot: true });
+    if (BOT_RE.test(ua0) || isBotIp(clientIp(req))) return NextResponse.json({ ok: true, bot: true });
     if (rateLimited("track-anon", clientIp(req) || "?", 300, 600_000)) return NextResponse.json({ ok: true });
     const views: any[] = Array.isArray(body.views) ? body.views.slice(0, 20) : [];
     const device = deviceFrom(ua0);
@@ -91,25 +106,29 @@ export async function POST(req: NextRequest) {
   if (body?.cs !== "1" && await strictMode(supabase0)) {
     const views = (Array.isArray(body?.events) ? body.events : []).filter((e: any) => e?.type === "page_view" && typeof e.path === "string").slice(0, 20);
     const device = deviceFrom(ua0);
-    if (!BOT_RE.test(ua0)) for (const v of views) await supabase0.rpc("analytics_anon_hit", { p_path: v.path.slice(0, 200), p_source: "(site içi)", p_device: device, p_n: 1 }).then(() => {}, () => {});
+    if (!BOT_RE.test(ua0) && !isBotIp(clientIp(req))) for (const v of views) await supabase0.rpc("analytics_anon_hit", { p_path: v.path.slice(0, 200), p_source: "(site içi)", p_device: device, p_n: 1 }).then(() => {}, () => {});
     return NextResponse.json({ ok: true, anon: views.length });
   }
 
   const sessionId: string | undefined = body?.session_id;
-  const events: any[] = Array.isArray(body?.events) ? body.events.slice(0, 50) : [];
+  let events: any[] = Array.isArray(body?.events) ? body.events.slice(0, 50) : [];
   if (!sessionId || events.length === 0) {
     return NextResponse.json({ ok: true, skipped: true });
   }
 
   const ua = req.headers.get("user-agent") || "";
-  const isBot = BOT_RE.test(ua);
+  // Bot: tarayıcı kimliği ya da Gmail denetimi / Tor çıkışı adresi (src/lib/traffic-source.ts › isBotIp)
+  const isBot = BOT_RE.test(ua) || isBotIp(clientIp(req));
+  // Yönetici panelinin kendi sayfaları kaydedilmez (eski istemciden gelirse de)
+  events = events.filter((e) => !(typeof e?.path === "string" && (e.path === "/admin" || e.path.startsWith("/admin/"))));
+  if (!events.length) return NextResponse.json({ ok: true, skipped: true });
   const supabase = createAdminClient();
 
   try {
     // Oturum: ilk temasta oluştur (UTM/kaynak/IP burada dondurulur),
     // sonraki flush'larda yalnız last_seen/sayaç ve dolan kimlik güncellenir.
     const existing = await (supabase as any)
-      .from("analytics_sessions").select("session_id, user_id, contact_id, event_count, utm_source, referrer, landing_path").eq("session_id", sessionId).maybeSingle();
+      .from("analytics_sessions").select("session_id, user_id, contact_id, event_count, utm_source, referrer, landing_path, is_staff").eq("session_id", sessionId).maybeSingle();
 
     const userId = body?.user_id || null;
 
@@ -128,6 +147,7 @@ export async function POST(req: NextRequest) {
         user_agent: ua.slice(0, 400),
         device: deviceFrom(ua),
         is_bot: isBot,
+        is_staff: body?.staff === true || await isAdminUser(supabase, userId),
         event_count: events.length,
         last_seen_at: new Date().toISOString(),
       });
@@ -137,6 +157,8 @@ export async function POST(req: NextRequest) {
         event_count: (existing.data.event_count || 0) + events.length,
         user_id: existing.data.user_id || userId,   // ilk dolanı koru
       };
+      // Oturumun ortasında yönetici girişi yapıldıysa ziyaret yönetici sayılır
+      if (!existing.data.is_staff && (body?.staff === true || await isAdminUser(supabase, existing.data.user_id || userId))) upd.is_staff = true;
       // Giriş sayfası / geldiği site ilk kayıtta boş kaldıysa sonraki gönderimde doldur (2026-11-30)
       if (!existing.data.landing_path && body?.landing_path) upd.landing_path = body.landing_path;
       if (!existing.data.referrer && body?.referrer) upd.referrer = body.referrer;

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
 import { historyPoint } from "@/lib/server-health";
-import { isCrawlerSession, sessionSource } from "@/lib/traffic-source";
+import { isBotSession, sessionSource } from "@/lib/traffic-source";
 import { buildAnalysisPack, type PackSession } from "@/lib/analysis-pack";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
   const since = new Date(to.getTime() - days * 86400_000).toISOString();
   try {
     const [sess, evs, runs, errs, mails, orders, blocks] = await Promise.all([
-      all((f, t) => sb.from("analytics_sessions").select("session_id, started_at, user_id, ip, device, referrer, landing_path, utm_source, utm_medium, utm_campaign, is_bot")
+      all((f, t) => sb.from("analytics_sessions").select("session_id, started_at, user_id, ip, device, referrer, landing_path, utm_source, utm_medium, utm_campaign, is_bot, is_staff")
         .gte("started_at", since).order("started_at").range(f, t)),
       all((f, t) => sb.from("analytics_events").select("session_id, event_type, path, meta, created_at")
         .gte("created_at", since).order("created_at").range(f, t)),
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
       return {
         start: s.started_at, source: sessionSource(s), campaign: s.utm_campaign || null, device: s.device || null, ip: s.ip || null,
         landing: s.landing_path || null, member: s.user_id ? `üye-${String(s.user_id).slice(0, 4)}` : null,
-        admin: !!s.user_id && admins.has(s.user_id), bot: !!s.is_bot || isCrawlerSession(ev),
+        admin: !!s.is_staff || (!!s.user_id && admins.has(s.user_id)), bot: isBotSession(s, ev),
         events: ev.map((e) => ({ t: e.created_at, type: e.event_type, path: e.path, meta: e.meta })),
       };
     });

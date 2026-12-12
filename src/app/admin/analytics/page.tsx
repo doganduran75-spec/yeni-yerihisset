@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
 import NoResultSearches, { fetchNoResultSearches } from "@/components/admin/NoResultSearches";
-import { sessionSource, isCrawlerSession } from "@/lib/traffic-source";
+import { sessionSource, isBotSession } from "@/lib/traffic-source";
 import {
   Activity, Users, ShoppingCart, Ticket, Database, ChevronDown, ChevronRight,
   Globe, Loader2, MousePointerClick, Search, Footprints, Layers, CreditCard, Bot,
@@ -101,6 +101,7 @@ export default function AdminAnalyticsPage() {
   const [profiles, setProfiles] = useState<Record<string, any>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showBots, setShowBots] = useState(false);
+  const [showStaff, setShowStaff] = useState(false);
   const [noResultSearches, setNoResultSearches] = useState<{ term: string; count: number }[]>([]);
   // Dönem + ziyaretçi listesi süzgeci / sayfalama
   const [period, setPeriod] = useState<string>("7");
@@ -140,7 +141,7 @@ export default function AdminAnalyticsPage() {
         }
         setEventsBySession(grp);
         if (uids.length) {
-          const { data: pr } = await (supabase as any).from("profiles").select("id,first_name,last_name,email").in("id", uids);
+          const { data: pr } = await (supabase as any).from("profiles").select("id,first_name,last_name,email,role").in("id", uids);
           const map: Record<string, any> = {};
           for (const p of pr || []) map[p.id] = p;
           setProfiles(map);
@@ -154,11 +155,16 @@ export default function AdminAnalyticsPage() {
     })();
   }, [period]);
 
-  // Bot: tarayıcı kimliğinden (sunucu) ya da saniyede bir sayfa gezen hızlı tarayıcı (src/lib/traffic-source.ts)
-  const isBotS = (s: any) => !!s.is_bot || isCrawlerSession(eventsBySession[s.session_id] || []);
-  const humanSessions = useMemo(() => sessions.filter((s) => showBots || !isBotS(s)),
+  // Bot: tarayıcı kimliği (sunucu), Gmail denetimi / Tor çıkışı adresi ya da hızlı gezinti (src/lib/traffic-source.ts)
+  const isBotS = (s: any) => isBotSession(s, eventsBySession[s.session_id] || []);
+  // Yönetici: işaretli tarayıcı / yönetici girişi (analytics_sessions.is_staff) ya da rolü admin olan üye (kullanıcı 2026-12-12)
+  const isStaffS = (s: any) => !!s.is_staff || (!!s.user_id && profiles[s.user_id]?.role === "admin");
+  const staffCount = useMemo(() => sessions.filter((s) => isStaffS(s)).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sessions, showBots, eventsBySession]);
+    [sessions, profiles]);
+  const humanSessions = useMemo(() => sessions.filter((s) => (showBots || !isBotS(s)) && (showStaff || !isStaffS(s))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sessions, showBots, showStaff, eventsBySession, profiles]);
 
   // Özet
   const summary = useMemo(() => {
@@ -250,7 +256,7 @@ export default function AdminAnalyticsPage() {
   }, [humanSessions, eventsBySession, profiles, q, kind]);
   const pageCount = Math.max(1, Math.ceil(filteredSessions.length / PAGE_SIZE));
   const pageSessions = filteredSessions.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
-  useEffect(() => { setPage(0); }, [q, kind, showBots]);
+  useEffect(() => { setPage(0); }, [q, kind, showBots, showStaff]);
 
   async function exportExcel() {
     setExporting(true);
@@ -262,6 +268,7 @@ export default function AdminAnalyticsPage() {
       sheet([
         { Metrik: "Dönem", Değer: periodLabel },
         { Metrik: "Oturum", Değer: summary.total },
+        { Metrik: showStaff ? "Yönetici ziyareti (dahil)" : "Yönetici ziyareti (hariç tutuldu)", Değer: staffCount },
         { Metrik: "Üye girişli", Değer: summary.loggedIn },
         { Metrik: "Çerez: kabul / kısmi / red / seçim yok", Değer: `${summary.consent.accepted || 0} / ${summary.consent.custom || 0} / ${summary.consent.rejected || 0} / ${summary.consent.none || 0}` },
         { Metrik: "Sepete ekleme", Değer: summary.addToCart },
@@ -285,7 +292,7 @@ export default function AdminAnalyticsPage() {
           "Sepete ekleme": evs.filter((e) => e.event_type === "add_to_cart" || e.event_type === "quick_buy").length,
           "Satın alma": evs.filter((e) => e.event_type === "purchase").length,
           "Ciro (₺)": evs.filter((e) => e.event_type === "purchase").reduce((a, e) => a + Number(e.meta?.value || 0), 0),
-          Cihaz: s.device || "", IP: s.ip || (s.consent === "rejected" ? "(reddetti — silindi)" : ""), "Çerez seçimi": consentTxt(s.consent), Bot: isBotS(s) ? "evet" : "",
+          Cihaz: s.device || "", IP: s.ip || (s.consent === "rejected" ? "(reddetti — silindi)" : ""), "Çerez seçimi": consentTxt(s.consent), Bot: isBotS(s) ? "evet" : "", "Yönetici": isStaffS(s) ? "evet" : "",
         };
       }), "Ziyaretçiler");
       const steps: any[] = [];
@@ -432,9 +439,14 @@ export default function AdminAnalyticsPage() {
                   <CardTitle className="flex items-center gap-2 text-base"><Activity size={18} /> Ziyaretçiler ({filteredSessions.length})</CardTitle>
                   <CardDescription>Bir satıra tıkla → o ziyaretçinin adım adım yolculuğu.</CardDescription>
                 </div>
-                <button onClick={() => setShowBots((v) => !v)} className="text-xs font-bold text-slate-400 hover:text-slate-700 flex items-center gap-1">
-                  <Bot size={14} /> {showBots ? "Botları gizle" : "Botları göster"}
-                </button>
+                <div className="flex items-center gap-3">
+                  <button onClick={() => setShowStaff((v) => !v)} className="text-xs font-bold text-slate-400 hover:text-slate-700" title="Yönetici girişi olan tarayıcıların ziyaretleri (site kontrolü, deneme siparişi) — varsayılan olarak hiçbir sayıya girmez">
+                    {showStaff ? "Yöneticiyi gizle" : `Yöneticiyi göster${staffCount ? ` (${staffCount})` : ""}`}
+                  </button>
+                  <button onClick={() => setShowBots((v) => !v)} className="text-xs font-bold text-slate-400 hover:text-slate-700 flex items-center gap-1">
+                    <Bot size={14} /> {showBots ? "Botları gizle" : "Botları göster"}
+                  </button>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-1">

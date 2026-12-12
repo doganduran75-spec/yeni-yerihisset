@@ -1,0 +1,37 @@
+// İSTATİSTİKTE BOT + YÖNETİCİ AYIKLAMA (kullanıcı 2026-12-12: iş listesi c-analiz-bot-ayikla + "istatistiklerde admin'i de
+// ayıklamak ne kadar doğru düşün"). Gmail'in bağlantı denetimi / görsel vekili (Google adresleri) ve Tor çıkış bloklarından
+// gelen ziyaretler bot; 1 dakikadan kısa sürede 12+ sayfa bot. Yönetici ziyareti silinmez, işaretlenir (is_staff):
+// istatistik varsayılan olarak ayıklar ("Yöneticiyi göster"), panel (/admin) sayfaları hiç kaydedilmez.
+import { readFileSync } from "node:fs";
+
+const rd = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+export default {
+  name: "İstatistik: Gmail / Tor botları + yönetici ayıklama",
+  async run(t) {
+    await t.part("Kural", async () => {
+      let m = null;
+      try { m = await import(new URL("../../src/lib/traffic-source.ts", import.meta.url)); } catch { /* eski Node */ }
+      if (!m) { t.add("warn", "Kural denenemedi", "Node TS yükleyemedi"); return; }
+      const ipCases = [["66.102.8.1", true], ["172.253.5.9", true], ["173.194.3.3", true], ["185.220.101.4", true], ["88.230.1.1", false], ["78.180.10.10", false], [null, false]];
+      const badIp = ipCases.filter(([ip, want]) => m.isBotIp(ip) !== want).map(([ip, want]) => `${ip} → ${!want}`);
+      t.add(badIp.length ? "fail" : "ok", "Gmail denetimi / Tor çıkışı adresleri bot, Türk ev / mobil adresleri değil", badIp.join(" · "));
+      const ev = (n, gap) => Array.from({ length: n }, (_, i) => ({ event_type: "page_view", created_at: new Date(1e12 + i * gap).toISOString() }));
+      t.add(m.isCrawlerSession(ev(14, 4000)) && !m.isCrawlerSession(ev(11, 4000)) && !m.isCrawlerSession(ev(14, 30000)) ? "ok" : "fail",
+        "1 dakikadan kısa sürede 12+ sayfa bot; normal gezinti değil");
+      t.add(m.isBotSession({ ip: "66.102.1.1" }, []) && m.isBotSession({ is_bot: true }, []) && !m.isBotSession({ ip: "88.230.1.1" }, ev(5, 20000)) ? "ok" : "fail",
+        "Oturum bot kuralı tek yerde (tarayıcı kimliği + adres + hızlı gezinti)");
+    });
+    await t.part("Kod", async () => {
+      const track = rd("src/lib/track.ts"), api = rd("src/app/api/track/route.ts"), an = rd("src/app/admin/analytics/page.tsx"), pack = rd("src/app/api/admin/analysis-pack/route.ts");
+      t.add(/if \(isAdminPath\(location\.pathname\)\) return;/.test(track) && /e\.path\.startsWith\("\/admin\/"\)/.test(api) ? "ok" : "fail",
+        "Yönetici paneli sayfaları ziyaret olarak kaydedilmez");
+      t.add(/staff: isStaff\(\) \|\| undefined/.test(track) && /markStaffIfAdmin/.test(rd("src/components/VisitTracker.tsx"))
+        && /is_staff: body\?\.staff === true \|\| await isAdminUser\(supabase, userId\)/.test(api) ? "ok" : "fail",
+        "Yönetici girişi olan tarayıcının ziyaretleri işaretlenir (çıkış yapınca da)");
+      t.add(/showStaff \|\| !isStaffS\(s\)/.test(an) && /Yöneticiyi göster/.test(an) && /admin: !!s\.is_staff/.test(pack) ? "ok" : "fail",
+        "İstatistik + analiz paketi yöneticiyi varsayılan olarak ayıklar");
+      t.add(/isBotIp\(clientIp\(req\)\)/.test(api) ? "ok" : "fail", "Kayıtta bot adresi işaretlenir");
+    });
+  },
+};

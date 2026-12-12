@@ -43,9 +43,43 @@ export function sessionSource(s: SessionLike): string {
   return "doğrudan";
 }
 
-/** Saniyede bir sayfadan hızlı gezen (8+ sayfa) oturum: insan değil, tarayıcı/robot (Tor çıkışlı tarayıcılar UA'sını gizliyor). */
+/** Hızlı gezen oturum: insan değil, tarayıcı/robot (Tor çıkışlı tarayıcılar UA'sını gizliyor).
+ *  8+ sayfa ve sayfa başı 1,2 sn'den kısa YA DA 1 dakikadan kısa sürede 12+ sayfa (2026-12-12: 18–20 sayfa "0 dk"). */
 export function isCrawlerSession(evs: EventLike[]): boolean {
   const t = evs.filter((e) => e.event_type === "page_view" && e.created_at).map((e) => Date.parse(String(e.created_at))).filter(Number.isFinite).sort((a, b) => a - b);
   if (t.length < 8) return false;
-  return (t[t.length - 1] - t[0]) / (t.length - 1) < 1200;
+  const span = t[t.length - 1] - t[0];
+  if (t.length >= 12 && span < 60_000) return true;
+  return span / (t.length - 1) < 1200;
+}
+
+// BOT ADRESLERİ (kullanıcı 2026-12-12, iş listesi c-analiz-bot-ayikla): teslim e-postasındaki bağlantıyı Gmail'in güvenlik
+// denetimi / görsel vekili Google adreslerinden açıyor (66.102.x, 172.253.x, 173.194.x …) ve ziyaret insan sayılıyordu;
+// yalnız Tor çıkışı olarak işletilen bloklardan gelen masaüstü tarayıcılar 18–20 sayfa / 0 dk gezip /account + hukuki
+// sayfaları tarıyordu. Kabaca: Google'ın e-posta / tarama blokları + bilinen Tor çıkış blokları.
+const BOT_NETS: [string, number][] = [
+  // Google (Gmail bağlantı denetimi, görsel vekili, Googlebot)
+  ["66.102.0.0", 20], ["66.249.64.0", 19], ["64.233.160.0", 19], ["72.14.192.0", 18], ["74.125.0.0", 16],
+  ["108.177.0.0", 17], ["172.253.0.0", 16], ["173.194.0.0", 16], ["209.85.128.0", 17],
+  // Tor çıkışlarına ayrılmış bloklar (Zwiebelfreunde, Applied Privacy, Emerald Onion …)
+  ["185.220.100.0", 22], ["109.70.100.0", 24], ["23.129.64.0", 24], ["204.8.96.0", 24],
+];
+function ip4(ip: string): number | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip.trim().replace(/^::ffff:/i, ""));
+  if (!m) return null;
+  const p = m.slice(1).map(Number);
+  if (p.some((x) => x > 255)) return null;
+  return ((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3];
+}
+const BOT_RANGES = BOT_NETS.map(([net, bits]) => ({ base: ip4(net)!, mask: bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0 }));
+/** IP, Google'ın e-posta / tarama bloklarında ya da bilinen bir Tor çıkış bloğunda mı? */
+export function isBotIp(ip: string | null | undefined): boolean {
+  const n = ip ? ip4(String(ip)) : null;
+  if (n == null) return false;
+  return BOT_RANGES.some((r) => ((n & r.mask) >>> 0) === r.base);
+}
+
+/** Oturum bot mu? Tarayıcı kimliği (sunucu is_bot) + bot adresi + hızlı gezinti — istatistik, analiz paketi aynı kural. */
+export function isBotSession(s: { is_bot?: boolean | null; ip?: string | null }, evs: EventLike[]): boolean {
+  return !!s.is_bot || isBotIp(s.ip) || isCrawlerSession(evs);
 }

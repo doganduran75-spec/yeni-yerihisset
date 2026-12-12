@@ -37,7 +37,7 @@ export default {
           "Saniyede bir sayfa gezen 8+ sayfalık oturum bot sayılır; normal gezinti sayılmaz");
       } else t.add("warn", "Kural denenemedi", "Node TS yükleyemedi");
       const an = rd("src/app/admin/analytics/page.tsx");
-      t.add(/const src = sessionSource\(s\);/.test(an) && /Kaynak: sessionSource\(s\)/.test(an) && /isCrawlerSession\(eventsBySession/.test(an)
+      t.add(/const src = sessionSource\(s\);/.test(an) && /Kaynak: sessionSource\(s\)/.test(an) && /isBotSession\(s, eventsBySession/.test(an)
         && /Bot: isBotS\(s\)/.test(an) && /sessionSource\(s\)/.test(rd("src/components/admin/MemberJourney.tsx")) ? "ok" : "fail",
         "İstatistik ekranı + Excel + üye yolculuğu bu etiketi kullanır");
     });

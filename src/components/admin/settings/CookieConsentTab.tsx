@@ -27,7 +27,7 @@ export default function CookieConsentTab() {
     const d = await r.json().catch(() => ({}));
     setStrict(d?.settings?.cookie_consent_strict === true);
     const since = new Date(Date.now() - 30 * 86400000).toISOString();
-    const count = async (f: (q: any) => any) => (await f((supabase as any).from("analytics_sessions").select("session_id", { count: "exact", head: true }).eq("is_bot", false).gte("started_at", since))).count || 0;
+    const count = async (f: (q: any) => any) => (await f((supabase as any).from("analytics_sessions").select("session_id", { count: "exact", head: true }).eq("is_bot", false).eq("is_staff", false).gte("started_at", since))).count || 0;
     const [accepted, rejected, custom, none, anon] = await Promise.all([
       count((q) => q.eq("consent", "accepted")),
       count((q) => q.eq("consent", "rejected")),
