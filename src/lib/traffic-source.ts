@@ -3,7 +3,7 @@
 // Instagram'dan gelenler de "doğrudan" görünüyordu. Kaynak artık utm → reklam parametresi → geldiği site sırasıyla
 // bulunur; sitenin kendi adresi "doğrudan" sayılır. Saf fonksiyonlar (import yok; regresyon Node'da doğrudan yükler).
 
-type SessionLike = { utm_source?: string | null; referrer?: string | null; landing_path?: string | null };
+type SessionLike = { utm_source?: string | null; utm_medium?: string | null; referrer?: string | null; landing_path?: string | null };
 type EventLike = { event_type?: string | null; created_at?: string | null };
 
 // "google-ads": Google Ads kampanyalarının URL son eki (kullanıcı 2026-12-03: eski Maks. Performans ile yeni bot Arama
@@ -29,6 +29,9 @@ function refLabel(raw: string): string {
 /** Oturumun kaynağı: "Google reklam", "Google arama", "Instagram", "ChatGPT", … ya da "doğrudan". */
 export function sessionSource(s: SessionLike): string {
   const utm = String(s.utm_source || "").trim();
+  // Ücretli Google (utm_source=google + utm_medium=cpc) da "Google reklam" (kullanıcı 2026-12-12, ziyaretçi analizi madde 2:
+  // arama-bot reklamının adresinde de etiket vardı → aynı reklam "Google · arama-bot" ve "Google reklam · arama-bot" diye bölünüyordu)
+  if (utm.toLowerCase() === "google" && /^(cpc|ppc|paid|paidsearch|paid_search)$/i.test(String(s.utm_medium || "").trim())) return "Google reklam";
   if (utm) return UTM_NAMES[utm.toLowerCase()] || utm;
   const lp = String(s.landing_path || "");
   const q = lp.includes("?") ? lp.slice(lp.indexOf("?")) : "";

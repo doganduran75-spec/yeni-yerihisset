@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
   const since = new Date(to.getTime() - days * 86400_000).toISOString();
   try {
     const [sess, evs, runs, errs, mails, orders, blocks] = await Promise.all([
-      all((f, t) => sb.from("analytics_sessions").select("session_id, started_at, user_id, ip, device, referrer, landing_path, utm_source, utm_campaign, is_bot")
+      all((f, t) => sb.from("analytics_sessions").select("session_id, started_at, user_id, ip, device, referrer, landing_path, utm_source, utm_medium, utm_campaign, is_bot")
         .gte("started_at", since).order("started_at").range(f, t)),
       all((f, t) => sb.from("analytics_events").select("session_id, event_type, path, meta, created_at")
         .gte("created_at", since).order("created_at").range(f, t)),

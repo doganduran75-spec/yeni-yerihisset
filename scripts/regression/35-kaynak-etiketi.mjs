@@ -26,6 +26,9 @@ export default {
           [{ utm_source: "chatgpt.com", landing_path: "/?utm_source=chatgpt.com" }, "ChatGPT"],
           // Google Ads URL son eki (2026-12-03): kampanyalar ayrı görünür, kaynak yine "Google reklam"
           [{ utm_source: "google-ads", utm_campaign: "arama-bot", landing_path: "/kategori/bot?utm_source=google-ads&gclid=x" }, "Google reklam"],
+          // Reklam adresinde de etiket (google + cpc, 2026-12-12): aynı reklam iki satıra bölünmez
+          [{ utm_source: "google", utm_medium: "cpc", utm_campaign: "arama-bot" }, "Google reklam"],
+          [{ utm_source: "google", utm_medium: "organic" }, "Google"],
         ];
         const bad = cases.filter(([s, want]) => S(s) !== want).map(([s, want]) => `${JSON.stringify(s)} → ${S(s)} (beklenen ${want})`);
         t.add(bad.length ? "fail" : "ok", "Kaynak: reklam / Google ürün listesi / Google arama / Instagram / site içi doğru ayrılır", bad.join(" · "));
