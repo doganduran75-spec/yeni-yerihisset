@@ -12,8 +12,11 @@ export default {
   async run(t) {
     await t.part("Kod", async () => {
       const g = rd("src/lib/gmc-items.ts");
-      t.add(/return items\.filter\(\(it\) => Number\.isFinite\(it\.price\) && it\.price > 0\);/.test(g) ? "ok" : "fail",
+      t.add(/return items\.filter\(\(it\) => Number\.isFinite\(it\.price\) && it\.price > 0 && \(it\.salePrice == null \|\| it\.salePrice > 0\)\);/.test(g) ? "ok" : "fail",
         "Besleme fiyatı boş / 0 olan kalemi göndermez (Google'da \"fiyat eksik\" onaylanmama olmaz)");
+      const reg = rd("scripts/regression.mjs");
+      t.add(/count\(\*\) FILTER \(WHERE coalesce\(v\.price, 0\) > 0\) AS np/.test(reg) && /Fiyatı boş aktif kalem/.test(reg) ? "ok" : "fail",
+        "Deploy testi besleme sayımında fiyatsız kalemi saymaz, adıyla uyarır");
       t.add(/realPrice/.test(rd("src/lib/order-pricing.ts")) && /fiyat bulunamadı/.test(rd("src/lib/order-pricing.ts")) ? "ok" : "fail",
         "Sitede fiyatsız kalem satılmıyor (besleme ile tutarlı)");
     });

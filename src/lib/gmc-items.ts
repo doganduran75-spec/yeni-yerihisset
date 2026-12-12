@@ -154,5 +154,5 @@ export async function buildGmcItems(sb: Sb, opts: { productIds?: string[]; setti
   // Fiyatı boş / 0 olan kalem gönderilmez (kullanıcı 2026-12-12, Merchant Center: 3 kalem "Ürün fiyatı eksik / geçersiz" →
   // onaylanmadı). Boş fiyat Number(null) = 0 diye yazılıyordu; sitede de bu kalem satılamaz (sipariş "fiyat bulunamadı" der).
   // Panelde fiyat girilince bir sonraki beslemede kendiliğinden geri gelir.
-  return items.filter((it) => Number.isFinite(it.price) && it.price > 0);
+  return items.filter((it) => Number.isFinite(it.price) && it.price > 0 && (it.salePrice == null || it.salePrice > 0)); // indirimli ama satış fiyatı 0 olan da
 }

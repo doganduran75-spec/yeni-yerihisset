@@ -522,13 +522,19 @@ async function main() {
       nos.status === 401 ? add("ok", "Besleme gizli anahtarsız açılmıyor") : add("fail", "Besleme gizli anahtarsız açılıyor", `HTTP ${nos.status}`);
     }
     const items = f.text.split("<item>").slice(1);
-    const want = num(`SELECT coalesce(sum(CASE WHEN p.has_variants AND n > 0 THEN n ELSE 1 END), 0) FROM public.products p
-      CROSS JOIN LATERAL (SELECT count(*) AS n FROM public.product_variants v WHERE v.product_id = p.id AND v.is_active) c WHERE p.is_active`);
+    // Fiyatı boş / 0 kalem beslemeye gitmez (src/lib/gmc-items.ts, 2026-12-12) → sayıma da girmez; varsa adıyla uyarılır
+    const want = num(`SELECT coalesce(sum(CASE WHEN p.has_variants AND n > 0 THEN np ELSE (CASE WHEN coalesce(p.price, 0) > 0 THEN 1 ELSE 0 END) END), 0) FROM public.products p
+      CROSS JOIN LATERAL (SELECT count(*) AS n, count(*) FILTER (WHERE coalesce(v.price, 0) > 0) AS np FROM public.product_variants v WHERE v.product_id = p.id AND v.is_active) c WHERE p.is_active`);
     items.length === want ? add("ok", "Beslemedeki ürün sayısı", `${want}`) : add("fail", "Besleme ürün sayısı tutmuyor", `beslemede ${items.length}, veritabanında ${want} aktif ürün/numara`);
+    const noPrice = sql(`SELECT p.title, coalesce(o.value, '') FROM public.products p JOIN public.product_variants v ON v.product_id = p.id AND v.is_active
+      LEFT JOIN public.variant_options o ON o.id = v.variant_option_id WHERE p.is_active AND p.has_variants AND coalesce(v.price, 0) <= 0
+      UNION ALL SELECT p.title, '' FROM public.products p WHERE p.is_active AND NOT p.has_variants AND coalesce(p.price, 0) <= 0 LIMIT 10`);
+    noPrice.length ? add("warn", "Fiyatı boş aktif kalem (satılamaz, beslemeye gitmez)", noPrice.map((r) => `${r[0]}${r[1] ? " #" + r[1] : ""}`).join(" · ") + " — Panel › Fiyatlar'dan fiyat gir ya da numarayı kapat")
+      : add("ok", "Fiyatı boş aktif kalem yok");
     const noGroup = items.filter((i) => !i.includes("<g:item_group_id>")).length;
     noGroup ? add("fail", "Beslemede grup kimliği eksik", `${noGroup} ürün — Meta Pixel olaylarıyla eşleşmez`) : add("ok", "Tüm ürünlerde grup kimliği (Pixel eşleşmesi)");
     /<g:description>[^<]*<[a-z]/i.test(f.text) ? add("warn", "Besleme açıklamasında HTML kaldı") : add("ok", "Açıklamalar düz metin");
-    const sized = num("SELECT count(*) FROM public.product_variants v JOIN public.products p ON p.id = v.product_id JOIN public.variant_options o ON o.id = v.variant_option_id JOIN public.variant_groups g ON g.id = o.group_id WHERE p.is_active AND v.is_active AND g.name ~* '(numara|beden)'");
+    const sized = num("SELECT count(*) FROM public.product_variants v JOIN public.products p ON p.id = v.product_id JOIN public.variant_options o ON o.id = v.variant_option_id JOIN public.variant_groups g ON g.id = o.group_id WHERE p.is_active AND v.is_active AND coalesce(v.price, 0) > 0 AND g.name ~* '(numara|beden)'");
     const sizeTags = (f.text.match(/<g:size>/g) || []).length;
     sized && sizeTags < sized ? add("fail", "Numara beslemeye 'size' olarak gitmiyor", `${sizeTags}/${sized}`) : add("ok", "Numaralar 'size' alanında", `${sizeTags}`);
     // Fiyat: örnek bir numaranın beslemedeki satış fiyatı = veritabanı fiyatı
