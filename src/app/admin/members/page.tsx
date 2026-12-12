@@ -173,10 +173,35 @@ export default function MembersPage() {
     try {
       const { data, error } = await (supabase as any).rpc("admin_delete_members", { p_ids: ids });
       if (error) throw error;
-      const sk = ((data?.skipped as any[]) || []);
+      let sk = ((data?.skipped as any[]) || []);
+      // Siparişi olan hesap sert silinmez (sipariş / fatura saklanır) → kapatma önerilir (kullanıcı 2026-12-12):
+      // müşterinin "hesabımı sil"iyle aynı — kişisel bilgiler silinir, siparişler kalır, e-posta gitmez (/api/admin/members/close)
+      const withOrders = sk.filter((x) => x.reason === "siparişi var");
+      let closed = 0;
+      if (withOrders.length) {
+        const close = await siteConfirm({
+          title: `Siparişi olan ${withOrders.length} hesap kapatılsın mı?`,
+          message: `${withOrders.slice(0, 5).map((x) => x.email).join(", ")}${withOrders.length > 5 ? " …" : ""}\n\nSiparişi olan hesap silinemez (sipariş ve fatura kayıtları saklanır). Kapatınca: ad, telefon, e-posta ve adresler silinir, giriş kapanır, bir daha e-posta gitmez; siparişler kalır. Geri alınamaz.`,
+          confirmText: "Hesabı kapat", tone: "danger",
+        });
+        if (close) {
+          // Seçilenlerin hepsi gönderilir: silinenler artık yok, yönetici hesabını uç kendisi atlar → kalan = siparişi olanlar
+          const closeIds = ids;
+          const { data: { session } } = await supabase.auth.getSession();
+          const res = await fetch("/api/admin/members/close", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+            body: JSON.stringify({ ids: closeIds }),
+          });
+          const cj = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(cj?.error || "Hesap kapatılamadı");
+          closed = Number(cj?.closed || 0);
+          sk = [...sk.filter((x) => x.reason !== "siparişi var"), ...((cj?.skipped as any[]) || []).filter((x: any) => x.reason !== "yönetici hesabı")];
+        }
+      }
       siteAlert({
         title: "Silme tamam",
-        message: `${data?.deleted ?? 0} hesap silindi.${sk.length ? `\nSilinmeyen ${sk.length}: ${sk.slice(0, 5).map((x) => `${x.email} (${x.reason})`).join(", ")}` : ""}`,
+        message: `${data?.deleted ?? 0} hesap silindi.${closed ? ` ${closed} hesap kapatıldı (siparişleri duruyor).` : ""}${sk.length ? `\nSilinmeyen ${sk.length}: ${sk.slice(0, 5).map((x) => `${x.email} (${x.reason})`).join(", ")}` : ""}`,
         tone: sk.length ? "danger" : "success",
       });
       setSel(new Set());
