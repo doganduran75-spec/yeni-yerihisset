@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useCartStore } from "@/store/useCartStore";
 import { trackPurchase } from "@/lib/analytics";
 import { useCooldown } from "@/lib/use-cooldown";
+import ConsentOffer from "@/components/consent/ConsentOffer";
 
 type Summary = {
   orderNumber: number | null;
@@ -30,6 +31,7 @@ type Summary = {
   bankInfo: string | null;
   contactEmail: string | null;
   items: { id: string; title: string; variant_name: string; price: number; quantity: number }[];
+  marketingConsent?: boolean;
 };
 
 function SiparisTamamInner() {
@@ -203,6 +205,12 @@ function SiparisTamamInner() {
               )}
             </div>
           </div>
+        )}
+
+        {/* İzin: müşterinin en mutlu anı (2026-12-12) — misafir de verebilir (sunucu siparişin son 2 saatte verildiğine bakar) */}
+        {s && s.marketingConsent === false && orderId && (
+          <ConsentOffer src="order_done" orderId={orderId} known={false}
+            title="Yeni modelleri ve fırsatları ilk sen duy" />
         )}
 
         <div className="flex flex-col gap-3">

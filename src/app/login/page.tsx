@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { trAuthError } from "@/lib/auth-errors";
 import { useBotTrap } from "@/components/BotTrap";
 import { useCooldown } from "@/lib/use-cooldown";
+import { ConsentCheckbox } from "@/components/consent/ConsentOffer";
 
 export default function LoginPage() {
   return (
@@ -417,10 +418,7 @@ function LoginForm() {
                   <span><Link href="/uyelik-sozlesmesi" target="_blank" className="font-bold text-olive-600 underline">Üyelik Sözleşmesi</Link>’ni okudum, kabul ediyorum.<span className="text-red-500 font-bold"> *</span></span>
                 </label>
                 {termsError && !termsOk && <p role="alert" className="text-xs font-bold text-red-600 pl-7 -mt-1">Üye olmak için bu kutuyu işaretleyin.</p>}
-                <label className="flex items-start gap-2.5 text-[13px] text-slate-600 leading-relaxed cursor-pointer select-none">
-                  <input type="checkbox" checked={marketingOk} onChange={(e) => setMarketingOk(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-olive-600" />
-                  <span>Kampanya ve indirimlerden e-posta ile haberdar olmak istiyorum. <span className="text-slate-400">(isteğe bağlı)</span></span>
-                </label>
+                <ConsentCheckbox checked={marketingOk} onChange={setMarketingOk} />
                 <p className="text-xs text-slate-500 leading-relaxed">Kişisel verilerinizin işlenmesine ilişkin ayrıntılara <Link href="/kvkk" target="_blank" className="font-bold text-olive-600 underline">Aydınlatma Metni</Link>’nden ulaşabilirsiniz.</p>
               </div>
             )}

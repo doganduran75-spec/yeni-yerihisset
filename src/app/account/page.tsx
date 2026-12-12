@@ -54,6 +54,7 @@ import { siteAlert, siteConfirm } from "@/components/ui/site-dialog";
 import { trAuthError } from "@/lib/auth-errors";
 import VerifyEmailNotice from "@/components/VerifyEmailNotice";
 import MarketingConsentToggle from "@/components/account/MarketingConsentToggle";
+import ConsentOffer from "@/components/consent/ConsentOffer";
 import { customerCancelCheck } from "@/lib/customer-cancel-rule";
 import { isValidTckn, taxIdLabel } from "@/lib/tax-id";
 import { REVIEW_IMAGE_MAX_BYTES } from "@/lib/review-images";
@@ -722,10 +723,13 @@ function AccountPageInner() {
         {/* Tek akordiyon — üst menü kutusu yok, her bölüm katlanır */}
         <div className="max-w-3xl mx-auto flex flex-col gap-4">
           <VerifyEmailNotice className="order-first" onState={setMemberState} />
+          {/* İzni olmayana en üstte kart (2026-12-12; eski kutu en dipte, şifre ile "Hesabı kapat" arasındaydı — kimse görmüyordu) */}
+          <ConsentOffer src="account_card" className="order-first" />
 
             {/* ── Kuponlarım ── */}
             <AccSection title="Kuponlarım" icon={Ticket} color={ACC_COLORS.coupons} isOpen={openSection === "coupons"} onToggle={() => setOpenSection(openSection === "coupons" ? null : "coupons")} className="order-2">
                 <p className="text-sm text-slate-500 -mt-1">Size tanımlı indirim kuponları burada görünür ve ödeme sırasında kullanılabilir.</p>
+                {userCoupons.length > 0 && <ConsentOffer src="coupons" compact />}
 
                 {/* Yakında sona erecek uyarıları */}
                 {(() => {

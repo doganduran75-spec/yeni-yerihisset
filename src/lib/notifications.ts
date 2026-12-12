@@ -535,7 +535,7 @@ export async function sendOrderNotification(
   if (uid && trigger === "order_placed" && profile && profile.marketing_consent === false) {
     bodyHtml += `
     <p style="margin:18px 0 0;font-size:13px;color:#64748b;line-height:1.5">Kampanya ve indirimlerden ilk sen haberdar olmak ister misin?
-      <a href="${consentUrl(uid)}" style="color:#4d7c0f;font-weight:700">Evet, kampanya e-postası almak istiyorum</a></p>`;
+      <a href="${consentUrl(uid, false, "order_email")}" style="color:#4d7c0f;font-weight:700">Evet, kampanya e-postası almak istiyorum</a></p>`;
   }
 
   // --- Push bildirimi ---

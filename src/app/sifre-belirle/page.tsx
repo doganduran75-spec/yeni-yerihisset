@@ -9,6 +9,7 @@ import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowRight } from "lucide
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
+import { ConsentCheckbox } from "@/components/consent/ConsentOffer";
 
 /**
  * Şifre belirleme / sıfırlama sayfası.
@@ -115,7 +116,7 @@ export default function SetPasswordPage() {
         await fetch("/api/marketing-consent", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-          body: JSON.stringify({ granted: true }),
+          body: JSON.stringify({ granted: true, src: "set_password" }),
         }).catch(() => {});
       }
       setDone(true);
@@ -202,10 +203,7 @@ export default function SetPasswordPage() {
               </div>
 
               {!hasConsent && (
-                <label className="flex items-start gap-2.5 text-xs text-slate-600 leading-relaxed cursor-pointer px-1" data-consent-box>
-                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 accent-olive-600 shrink-0" />
-                  <span>Kuponlarımın bitmesine yakın hatırlatılsın; kampanya ve yeniliklerden e-postayla haberdar olayım. (İstediğin zaman çıkabilirsin.)</span>
-                </label>
+                <ConsentCheckbox checked={consent} onChange={setConsent} />
               )}
 
               {error && (

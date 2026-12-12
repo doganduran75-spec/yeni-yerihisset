@@ -18,6 +18,7 @@ import { supabase } from "@/lib/supabase";
 import { trackCouponApply } from "@/lib/analytics";
 import { amountToFreeShipping } from "@/lib/shipping-fee";
 import CheckoutStepper from "@/components/CheckoutStepper";
+import ConsentOffer from "@/components/consent/ConsentOffer";
 
 // ── Varyant Seçici Modal ─────────────────────────────────────────────────────
 function GiftVariantModal({
@@ -411,6 +412,8 @@ function CouponSection({
           </div>
         )}
       </div>
+      {/* Kuponu olan üyeye: "bitmeden hatırlatalım mı?" (2026-12-12 izin artırma) — izni olana görünmez */}
+      {loggedIn && userCoupons.length > 0 && <ConsentOffer src="cart" compact />}
     </div>
   );
 }

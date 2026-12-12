@@ -44,6 +44,7 @@ import { getAdContext } from "@/lib/ad-context";
 import { reportClientError } from "@/lib/report-error";
 import { taxIdLabel } from "@/lib/tax-id";
 import { ADDRESS_NOTE_MAX } from "@/lib/address-note";
+import { ConsentCheckbox } from "@/components/consent/ConsentOffer";
 
 // iyzico banka red kodu → müşteriye sabit açıklama (adresteki serbest metin gösterilmez; bilinmeyen kod → açıklama yok)
 const BANK_DECLINE_TEXT: Record<string, string> = {
@@ -705,10 +706,7 @@ export default function CheckoutPage() {
                         <p role="alert" className="text-xs font-bold text-red-600 pl-7 -mt-1">Siparişi tamamlamak için bu kutuyu işaretleyin.</p>
                       )}
                       {!marketingAlready && (
-                        <label className="flex items-start gap-2.5 text-[13px] text-slate-600 leading-relaxed cursor-pointer select-none">
-                          <input type="checkbox" checked={marketingOptIn} onChange={(e) => setMarketingOptIn(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-olive-600" />
-                          <span>Kampanya ve indirimlerden e-posta ile haberdar olmak istiyorum. <span className="text-slate-400">(isteğe bağlı)</span></span>
-                        </label>
+                        <ConsentCheckbox checked={marketingOptIn} onChange={setMarketingOptIn} />
                       )}
                     </div>
                     <Button

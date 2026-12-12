@@ -22,6 +22,15 @@ export type PackInput = {
   emails: { t: string; kind: string; status: string }[];
   orders: { t: string; number: string | null; channel: string | null; status: string | null; payment: string | null; total: number }[];
   botBlocks: { t: string; endpoint: string }[];
+  /** Kampanya izni (2026-12-12, izin artırma — 10 gün sonra karşılaştırma): şu anki toplam + dönem içi değişiklikler kaynağıyla */
+  consent?: { granted: number; members: number; log: { t: string; granted: boolean; source: string }[] };
+};
+
+// İzin kaynağı → ekran adı (src/lib/marketing-consent.ts ConsentSource)
+const CONSENT_SRC: Record<string, string> = {
+  signup: "kayıt", checkout: "ödeme", set_password: "şifre belirleme", account: "Hesabım (alttaki kutu)", account_card: "Hesabım kartı",
+  coupons: "Kuponlarım", cart: "sepet", order_done: "sipariş tamam", welcome_email: "hoş geldin e-postası", order_email: "sipariş e-postası",
+  email_link: "e-posta bağlantısı", admin: "panel",
 };
 
 // Türkiye UTC+3 (2016'dan beri yaz saati yok) — sunucu / tarayıcı saat diliminden bağımsız
@@ -168,6 +177,14 @@ export function buildAnalysisPack(d: PackInput): string {
   const botIps = new Map<string, number>();
   for (const s of bots) botIps.set(maskIp(s.ip), (botIps.get(maskIp(s.ip)) || 0) + 1);
   L.push(`Bot oturumları (${bots.length}) IP bloğuna göre: ${[...botIps.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([ip, n]) => `${ip} ×${n}`).join(", ") || "—"}`);
+
+  // Kampanya izni: toplam + dönemde kaynağa göre verilen / geri alınan
+  if (d.consent) {
+    const c = d.consent, give = new Map<string, number>(), take = new Map<string, number>();
+    for (const r of c.log) { const m = r.granted ? give : take; const k = CONSENT_SRC[r.source] || r.source; m.set(k, (m.get(k) || 0) + 1); }
+    const fmt = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(" · ") || "—";
+    L.push(`Kampanya izni: şu an ${c.granted} / ${c.members} üye (%${c.members ? Math.round((c.granted * 100) / c.members) : 0}) · dönemde verilen ${[...give.values()].reduce((a, b) => a + b, 0)} (${fmt(give)}) · geri alınan ${[...take.values()].reduce((a, b) => a + b, 0)} (${fmt(take)})`);
+  }
 
   // ── 5. Ne arandı / nelere bakıldı ──
   const cnt = (f: (e: PackEvent) => string | null) => { const m = new Map<string, number>(); for (const e of evAll) { const k = f(e); if (k) m.set(k, (m.get(k) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1]); };

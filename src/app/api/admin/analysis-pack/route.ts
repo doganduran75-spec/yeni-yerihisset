@@ -44,6 +44,12 @@ export async function GET(req: NextRequest) {
       all((f, t) => sb.from("orders").select("created_at, order_number, channel, status, payment_status, total_amount, user_id").gte("created_at", since).order("created_at").range(f, t)),
       all((f, t) => sb.from("bot_blocks").select("created_at, endpoint").gte("created_at", since).order("created_at").range(f, t)).catch(() => []),
     ]);
+    // Kampanya izni (2026-12-12): toplam izinli / üye + dönemdeki değişiklikler (kaynağıyla)
+    const [cg, cm, clog] = await Promise.all([
+      sb.from("profiles").select("id", { count: "exact", head: true }).eq("marketing_consent", true).is("deleted_at", null),
+      sb.from("profiles").select("id", { count: "exact", head: true }).is("deleted_at", null),
+      all((f, t) => sb.from("marketing_consent_log").select("created_at, granted, source").gte("created_at", since).order("created_at").range(f, t)).catch(() => []),
+    ]);
 
     // Regresyon test üyeleri (…@yerihisset.test): paket deploy testi sürerken indirilirse test siparişleri listeye düşüyordu
     // (2026-12-12 20:29–20:32, 40 sipariş — test bitince silinir). Onların siparişleri sayılmaz.
@@ -75,6 +81,7 @@ export async function GET(req: NextRequest) {
       emails: mails.map((m) => ({ t: m.sent_at || m.created_at, kind: m.kind || "campaign", status: m.status })),
       orders: orders.filter((o) => !testIds.has(o.user_id)).map((o) => ({ t: o.created_at, number: o.order_number, channel: o.channel, status: o.status, payment: o.payment_status, total: Number(o.total_amount || 0) })),
       botBlocks: blocks.map((b) => ({ t: b.created_at, endpoint: b.endpoint })),
+      consent: { granted: cg.count ?? 0, members: cm.count ?? 0, log: (clog as any[]).map((r) => ({ t: r.created_at, granted: !!r.granted, source: String(r.source || "") })) },
     });
     return new NextResponse(text, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e: any) {

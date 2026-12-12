@@ -12,6 +12,7 @@ import { campaignEmailHtml, scopeText, type CampaignCoupon } from "@/lib/crm-cam
 import { generateCouponCode } from "@/lib/coupon-code";
 import { buildEmailDocument } from "@/lib/notifications";
 import { WELCOME_COUPON, WELCOME_KIND, WELCOME_SOURCES, welcomeBodyHtml, welcomeSlug, welcomeSubject, welcomeUrl, type WelcomeSource } from "@/lib/welcome-legacy";
+import { consentUrl } from "@/lib/marketing-consent";
 
 const uuids = (v: unknown) => (Array.isArray(v) ? v.map(String).filter((s) => /^[0-9a-f-]{36}$/i.test(s)) : []);
 const int = (v: unknown) => (v === null || v === undefined || v === "" ? null : Math.max(0, Math.floor(Number(v))) || null);
@@ -139,7 +140,8 @@ export async function POST(req: NextRequest) {
         : [{ consent: false, label: "[DENEME · izinsiz] " }, { consent: true, label: "[DENEME · izinli] " }];
       const rows = variants.map((v) => ({
         kind: WELCOME_KIND, campaign_id: null, recipient_email: meP.email, subject: `${v.label}${welcomeSubject({ source, consent: v.consent })}`,
-        html_body: buildEmailDocument(welcomeBodyHtml({ source, firstName: meP.first_name, consent: v.consent, hasPassword: false, link, couponExpires: expires }), storeName),
+        html_body: buildEmailDocument(welcomeBodyHtml({ source, firstName: meP.first_name, consent: v.consent, hasPassword: false, link, couponExpires: expires,
+          consentLink: consentUrl(user.id, false, "welcome_email") }), storeName),
         ...from, status: "pending",
       }));
       const { error } = await sb.from("email_queue").insert(rows);
@@ -191,7 +193,8 @@ export async function POST(req: NextRequest) {
     const mails = people.map((p) => ({
       kind: WELCOME_KIND, campaign_id: camp.id, recipient_email: p.email, subject: welcomeSubject({ source, consent: !!p.consent }),
       html_body: buildEmailDocument(welcomeBodyHtml({ source, firstName: p.first_name, consent: !!p.consent, hasPassword: !!p.has_password,
-        link: welcomeUrl(p.user_id, source), couponExpires: camp.coupon_id ? expires : null }), storeName),
+        link: welcomeUrl(p.user_id, source), couponExpires: camp.coupon_id ? expires : null,
+        consentLink: p.consent ? null : consentUrl(p.user_id, false, "welcome_email") }), storeName),
       ...from, status: "pending",
     }));
     const { error: qe } = await sb.from("email_queue").insert(mails);

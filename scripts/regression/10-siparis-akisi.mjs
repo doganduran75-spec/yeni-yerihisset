@@ -347,7 +347,7 @@ export default {
             `${why(nt)} · sipariş sayısı ${n0}→${nG()} · kayıt ${JSON.stringify(t)}`);
           const ck = (await import("node:fs")).readFileSync(new URL("../../src/app/checkout/page.tsx", import.meta.url), "utf8");
           const iy = (await import("node:fs")).readFileSync(new URL("../../src/app/api/checkout/iyzico/initialize/route.ts", import.meta.url), "utf8");
-          ok((ck.match(/termsAccepted: termsOk/g) || []).length === 2 && /data-terms-box/.test(ck) && /okudum, onaylıyorum/.test(ck) && /\(isteğe bağlı\)/.test(ck)
+          ok((ck.match(/termsAccepted: termsOk/g) || []).length === 2 && /data-terms-box/.test(ck) && /okudum, onaylıyorum/.test(ck) && /<ConsentCheckbox checked=\{marketingOptIn\}/.test(ck)
             && /if \(!termsAccepted\(body\)\)/.test(iy) && /recordTermsAcceptance\(supabase, order\.id, req\)/.test(iy),
             "Ödeme sayfası: zorunlu sözleşme kutusu (havale + kart), kampanya kutusu isteğe bağlı; kart ödemesinde de onay isteniyor ve kaydediliyor", "kutu ya da kart akışı kontrolü eksik");
         }
@@ -1256,7 +1256,7 @@ export default {
         const fs = await import("node:fs");
         const lg = fs.readFileSync(new URL("../../src/app/login/page.tsx", import.meta.url), "utf8");
         const sp = fs.readFileSync(new URL("../../src/config/static-pages.ts", import.meta.url), "utf8");
-        ok(/termsAccepted: termsOk/.test(lg) && /\/uyelik-sozlesmesi/.test(lg) && /\(isteğe bağlı\)/.test(lg) && /Aydınlatma Metni/.test(lg) && !/kabul etmiş sayılırsınız/.test(lg)
+        ok(/termsAccepted: termsOk/.test(lg) && /\/uyelik-sozlesmesi/.test(lg) && /<ConsentCheckbox checked=\{marketingOk\}/.test(lg) && /Aydınlatma Metni/.test(lg) && !/kabul etmiş sayılırsınız/.test(lg)
           && /"uyelik-sozlesmesi": \{/.test(sp),
           "Üyelik formu: zorunlu sözleşme kutusu, isteğe bağlı kampanya kutusu, Aydınlatma Metni bilgisi; “giriş yaparak kabul etmiş sayılırsınız” yok; Üyelik Sözleşmesi sayfası var", "form ya da sayfa eksik");
       });

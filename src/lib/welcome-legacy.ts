@@ -43,13 +43,23 @@ const btn = (href: string, label: string) =>
 const p = (t: string) => `<p style="font-size:15px;color:#374151;line-height:1.65;margin:0 0 12px">${t}</p>`;
 const li = (t: string) => `<li style="margin:0 0 6px">${t}</li>`;
 
-export type WelcomeMailInput = { source: WelcomeSource; firstName?: string | null; consent: boolean; hasPassword: boolean; link: string; couponExpires?: Date | string | null };
+export type WelcomeMailInput = { source: WelcomeSource; firstName?: string | null; consent: boolean; hasPassword: boolean; link: string; couponExpires?: Date | string | null;
+  /** İzni olmayana davet bağlantısı (/kampanya-izni?…&k=welcome_email) — indirim yazmadan, düğmeyle izin (2026-12-12) */
+  consentLink?: string | null };
 
 /** Konu: izinliye kupon geçer, izinsize geçmez */
 export function welcomeSubject(i: Pick<WelcomeMailInput, "source" | "consent">): string {
   if (i.source === "woo_attipas") return "Attipas artık YeriHisset'te — hesabın hazır";
   return i.consent ? "YeriHisset yenilendi — %10 hoş geldin kuponun hesabında" : "YeriHisset yenilendi — hesabın hazır";
 }
+
+// İZİN DAVETİ (kullanıcı 2026-12-12: "kişiler eski siteden geldikleri için izin vermemiş … daha çok onay almak istiyorum"):
+// izinsiz alıcıya indirim / tutar YAZILMAZ; yalnız ne tür e-posta geleceği + açılan sayfadaki düğmeyle izin.
+const consentInvite = (href: string) => `<div style="margin:22px 0 6px;border:1px solid #d9f99d;border-radius:16px;padding:16px 18px;background:#f7fee7">
+  <div style="font-size:14px;font-weight:800;color:#1a2e05;margin:0 0 6px">Fırsatları ilk sen duy</div>
+  <div style="font-size:13px;color:#3f6212;line-height:1.6;margin:0 0 12px">Kuponların bitmeden hatırlatalım; yeni model, sezon ve tükenen numaraların stok haberleri gelsin. Az ve öz — istediğin an tek tıkla çıkarsın.</div>
+  <a href="${href}" style="display:inline-block;background:#4d7c0f;color:#fff;font-weight:800;font-size:13px;text-decoration:none;padding:10px 16px;border-radius:10px">Evet, haber almak istiyorum</a>
+</div>`;
 
 /** E-posta gövdesi (belge kabuğu buildEmailDocument ile çağıran tarafta) */
 export function welcomeBodyHtml(i: WelcomeMailInput): string {
@@ -78,6 +88,7 @@ export function welcomeBodyHtml(i: WelcomeMailInput): string {
       ${li("Eski siparişlerini hesabında görebilirsin")}
       ${li("Ebeveynler için de barefoot ayakkabılarımız var")}
     </ul>
+    ${!i.consent && i.consentLink ? consentInvite(i.consentLink) : ""}
     ${p("Sorun olursa bu e-postaya cevap yazman yeterli.")}`;
   }
   return `
@@ -92,5 +103,6 @@ export function welcomeBodyHtml(i: WelcomeMailInput): string {
       ${li("İade / değişim talebini hesabından açabilirsin")}
       ${li("Tükenen numara için “stok gelince haber ver” diyebilirsin")}
     </ul>
+    ${!i.consent && i.consentLink ? consentInvite(i.consentLink) : ""}
     ${p("Sorun olursa bu e-postaya cevap yazman yeterli.")}`;
 }

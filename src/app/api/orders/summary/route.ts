@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Sipariş bulunamadı" }, { status: 404 });
   }
 
-  const { data: prof } = await sb.from("profiles").select("email").eq("id", o.user_id).maybeSingle();
+  const { data: prof } = await sb.from("profiles").select("email, marketing_consent").eq("id", o.user_id).maybeSingle();
   const email: string = prof?.email ?? "";
   let isGuest = false;
   if (email) {
@@ -55,6 +55,7 @@ export async function GET(req: NextRequest) {
     cancelled: o.status === "cancelled",
     email: email ? maskEmail(email) : null,
     isGuest,
+    marketingConsent: !!prof?.marketing_consent, // sipariş tamam ekranındaki "haber ver" kartı için (2026-12-12)
     items: (o.order_items ?? []).map((i: any) => ({
       id: i.product_id,
       title: i.products?.title ?? "",

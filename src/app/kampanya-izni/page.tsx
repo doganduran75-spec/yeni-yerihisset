@@ -29,7 +29,7 @@ function ConsentInner() {
   async function save(value: boolean) {
     setState("saving");
     try {
-      const res = await fetch("/api/marketing-consent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t, granted: value }) });
+      const res = await fetch("/api/marketing-consent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t, granted: value, src: params.get("k") || undefined }) });
       if (!res.ok) { setState("error"); return; }
       setGranted(value); setState("done");
     } catch { setState("error"); }
