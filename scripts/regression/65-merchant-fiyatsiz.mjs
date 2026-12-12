@@ -1,6 +1,7 @@
 // GOOGLE MERCHANT: FİYATSIZ KALEM GÖNDERİLMEZ (kullanıcı 2026-12-12, iş listesi c03 "ürünler onaylı mı, hata var mı?"):
-// Merchant Center'da 3 kalem "Ürün fiyatı eksik / geçersiz" diye onaylanmamıştı — panelde fiyatı boş numara / ürün,
-// beslemede Number(null) = 0 diye yazılıyordu. Sitede de bu kalem satılamaz (sipariş "fiyat bulunamadı"). Artık besleme
+// Merchant Center'da 3 kalem "Ürün fiyatı eksik / geçersiz" diye onaylanmamıştı — sonradan anlaşıldı: eski WordPress
+// sitesinden kalma kalemler (adres /urun/…, kimlik "a18g"), bizim beslemeden değil. Yine de korunma: panelde fiyatı boş
+// kalem beslemede Number(null) = 0 diye yazılırdı; sitede de satılamaz (sipariş "fiyat bulunamadı"). Artık besleme
 // (Google + Meta, aynı kaynak) fiyatı boş / 0 olan kalemi göndermez; panelde fiyat girilince kendiliğinden geri gelir.
 import { readFileSync } from "node:fs";
 
