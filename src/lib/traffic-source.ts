@@ -64,7 +64,10 @@ export function isCrawlerSession(evs: EventLike[]): boolean {
 const BOT_NETS: [string, number][] = [
   // Google (Gmail bağlantı denetimi, görsel vekili, Googlebot)
   ["66.102.0.0", 20], ["66.249.64.0", 19], ["64.233.160.0", 19], ["72.14.192.0", 18], ["74.125.0.0", 16],
-  ["108.177.0.0", 17], ["172.253.0.0", 16], ["173.194.0.0", 16], ["209.85.128.0", 17],
+  ["108.177.0.0", 17], ["172.253.0.0", 16], ["173.194.0.0", 16], ["209.85.128.0", 17], ["192.178.0.0", 15],
+  // Meta bağlantı önizlemesi / tarayıcısı (facebookexternalhit, meta-externalagent) — gerçek Instagram ziyaretçisi kendi
+  // adresinden gelir; 2026-12-12 analiz paketinde 31.13.127.x "Facebook / Instagram" insan sayılmıştı
+  ["31.13.24.0", 21], ["31.13.64.0", 18], ["57.141.0.0", 16], ["66.220.144.0", 20], ["69.63.176.0", 20], ["69.171.224.0", 19], ["173.252.64.0", 18],
   // Tor çıkışlarına ayrılmış bloklar (Zwiebelfreunde, Applied Privacy, Emerald Onion …)
   ["185.220.100.0", 22], ["109.70.100.0", 24], ["23.129.64.0", 24], ["204.8.96.0", 24],
 ];

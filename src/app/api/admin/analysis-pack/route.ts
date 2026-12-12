@@ -41,10 +41,14 @@ export async function GET(req: NextRequest) {
       all((f, t) => sb.from("server_health_runs").select("created_at, status, checks").gte("created_at", since).order("created_at").range(f, t)),
       all((f, t) => sb.from("client_errors").select("created_at, kind, path, message").gte("created_at", since).order("created_at", { ascending: false }).range(f, t)),
       all((f, t) => sb.from("email_queue").select("created_at, sent_at, kind, status").gte("created_at", since).order("created_at").range(f, t)),
-      all((f, t) => sb.from("orders").select("created_at, order_number, channel, status, payment_status, total_amount").gte("created_at", since).order("created_at").range(f, t)),
+      all((f, t) => sb.from("orders").select("created_at, order_number, channel, status, payment_status, total_amount, user_id").gte("created_at", since).order("created_at").range(f, t)),
       all((f, t) => sb.from("bot_blocks").select("created_at, endpoint").gte("created_at", since).order("created_at").range(f, t)).catch(() => []),
     ]);
 
+    // Regresyon test üyeleri (…@yerihisset.test): paket deploy testi sürerken indirilirse test siparişleri listeye düşüyordu
+    // (2026-12-12 20:29–20:32, 40 sipariş — test bitince silinir). Onların siparişleri sayılmaz.
+    const { data: testUsers } = await sb.from("profiles").select("id").ilike("email", "%@yerihisset.test");
+    const testIds = new Set((testUsers || []).map((p: { id: string }) => p.id));
     const uids = [...new Set(sess.map((s) => s.user_id).filter(Boolean))] as string[];
     const admins = new Set<string>();
     for (let i = 0; i < uids.length; i += 100) {
@@ -69,7 +73,7 @@ export async function GET(req: NextRequest) {
       points: runs.map(historyPoint),
       errors: errs.filter((e) => !/REGRESYON/i.test(String(e.message || ""))).map((e) => ({ t: e.created_at, kind: e.kind, path: e.path, message: e.message })),
       emails: mails.map((m) => ({ t: m.sent_at || m.created_at, kind: m.kind || "campaign", status: m.status })),
-      orders: orders.map((o) => ({ t: o.created_at, number: o.order_number, channel: o.channel, status: o.status, payment: o.payment_status, total: Number(o.total_amount || 0) })),
+      orders: orders.filter((o) => !testIds.has(o.user_id)).map((o) => ({ t: o.created_at, number: o.order_number, channel: o.channel, status: o.status, payment: o.payment_status, total: Number(o.total_amount || 0) })),
       botBlocks: blocks.map((b) => ({ t: b.created_at, endpoint: b.endpoint })),
     });
     return new NextResponse(text, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });

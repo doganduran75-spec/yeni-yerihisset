@@ -58,6 +58,9 @@ export function botVerdict(
 
 /** Engellenen denemeyi kaydet (beklemeden). IP ham tutulmaz — günlük tuzlu özet. */
 export function logBotBlock(endpoint: string, verdict: NonNullable<BotVerdict>, ip: string) {
+  // İç ağ adresi = deploy'daki regresyon testi (bot tuzağını bilerek dener). Engel yine uygulanır, yalnız sayılmaz —
+  // 2026-12-12 analiz paketinde deploy günlerindeki "form bot engeli" sayıları tamamen testtendi (gerçek bot yok).
+  if (/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|unknown$)/.test(ip)) { console.warn(`[bot-guard] ${endpoint} engellendi (${verdict.reason}, iç ağ)`); return; }
   const day = new Date().toISOString().slice(0, 10);
   const ipHash = createHash("sha256").update(`${day}|${ip}|${process.env.CRON_SECRET ?? "yh"}`).digest("hex").slice(0, 16);
   (createAdminClient() as any).from("bot_blocks").insert({ endpoint, reason: verdict.reason, ip_hash: ipHash })

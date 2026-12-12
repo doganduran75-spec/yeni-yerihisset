@@ -10,7 +10,10 @@ const sent = new Set<string>();
 // kendiliğinden yenilenir (yeni sürüm gelir), çökme olarak kaydedilmez. 60 sn içinde yeniden olursa döngüye girmesin diye
 // normal çökme gibi davranılır (gerçekten eksik bir dosya varsa görünür). Asıl önlem: deploy.sh NEXT_DEPLOYMENT_ID —
 // sürüm farkında gezinme zaten tam sayfa yenilemeye döner; bu, ondan kaçanlar için.
-const STALE_RE = /Failed to load chunk|ChunkLoadError|Loading chunk [\w-]+ failed|Loading CSS chunk|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i;
+// "(0, G.needsSizeUp) is not a function" (2026-12-09 / 10, ürün sayfası, analiz paketi): yeni sayfa parçası tarayıcıda
+// önbellekte kalan ESKİ ortak parçadan yeni eklenen bir fonksiyonu arıyor (Instagram uygulama içi tarayıcı önbelleği,
+// deploy'dan hemen sonra açık sekme). Derlenmiş içe aktarma kalıbı yalnız bu karışımda görülür → bir kez yenile.
+const STALE_RE = /Failed to load chunk|ChunkLoadError|Loading chunk [\w-]+ failed|Loading CSS chunk|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|\(0\s*,\s*[\w$]+\.[\w$]+\) is not a function/i;
 export function isStaleBuildError(error: { message?: string; name?: string } | null | undefined): boolean {
   return STALE_RE.test(`${error?.name || ""} ${error?.message || ""}`);
 }
