@@ -45,11 +45,15 @@ export function sessionSource(s: SessionLike): string {
 
 /** Hızlı gezen oturum: insan değil, tarayıcı/robot (Tor çıkışlı tarayıcılar UA'sını gizliyor).
  *  8+ sayfa ve sayfa başı 1,2 sn'den kısa YA DA 1 dakikadan kısa sürede 12+ sayfa (2026-12-12: 18–20 sayfa "0 dk"). */
+// Hız kuralı yalnız insan dışı hız: 8+ sayfa, sayfa başı ortalama 1,2 sn'den kısa. "1 dk'da 12 sayfa" kuralı KALDIRILDI
+// (kullanıcı 2026-12-12: "artık çok hızlı sörf yapılıyor, bu rakam anormal gelmedi" — sayfa başı 5 sn insan için olağan;
+// o ziyaretlerdeki botlar zaten adresinden, isBotIp ile yakalanıyor). Sepete ekleyen / ödemeye geçen ziyaret asla hızdan bot sayılmaz.
+const HUMAN_INTENT = new Set(["add_to_cart", "quick_buy", "begin_checkout", "checkout_step", "purchase"]);
 export function isCrawlerSession(evs: EventLike[]): boolean {
+  if (evs.some((e) => HUMAN_INTENT.has(String(e.event_type)))) return false;
   const t = evs.filter((e) => e.event_type === "page_view" && e.created_at).map((e) => Date.parse(String(e.created_at))).filter(Number.isFinite).sort((a, b) => a - b);
   if (t.length < 8) return false;
   const span = t[t.length - 1] - t[0];
-  if (t.length >= 12 && span < 60_000) return true;
   return span / (t.length - 1) < 1200;
 }
 

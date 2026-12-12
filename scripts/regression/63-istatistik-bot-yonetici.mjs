@@ -1,6 +1,6 @@
 // İSTATİSTİKTE BOT + YÖNETİCİ AYIKLAMA (kullanıcı 2026-12-12: iş listesi c-analiz-bot-ayikla + "istatistiklerde admin'i de
 // ayıklamak ne kadar doğru düşün"). Gmail'in bağlantı denetimi / görsel vekili (Google adresleri) ve Tor çıkış bloklarından
-// gelen ziyaretler bot; 1 dakikadan kısa sürede 12+ sayfa bot. Yönetici ziyareti silinmez, işaretlenir (is_staff):
+// gelen ziyaretler bot ("1 dk'da 12 sayfa" kuralı kullanıcı isteğiyle kaldırıldı: hızlı gezen insan). Yönetici ziyareti silinmez, işaretlenir (is_staff):
 // istatistik varsayılan olarak ayıklar ("Yöneticiyi göster"), panel (/admin) sayfaları hiç kaydedilmez.
 import { readFileSync } from "node:fs";
 
@@ -17,8 +17,9 @@ export default {
       const badIp = ipCases.filter(([ip, want]) => m.isBotIp(ip) !== want).map(([ip, want]) => `${ip} → ${!want}`);
       t.add(badIp.length ? "fail" : "ok", "Gmail denetimi / Tor çıkışı adresleri bot, Türk ev / mobil adresleri değil", badIp.join(" · "));
       const ev = (n, gap) => Array.from({ length: n }, (_, i) => ({ event_type: "page_view", created_at: new Date(1e12 + i * gap).toISOString() }));
-      t.add(m.isCrawlerSession(ev(14, 4000)) && !m.isCrawlerSession(ev(11, 4000)) && !m.isCrawlerSession(ev(14, 30000)) ? "ok" : "fail",
-        "1 dakikadan kısa sürede 12+ sayfa bot; normal gezinti değil");
+      const cart = [...ev(14, 500), { event_type: "add_to_cart", created_at: new Date(1e12).toISOString() }];
+      t.add(!m.isCrawlerSession(ev(14, 4000)) && !m.isCrawlerSession(ev(20, 2500)) && m.isCrawlerSession(ev(14, 500)) && !m.isCrawlerSession(cart) ? "ok" : "fail",
+        "Hızlı gezen insan bot değil (1 dk'da 14–20 sayfa); yalnız insan dışı hız (sayfa başı <1,2 sn) bot; sepete ekleyen hiç bot değil");
       t.add(m.isBotSession({ ip: "66.102.1.1" }, []) && m.isBotSession({ is_bot: true }, []) && !m.isBotSession({ ip: "88.230.1.1" }, ev(5, 20000)) ? "ok" : "fail",
         "Oturum bot kuralı tek yerde (tarayıcı kimliği + adres + hızlı gezinti)");
     });
