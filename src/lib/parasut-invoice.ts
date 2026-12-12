@@ -131,16 +131,21 @@ async function prepare(sb: Sb, o: any) {
   else if (ch.mark_paid && !ch.account_id) errs.push(`“${channel}” kanalının tahsilat hesabı seçilmemiş (Ayarlar › Paraşüt).`);
   const carrierName = o.kargonomi_provider || o.cargo_provider || null;
   let carrier: { name: string; vkn: string } | null = null;
-  if (!corporate) {
+  // Kargo firması HER ZAMAN okunur (2026-12-12, YH38953): eskiden VKN'li alıcıda hiç okunmuyordu ("şirket = e-Fatura"
+  // varsayımı) — e-Fatura mükellefi olmayan şirket e-Arşiv'e düşünce "Kargo firması / VKN eksik" hatası veriyordu.
+  // Şirkette eksik kargo bilgisi faturayı baştan durdurmaz (e-Fatura giderse gerekmez); e-Arşiv adımında sorulur.
+  let carrierErr: string | null = null;
+  {
     const { data: cs } = await s.from("cargo_carriers").select("name, vkn");
     const want = norm(carrierName);
     const c = ((cs as any[]) || []).find((x) => want && (want.startsWith(norm(x.name).slice(0, 4)) || norm(x.name).startsWith(want.slice(0, 4))));
-    if (!carrierName) errs.push("Kargo firması belli değil — e-Arşiv için gerekli (önce kargoya ver).");
-    else if (!c?.vkn) errs.push(`“${carrierName}” kargo firmasının VKN'si girilmemiş (Ayarlar › Paraşüt › Kargo firmaları).`);
+    if (!carrierName) carrierErr = "Kargo firması belli değil — e-Arşiv için gerekli (önce kargoya ver).";
+    else if (!c?.vkn) carrierErr = `“${carrierName}” kargo firmasının VKN'si girilmemiş (Ayarlar › Paraşüt › Kargo firmaları).`;
     else carrier = { name: c.name, vkn: c.vkn };
+    if (carrierErr && !corporate) errs.push(carrierErr);
   }
 
-  return { errs, abroad, lines, total, bill, taxNo, corporate, business, name, email: o.customer_email || p.email || null, phone: bill.phone || o.customer_phone || p.phone || null, ch, carrier, channel };
+  return { errs, abroad, lines, total, bill, taxNo, corporate, business, name, email: o.customer_email || p.email || null, phone: bill.phone || o.customer_phone || p.phone || null, ch, carrier, carrierErr, channel };
 }
 
 async function findOrCreateContact(sb: Sb, x: Awaited<ReturnType<typeof prepare>>) {
@@ -298,7 +303,7 @@ async function invoiceOrderSteps(sb: Sb, orderId: string, opts: { acceptDiff?: b
         job = await parasutCall(sb, "POST", "/e_invoices", { data: { type: "e_invoices", attributes: { scenario: "basic", to: inbox },
           relationships: { invoice: { data: { id: o.parasut_invoice_id, type: "sales_invoices" } } } } });
       } else {
-        if (!x.carrier) await fail(x.errs.find((e) => e.includes("argo")) || "Kargo firması / VKN eksik (e-Arşiv).");
+        if (!x.carrier) await fail(`${x.business ? "Alıcı e-Fatura kullanıcısı değil, e-Arşiv kesilecek: " : ""}${x.carrierErr || "Kargo firması / VKN eksik (e-Arşiv)."}`);
         const card = o.payment_method !== "bank_transfer";
         job = await parasutCall(sb, "POST", "/e_archives", { data: { type: "e_archives", attributes: {
           // Mikro ihracat: %0 KDV'nin istisna sebebi 301 (11/1-a mal ihracatı) — Trendyol bu kodla e-Arşiv ister
