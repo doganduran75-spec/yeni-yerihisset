@@ -1,0 +1,20 @@
+// GOOGLE MERCHANT: FİYATSIZ KALEM GÖNDERİLMEZ (kullanıcı 2026-12-12, iş listesi c03 "ürünler onaylı mı, hata var mı?"):
+// Merchant Center'da 3 kalem "Ürün fiyatı eksik / geçersiz" diye onaylanmamıştı — panelde fiyatı boş numara / ürün,
+// beslemede Number(null) = 0 diye yazılıyordu. Sitede de bu kalem satılamaz (sipariş "fiyat bulunamadı"). Artık besleme
+// (Google + Meta, aynı kaynak) fiyatı boş / 0 olan kalemi göndermez; panelde fiyat girilince kendiliğinden geri gelir.
+import { readFileSync } from "node:fs";
+
+const rd = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+export default {
+  name: "Google Merchant: fiyatsız kalem gönderilmez",
+  async run(t) {
+    await t.part("Kod", async () => {
+      const g = rd("src/lib/gmc-items.ts");
+      t.add(/return items\.filter\(\(it\) => Number\.isFinite\(it\.price\) && it\.price > 0\);/.test(g) ? "ok" : "fail",
+        "Besleme fiyatı boş / 0 olan kalemi göndermez (Google'da \"fiyat eksik\" onaylanmama olmaz)");
+      t.add(/realPrice/.test(rd("src/lib/order-pricing.ts")) && /fiyat bulunamadı/.test(rd("src/lib/order-pricing.ts")) ? "ok" : "fail",
+        "Sitede fiyatsız kalem satılmıyor (besleme ile tutarlı)");
+    });
+  },
+};
