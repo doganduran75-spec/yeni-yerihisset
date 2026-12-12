@@ -152,8 +152,29 @@ export async function POST(req: NextRequest) {
       await (supabase as any).from("analytics_sessions").update(upd).eq("session_id", sessionId);
     }
 
+    // SATIŞ ÇİFT SAYILMASIN (kullanıcı 2026-12-12, 7 günlük istatistik: 06.12 siparişi, sipariş sonuç sayfası başka
+    // sekmede / ziyarette yeniden açılınca ikinci kez "SATIN ALDI" yazıldı → 5 satış / ₺19.949 görünüyordu, gerçeği 4).
+    // Aynı sipariş numarasına ait satın alma zaten kayıtlıysa (son 60 gün) yenisi yazılmaz.
+    const seenOrders = new Set<string>();
+    const buyIds = [...new Set(events.filter((e) => e?.type === "purchase" && typeof e?.meta?.order_id === "string")
+      .map((e) => String(e.meta.order_id).slice(0, 64)))];
+    if (buyIds.length) {
+      const { data: prev } = await (supabase as any).from("analytics_events").select("meta")
+        .eq("event_type", "purchase").in("meta->>order_id", buyIds)
+        .gte("created_at", new Date(Date.now() - 60 * 86_400_000).toISOString());
+      for (const p of prev || []) if (p?.meta?.order_id) seenOrders.add(String(p.meta.order_id));
+    }
+
     const rows = events
       .filter((e) => ALLOWED.has(e?.type))
+      .filter((e) => {
+        if (e.type !== "purchase") return true;
+        const oid = typeof e?.meta?.order_id === "string" ? String(e.meta.order_id).slice(0, 64) : "";
+        if (!oid) return true;
+        if (seenOrders.has(oid)) return false;
+        seenOrders.add(oid); // aynı gönderimde iki kez gelirse de bir kez yazılır
+        return true;
+      })
       .map((e) => ({
         session_id: sessionId,
         user_id: userId,

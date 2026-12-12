@@ -348,7 +348,7 @@ export default function CheckoutPage() {
   // Sipariş alındı → kalıcı sonuç sayfası (/siparis-tamam). Satın alma olayı burada gönderildi;
   // sonuç sayfası tekrar saymasın diye işaretlenir.
   function goToSuccess(orderId: string) {
-    try { sessionStorage.setItem(`yh_purchase_tracked_${orderId}`, "1"); } catch { /* yok say */ }
+    try { localStorage.setItem(`yh_purchase_tracked_${orderId}`, "1"); } catch { /* yok say */ }
     setOrderSuccess(orderId);
     clearCart();
     router.replace(`/siparis-tamam?id=${encodeURIComponent(orderId)}`);

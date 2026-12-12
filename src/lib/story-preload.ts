@@ -11,8 +11,10 @@ export const STORIES_SEEN_KEY = "yh:stories-seen";
 export const STORY_AD_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid"];
 /** HİKÂYE TESTİ (kullanıcı 2026-12-06: "hikâyeyi görenle görmeyenin gezinmesini ölçelim"): hikâyeyi görecek ilk ziyaretçinin
  *  hikâyeyi görme olasılığı. Görmeyen yarı "görüldü" kaydına x:… yazılır (bir daha da açılmaz), gören g:… —
- *  track.ts bu grubu ilk oturuma "story_ab" adımı olarak ekler → İstatistik › Excel › Hikâye testi. Test bitince 1 yap. */
-export const STORY_AB_SHARE = 0.5;
+ *  track.ts bu grubu ilk oturuma "story_ab" adımı olarak ekler → İstatistik › Excel › Hikâye testi. Test bitince 1 yap.
+ *  2026-12-12 TEST BİTTİ, HERKESE AÇIK (kullanıcı: "hikayeyi herkese açalım"; 7 gün: gören 16 → sepete ekleyen %18,8,
+ *  8,1 sayfa; görmeyen 19 → %5,3, 4,0 sayfa). 1 = ilk ziyaretçinin hepsi görür (Math.random() hiçbir zaman ≥ 1 değil). */
+export const STORY_AB_SHARE = 1;
 /** Hikâye açılana kadar siteyi örten sınıf (<html>; globals.css) */
 export const STORY_WAIT_CLASS = "yh-story-wait";
 

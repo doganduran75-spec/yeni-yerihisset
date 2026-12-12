@@ -50,10 +50,11 @@ function SiparisTamamInner() {
         const j = await r.json();
         if (!r.ok || !j.ok) return;
         setS(j);
-        // GA4 satın alma — sayfa yenilenirse ikinci kez sayılmasın
+        // GA4 satın alma — sayfa yenilenirse / başka sekmede yeniden açılırsa ikinci kez sayılmasın
+        // (2026-12-12: sessionStorage yalnız o sekmeyi biliyordu; localStorage tarayıcı geneli. Sunucu da /api/track'te eler.)
         const key = `yh_purchase_tracked_${orderId}`;
         let already = false;
-        try { already = sessionStorage.getItem(key) === "1"; } catch { /* yok say */ }
+        try { already = localStorage.getItem(key) === "1" || sessionStorage.getItem(key) === "1"; } catch { /* yok say */ }
         if (j.paid && !already) {
           trackPurchase({
             orderId,
@@ -61,7 +62,7 @@ function SiparisTamamInner() {
             total: j.total,
             shipping: j.shipping,
           });
-          try { sessionStorage.setItem(key, "1"); } catch { /* yok say */ }
+          try { localStorage.setItem(key, "1"); } catch { /* yok say */ }
         }
       } catch { /* özet okunamazsa genel ekran gösterilir */ }
       finally { setLoading(false); }

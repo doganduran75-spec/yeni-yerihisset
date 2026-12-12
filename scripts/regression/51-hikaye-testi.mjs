@@ -20,10 +20,11 @@ export default {
         && /id=\{desk \? undefined : "kategoriler"\}/.test(hc) ? "ok" : "fail",
         "Hikâye bitince mağaza sorusu YOK; kapanır, ana sayfadaki görselli kategori kutularına inilir");
       const sp = rd("src/lib/story-preload.ts");
-      t.add(/export const STORY_AB_SHARE = 0\.5;/.test(sp) && /Math\.random\(\)>=\$\{j\(STORY_AB_SHARE\)\}/.test(sp) && /"x:"\+Date\.now\(\)/.test(sp)
+      // 2026-12-12 test bitti → hikâye herkese (STORY_AB_SHARE = 1); yazı-tura kodu yerinde (yeni test gerekirse oran düşürülür)
+      t.add(/export const STORY_AB_SHARE = 1;/.test(sp) && /Math\.random\(\)>=\$\{j\(STORY_AB_SHARE\)\}/.test(sp) && /"x:"\+Date\.now\(\)/.test(sp)
         && /window\.__yhStoryAb="g"/.test(sp)
         && /__yhStoryAb \|\| \(Math\.random\(\) < STORY_AB_SHARE \? "g" : "x"\)/.test(ps) && /localStorage\.setItem\(SEEN_KEY, `x:\$\{Date\.now\(\)\}`\)/.test(ps)
-        ? "ok" : "fail", "Hikâye testi: yazı-tura (yarısına gösterilmez), grup tarayıcıdaki 'görüldü' kaydında (g / x)");
+        ? "ok" : "fail", "Hikâye herkese açık (test bitti, 2026-12-12); grup kaydı tarayıcıda 'g'");
       const tr = rd("src/lib/track.ts"), api = rd("src/app/api/track/route.ts"), an = rd("src/app/admin/analytics/page.tsx");
       t.add(/function storyAbEvent\(\)/.test(tr) && /type: "story_ab"/.test(tr) && /2 \* 3600_000/.test(tr) && /queue\.unshift\(ab\)/.test(tr)
         && /"story_ab",/.test(api) && /sheet\(storyTest, "Hikâye testi"\)/.test(an) ? "ok" : "fail",
@@ -60,7 +61,7 @@ export default {
           vm.runInNewContext(m[1], ctx, { timeout: 200 });
           if (/^x:\d+$/.test(store["yh:stories-seen"] || "")) x++; else if (ctx.__yhStoryAb === "g") g++;
         }
-        t.add(x > 120 && g > 120 && x + g === 400 ? "ok" : "fail", "Hikâye testi canlıda çalışıyor: ilk ziyaretçinin yaklaşık yarısı hikâyeyi görmez", `gördü ${g} / görmedi ${x} (400 deneme)`);
+        t.add(x === 0 && g === 400 ? "ok" : "fail", "Hikâye canlıda herkese açık: telefondaki her ilk ziyaretçi hikâyeyi görür", `gördü ${g} / görmedi ${x} (400 deneme)`);
       } catch (e) { t.add("warn", "Site denenemedi", String(e?.message || e)); }
     });
   },
