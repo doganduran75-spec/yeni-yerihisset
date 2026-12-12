@@ -142,6 +142,8 @@ type Order = {
   credit_used?: number | null;
   credit_restored_amount?: number | null;
   affiliate_profiles?: { code: string } | null;
+  // Kullanılan kuponlar (detay açılınca order_coupons'tan; ortağa bağlıysa ortak kodu) — kullanıcı 2026-12-12
+  used_coupons?: { id: string; code: string; discount: number; affiliate_code: string | null }[] | null;
   // Hakedişi işlenmiş komisyon (dönem = completed_at ayı; src/lib/affiliate-commission.ts)
   affiliate_conversions?: { commission_amount: number; affiliate_profiles?: { code: string } | null }[] | null;
   completed_at?: string | null;
@@ -799,6 +801,26 @@ export default function OrdersPage() {
     }
   }
 
+  // Siparişte kullanılan kupon kodları + ortağa bağlıysa ortak (kullanıcı 2026-12-12, YH38953: "hangi kod kullanıldı
+  // göremedim") — eski tek kuponlu siparişte order_coupons satırı yoksa orders.coupon_id'den
+  async function loadUsedCoupons(order: Order) {
+    const s = supabase as any;
+    try {
+      const { data: rows } = await s.from("order_coupons").select("coupon_id, discount").eq("order_id", order.id);
+      let list = ((rows as any[]) || []).map((r) => ({ id: r.coupon_id as string, discount: Number(r.discount || 0) }));
+      const cid = (order as any).coupon_id as string | null;
+      if (!list.length && cid) list = [{ id: cid, discount: Number(order.coupon_discount || 0) }];
+      if (!list.length) { setSelectedOrder((p) => (p && p.id === order.id ? { ...p, used_coupons: [] } : p)); return; }
+      const { data: cs } = await s.from("coupons").select("id, code, affiliate_profiles(code)").in("id", list.map((x) => x.id));
+      const byId: Record<string, any> = {};
+      for (const c of (cs as any[]) || []) byId[c.id] = c;
+      const used = list.map((x) => ({ ...x, code: byId[x.id]?.code ?? "?", affiliate_code: byId[x.id]?.affiliate_profiles?.code ?? null }))
+        // hakedişte sayılan kupon (orders.coupon_id) önce
+        .sort((a, b) => Number(b.id === cid) - Number(a.id === cid));
+      setSelectedOrder((p) => (p && p.id === order.id ? { ...p, used_coupons: used } : p));
+    } catch (e) { console.error(e); }
+  }
+
   async function handleViewDetails(order: Order) {
     setSelectedOrder(order);
     setIsDetailsOpen(true);
@@ -813,6 +835,7 @@ export default function OrdersPage() {
         .eq("order_id", order.id);
       const items = (data as any[]) ?? [];
       setSelectedOrder(prev => prev ? { ...prev, order_items: items } : null);
+      loadUsedCoupons(order);
 
       // SKU edit state'ini başlat
       const init: Record<string, { sku: string; title: string; saving: boolean; error: string }> = {};
@@ -2185,6 +2208,11 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                     const credit = Number(o.credit_used || 0);
                     const refunded = Number(o.refunded_amount || 0);
                     const fmt = (n: number) => `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    const usedCoupons = o.used_coupons || [];
+                    const codes = usedCoupons.map((c) => c.code).join(", ");
+                    // Komisyon kimin? Hakedişle aynı sıra (src/lib/affiliate-commission.ts): önce bağlantı, yoksa orders.coupon_id'nin ortağı
+                    const linkAff = o.affiliate_profiles?.code ?? null;
+                    const couponAff = !linkAff ? usedCoupons.find((c) => c.id === (o as any).coupon_id && c.affiliate_code) ?? null : null;
                     return (
                       <div className="border-t text-sm">
                         <div className="px-3 pt-3 space-y-1.5 text-slate-600">
@@ -2195,11 +2223,13 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                           </div>
                           {coupon > 0 && (o.import_source
                             // Eski siteden aktarılan: satır fiyatları kupon düşülmüş geldi → toplamdan ayrıca düşülmez
-                            ? <div className="flex justify-between text-xs text-muted-foreground"><span>Kupon indirimi (ürün fiyatlarına yansımış)</span><span>{fmt(coupon)}</span></div>
-                            : <div className="flex justify-between"><span>Kupon indirimi</span><span className="text-red-600">−{fmt(coupon)}</span></div>)}
+                            ? <div className="flex justify-between text-xs text-muted-foreground"><span>Kupon indirimi (ürün fiyatlarına yansımış){codes && <span className="font-mono font-semibold"> · {codes}</span>}</span><span>{fmt(coupon)}</span></div>
+                            : <div className="flex justify-between"><span>Kupon indirimi{codes && <span className="font-mono font-semibold text-slate-800"> · {codes}</span>}</span><span className="text-red-600">−{fmt(coupon)}</span></div>)}
                           {credit > 0 && <div className="flex justify-between"><span>YeriHisset Kredisi</span><span className="text-red-600">−{fmt(credit)}</span></div>}
-                          {o.affiliate_profiles?.code && (
-                            <div className="flex justify-between text-xs pt-1"><span>Satış ortağı (komisyon)</span><span className="font-mono font-semibold text-olive-700">{o.affiliate_profiles.code}</span></div>
+                          {(linkAff || couponAff) && (
+                            <div className="flex justify-between text-xs pt-1"><span>Satış ortağı (komisyon)</span>
+                              <span className="font-mono font-semibold text-olive-700">{linkAff ?? couponAff!.affiliate_code}<span className="font-sans font-normal text-muted-foreground"> · {linkAff ? "bağlantı ile" : `${couponAff!.code} kuponu ile`}</span></span>
+                            </div>
                           )}
                           {/* Komisyonu ortağın hesabına işlenmiş sipariş (kullanıcı 2026-11-11): sonradan iade gelirse karar anında
                               bilinsin — iade komisyonu kendiliğinden geri almaz */}

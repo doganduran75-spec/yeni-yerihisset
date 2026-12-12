@@ -152,7 +152,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `Kupon uygulanamadı${cr.code ? ` (${cr.code})` : ""}: ${cr.error}. Kuponu sepetten kaldırıp tekrar deneyin.` }, { status: 400 });
     }
     appliedCoupons = cr.applied;
-    couponId = cr.applied[0]?.coupon.id ?? null;
+    // orders.coupon_id hakedişte ortağı bulur: birden çok kupon varsa ortağa bağlı olan (yoksa ilki) — 2026-12-12
+    couponId = (cr.applied.find((a) => a.coupon.affiliate_id) ?? cr.applied[0])?.coupon.id ?? null;
     validatedCoupon = cr.applied[0]?.coupon ?? null;
     couponDiscount = cr.discount;
     freeShipping = cr.freeShipping;
