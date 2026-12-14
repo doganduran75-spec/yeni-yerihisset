@@ -24,7 +24,17 @@ export default {
       } else t.add("warn", "bot-guard denenemedi", "Node TS yükleyemedi");
       t.add(/Soyad|FIELD_LABELS/.test(rd("src/lib/bot-guard.ts")) && /alanı geçersiz görünüyor \(rastgele harf dizisi gibi\)/.test(rd("src/lib/bot-guard.ts")) ? "ok" : "fail", "Hata mesajı hangi alan olduğunu söyler");
       const lay = rd("src/app/layout.tsx");
-      t.add(/Node\.prototype\.removeChild=function/.test(lay) && /Node\.prototype\.insertBefore=function/.test(lay) ? "ok" : "fail", "Çeviri / eklenti DOM değişikliği sayfayı çökertmez (removeChild / insertBefore koruması)");
+      t.add(/P\.removeChild=function/.test(lay) && /P\.insertBefore=function/.test(lay) ? "ok" : "fail", "Çeviri / eklenti DOM değişikliği sayfayı çökertmez (removeChild / insertBefore koruması)");
+      // 2026-12-14 "i.apply is not a function" (site tamamen çöktü): koruma kapalı blokta olmalı — global değişken başka script'le çakışır
+      const g = (lay.match(/__html: "(\(function\(\)\{try\{var P=window[^"]+)"/) || [])[1];
+      if (g) {
+        const N = class { constructor() { this.parentNode = null; } removeChild(c) { c.parentNode = null; return c; } insertBefore(n) { n.parentNode = this; return n; } };
+        const win = { Node: N }; new Function("window", "Node", g)(win, N);
+        Object.assign(win, { i: undefined, r: 5, rc: 1, ib: 1 }); // başka script'in global'leri
+        const a = new N(), b = new N(), c = new N(); a.insertBefore(c, null);
+        const ok = b.removeChild(c) === c && c.parentNode === a && a.removeChild(c) === c && a.insertBefore(new N(), null) instanceof N && !("P" in win) && !("i" in win && win.i !== undefined);
+        t.add(ok ? "ok" : "fail", "DOM koruması kapalı blokta — başka script'in global değişkenleri bozamaz");
+      } else t.add("fail", "DOM koruması kapalı blokta değil", "(function(){… })() bekleniyor");
     });
   },
 };

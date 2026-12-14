@@ -91,8 +91,10 @@ export default function RootLayout({
         {/* ÇEVİRİ / EKLENTİ ÇÖKMESİ (kullanıcı 2026-12-14, Hata alan müşteriler: "Failed to execute 'removeChild' / 'insertBefore' on
             'Node'" — ödeme + ürün sayfası). Tarayıcı çevirisi (Google Çeviri) ya da eklenti metni kendi etiketine sarınca React'in
             bildiği düğüm yerinden çıkar → sayfa çöker. Bilinen önlem (facebook/react#11538): düğüm artık o ebeveynin çocuğu değilse
-            işlemi sessizce atla. React'in kendi akışını değiştirmez; yalnız çökecek durumda devreye girer. */}
-        <script dangerouslySetInnerHTML={{ __html: "try{if(typeof Node==='function'&&Node.prototype){var r=Node.prototype.removeChild;Node.prototype.removeChild=function(c){if(c&&c.parentNode!==this){return c}return r.apply(this,arguments)};var i=Node.prototype.insertBefore;Node.prototype.insertBefore=function(n,ref){if(ref&&ref.parentNode!==this){return n}return i.apply(this,arguments)}}}catch(e){}" }} />
+            işlemi sessizce atla. React'in kendi akışını değiştirmez; yalnız çökecek durumda devreye girer.
+            KAPALI BLOK ŞART (2026-12-14, "i.apply is not a function" — /, /sezon, site tamamen çöktü): ilk sürüm `var r / var i`
+            ile window.i / window.r yaratıyordu; başka bir script aynı adı ezince her insertBefore çöktü. Asıl fonksiyonlar kapanışta. */}
+        <script dangerouslySetInnerHTML={{ __html: "(function(){try{var P=window.Node&&Node.prototype;if(!P||P.__yhGuard)return;P.__yhGuard=1;var rc=P.removeChild,ib=P.insertBefore;if(typeof rc!=='function'||typeof ib!=='function')return;P.removeChild=function(c){if(c&&c.parentNode!==this)return c;return rc.apply(this,arguments)};P.insertBefore=function(n,ref){if(ref&&ref.parentNode!==this)return n;return ib.apply(this,arguments)}}catch(e){}})()" }} />
         <GlobalStructuredData />
         <GoogleAnalytics />
         <MarketingSetup />
