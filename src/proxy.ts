@@ -18,7 +18,33 @@ const MAINTENANCE = process.env.MAINTENANCE_MODE === "1" || process.env.MAINTENA
 const BYPASS_TOKEN = process.env.MAINTENANCE_BYPASS_TOKEN || "";
 const BYPASS_COOKIE = "mnt_bypass";
 
+// ATTIPAS VİTRİN SİTESİ (kullanıcı 2026-12-14): attipas.com.tr aynı uygulamadan, kendi tasarımıyla açılır. O alan adına gelen
+// her istek içeride /attipas-site/... adresine çevrilir (src/app/attipas-site — sayfa düzeni olmayan, kendi HTML'ini veren uç;
+// yerihisset menüsü / çerez kutusu / analitik oraya girmez). yerihisset.com'da /attipas-site kapalı (kopya içerik olmasın).
+// www.attipas.com.tr → attipas.com.tr (eski sitenin asıl adresi). Yerel deneme: http://attipas.localhost:3000
+const ATTIPAS_APEX = "attipas.com.tr";
+const ATTIPAS_HOSTS = new Set(
+  (process.env.ATTIPAS_HOSTS || `${ATTIPAS_APEX},www.${ATTIPAS_APEX},attipas.localhost`).split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
+);
+const ATTIPAS_PASS = /^\/(fonts\/|favicon\.ico$)/; // sitenin ortak dosyaları (yazı tipi) olduğu gibi
+
+function attipas(request: NextRequest): NextResponse | null {
+  const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+  const { pathname, search } = request.nextUrl;
+  if (!ATTIPAS_HOSTS.has(host)) {
+    // Ana sitede vitrin sayfaları görünmez
+    return pathname === "/attipas-site" || pathname.startsWith("/attipas-site/") ? new NextResponse("Not found", { status: 404 }) : null;
+  }
+  if (host === `www.${ATTIPAS_APEX}`) return NextResponse.redirect(`https://${ATTIPAS_APEX}${pathname}${search}`, 301);
+  if (ATTIPAS_PASS.test(pathname)) return NextResponse.next();
+  const url = request.nextUrl.clone();
+  url.pathname = `/attipas-site${pathname === "/" ? "" : pathname}`;
+  return NextResponse.rewrite(url);
+}
+
 export function proxy(request: NextRequest) {
+  const site = attipas(request);
+  if (site) return site;
   if (!MAINTENANCE) return NextResponse.next();
 
   const { pathname, searchParams } = request.nextUrl;
@@ -50,8 +76,9 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Statik dosyalar, görsel optimizasyonu ve metadata dosyaları hariç her yol
+  // Statik dosyalar, görsel optimizasyonu ve metadata dosyaları hariç her yol.
+  // robots.txt / sitemap.xml artık DAHİL: attipas.com.tr kendi robots / site haritasını verir (ana sitede proxy dokunmaz).
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|sitemap.xml|robots.txt|opengraph-image).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|opengraph-image).*)",
   ],
 };
