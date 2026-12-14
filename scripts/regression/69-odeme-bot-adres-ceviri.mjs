@@ -16,7 +16,7 @@ export default {
           `Misafir sipariş adresi rastgele-harf kontrolüne girmez (${f.includes("iyzico") ? "kart" : "havale"})`);
       }
       let m = null;
-      try { m = await import(new URL("../../src/lib/bot-guard.ts", import.meta.url)); } catch { /* eski Node */ }
+      try { m = await import(new URL("../../src/lib/bot-verdict.ts", import.meta.url)); } catch { /* eski Node */ }
       if (m) {
         const v = m.botVerdict({ _t: 9000 }, { named: { firstName: "Ayşe", lastName: "kJhGfDsAqW" }, gibberish: "invalid" });
         t.add(v?.reason === "gibberish:lastName" ? "ok" : "fail", "Takılan alan kaydedilir (içerik değil)", JSON.stringify(v));
