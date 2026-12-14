@@ -32,7 +32,9 @@ export async function POST(req: NextRequest) {
   if (!authUser) {
     if (rateLimited("guest-order", clientIp(req), 10, 3600000)) return NextResponse.json(TOO_MANY, { status: 429 });
     const g = (body?.guest || {}) as GuestInput;
-    const blocked = botResponse("guest-order", botVerdict(body, { texts: [g.firstName, g.lastName, g.addressDetail], gibberish: "invalid", minMs: 4000 }), clientIp(req));
+    // Adres rastgele-harf kontrolüne GİRMEZ (kullanıcı 2026-12-14: gerçek müşteri kartla 4 kez "Ad / metin alanı geçersiz" aldı —
+    // adreste bitişik yazım, kısaltma, site / blok kodu olağan). Bot önlemi: bal küpü + süre + IP sınırı + ad / soyad.
+    const blocked = botResponse("guest-order", botVerdict(body, { named: { firstName: g.firstName, lastName: g.lastName }, gibberish: "invalid", minMs: 4000 }), clientIp(req));
     if (blocked) return blocked;
   }
   const { items, shippingAddressId, billingAddressId, billingSameAsShipping, affiliateCode, couponCode, paymentMethod, creditApply, guest, shippingMethodId } = body as {

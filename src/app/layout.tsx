@@ -88,6 +88,11 @@ export default function RootLayout({
       <head>
         {/* Dönen kapak görseli: her açılışta 0–5 arası sıra (src/components/RotatingCover.tsx) — boyamadan önce yazılır */}
         <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.setAttribute('data-cv',String(Math.floor(Math.random()*6)))}catch(e){}" }} />
+        {/* ÇEVİRİ / EKLENTİ ÇÖKMESİ (kullanıcı 2026-12-14, Hata alan müşteriler: "Failed to execute 'removeChild' / 'insertBefore' on
+            'Node'" — ödeme + ürün sayfası). Tarayıcı çevirisi (Google Çeviri) ya da eklenti metni kendi etiketine sarınca React'in
+            bildiği düğüm yerinden çıkar → sayfa çöker. Bilinen önlem (facebook/react#11538): düğüm artık o ebeveynin çocuğu değilse
+            işlemi sessizce atla. React'in kendi akışını değiştirmez; yalnız çökecek durumda devreye girer. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(typeof Node==='function'&&Node.prototype){var r=Node.prototype.removeChild;Node.prototype.removeChild=function(c){if(c&&c.parentNode!==this){return c}return r.apply(this,arguments)};var i=Node.prototype.insertBefore;Node.prototype.insertBefore=function(n,ref){if(ref&&ref.parentNode!==this){return n}return i.apply(this,arguments)}}}catch(e){}" }} />
         <GlobalStructuredData />
         <GoogleAnalytics />
         <MarketingSetup />

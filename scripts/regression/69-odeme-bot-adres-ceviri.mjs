@@ -1,0 +1,30 @@
+// ÖDEME: GERÇEK MÜŞTERİ BOT SANILMASIN + ÇEVİRİ ÇÖKMESİ (kullanıcı 2026-12-14, panoda "Hata alan müşteriler": misafir müşteri kartla
+// 4 kez "Kart ödemesi başlatılamadı: Ad / metin alanı geçersiz görünüyor"; aynı ziyarette ürün + ödeme sayfası "Failed to execute
+// 'removeChild' / 'insertBefore' on 'Node'" ile çöktü). Adres artık rastgele-harf kontrolüne girmez (bitişik yazım, kısaltma, blok
+// kodu olağan); ad / soyad takılırsa mesaj hangi alan olduğunu söyler. Tarayıcı çevirisi / eklentinin DOM değişikliği sayfayı çökertmez.
+import { readFileSync } from "node:fs";
+
+const rd = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+export default {
+  name: "Ödeme: adres bot sayılmaz + çeviri çökmesi",
+  async run(t) {
+    await t.part("Bot kontrolü + çökme önlemi", async () => {
+      for (const f of ["src/app/api/checkout/iyzico/initialize/route.ts", "src/app/api/orders/create/route.ts"]) {
+        const s = rd(f);
+        t.add(/named: \{ firstName: g\.firstName, lastName: g\.lastName \}/.test(s) && !/g\.addressDetail\]/.test(s) ? "ok" : "fail",
+          `Misafir sipariş adresi rastgele-harf kontrolüne girmez (${f.includes("iyzico") ? "kart" : "havale"})`);
+      }
+      let m = null;
+      try { m = await import(new URL("../../src/lib/bot-guard.ts", import.meta.url)); } catch { /* eski Node */ }
+      if (m) {
+        const v = m.botVerdict({ _t: 9000 }, { named: { firstName: "Ayşe", lastName: "kJhGfDsAqW" }, gibberish: "invalid" });
+        t.add(v?.reason === "gibberish:lastName" ? "ok" : "fail", "Takılan alan kaydedilir (içerik değil)", JSON.stringify(v));
+        t.add(m.botVerdict({ _t: 9000 }, { named: { firstName: "Şükrü", lastName: "Öztürkoğlu" }, gibberish: "invalid" }) === null ? "ok" : "fail", "Türkçe ad / soyad geçer");
+      } else t.add("warn", "bot-guard denenemedi", "Node TS yükleyemedi");
+      t.add(/Soyad|FIELD_LABELS/.test(rd("src/lib/bot-guard.ts")) && /alanı geçersiz görünüyor \(rastgele harf dizisi gibi\)/.test(rd("src/lib/bot-guard.ts")) ? "ok" : "fail", "Hata mesajı hangi alan olduğunu söyler");
+      const lay = rd("src/app/layout.tsx");
+      t.add(/Node\.prototype\.removeChild=function/.test(lay) && /Node\.prototype\.insertBefore=function/.test(lay) ? "ok" : "fail", "Çeviri / eklenti DOM değişikliği sayfayı çökertmez (removeChild / insertBefore koruması)");
+    });
+  },
+};

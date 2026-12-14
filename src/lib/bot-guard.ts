@@ -46,13 +46,15 @@ export function looksGibberish(text: string | null | undefined): boolean {
  */
 export function botVerdict(
   body: any,
-  opts: { texts?: (string | null | undefined)[]; minMs?: number; gibberish?: "silent" | "invalid" } = {},
+  opts: { texts?: (string | null | undefined)[]; named?: Record<string, string | null | undefined>; minMs?: number; gibberish?: "silent" | "invalid" } = {},
 ): BotVerdict {
   if (body?._hp) return { kind: "silent", reason: "honeypot" };
   const t = Number(body?._t);
   if (!Number.isFinite(t) || t <= 0) return { kind: "retry", reason: "no-timer" }; // formsuz, doğrudan API'ye gönderim
   if (t < (opts.minMs ?? 2000)) return { kind: "retry", reason: `fast:${Math.round(t)}ms` };
   for (const x of opts.texts ?? []) if (looksGibberish(x)) return { kind: opts.gibberish ?? "silent", reason: "gibberish" };
+  // Adı bilinen alan: hangi alan takıldı kaydedilir (içerik değil) ve hata mesajında söylenir — müşteri neyi düzelteceğini bilsin
+  for (const [k, x] of Object.entries(opts.named ?? {})) if (looksGibberish(x)) return { kind: opts.gibberish ?? "silent", reason: `gibberish:${k}` };
   return null;
 }
 
@@ -68,6 +70,8 @@ export function logBotBlock(endpoint: string, verdict: NonNullable<BotVerdict>, 
   console.warn(`[bot-guard] ${endpoint} engellendi (${verdict.reason})`);
 }
 
+const FIELD_LABELS: Record<string, string> = { firstName: "Ad", lastName: "Soyad", name: "Ad", message: "Mesaj" };
+
 /** Uç için hazır yanıt: bot → sahte başarı / nazik hata. null → devam et. */
 export function botResponse(endpoint: string, verdict: BotVerdict, ip: string, okBody: Record<string, unknown> = { ok: true }) {
   if (!verdict) return null;
@@ -76,6 +80,8 @@ export function botResponse(endpoint: string, verdict: BotVerdict, ip: string, o
     return NextResponse.json({ error: "Gönderilemedi. Sayfayı yenileyip birkaç saniye sonra tekrar dener misin?" }, { status: 429 });
   }
   if (verdict.kind === "invalid") {
+    const label = FIELD_LABELS[verdict.reason.split(":")[1] || ""];
+    if (label) return NextResponse.json({ error: `${label} alanı geçersiz görünüyor (rastgele harf dizisi gibi). Kontrol edip tekrar dener misin?`, field: verdict.reason.split(":")[1] }, { status: 400 });
     return NextResponse.json({ error: "Ad / metin alanı geçersiz görünüyor. Kontrol edip tekrar dener misin?" }, { status: 400 });
   }
   return NextResponse.json(okBody);
