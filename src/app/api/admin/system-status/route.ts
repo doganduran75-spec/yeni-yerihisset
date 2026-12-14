@@ -38,6 +38,13 @@ export async function POST(req: NextRequest) {
   if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => ({}));
   // "Evet, bendim": yeni IP'den SSH girişi uyarısını kapat (kim / ne zaman onayladı kaydı kalır)
+  // "Düzeltildi, kapat" (kullanıcı 2026-12-14: hata düzeltilip deploy edildi ama "Hata alan müşteriler" uyarısı 24 saat sürüyordu):
+  // bu ana kadarki müşteri hataları uyarı sayımından çıkar (listede durur); yeni hata gelince uyarı yeniden açılır
+  if (body?.action === "ack" && Array.isArray(body.keys) && body.keys.length === 1 && body.keys[0] === "customer_errors") {
+    const user = await getAuthUserFromRequest(req);
+    const { error } = await auth.sb.from("server_health_acks").upsert({ key: "customer_errors", acked_by: user?.id ?? null, acked_at: new Date().toISOString() }, { onConflict: "key" });
+    return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ ok: true });
+  }
   if (body?.action === "ack") {
     const keys: string[] = (Array.isArray(body.keys) ? body.keys : []).map(String).filter((k: string) => /^ssh_new_ip:[0-9a-fA-F.:]+(:\d+)?$/.test(k)).slice(0, 20);
     if (!keys.length) return NextResponse.json({ error: "Onaylanacak uyarı yok" }, { status: 400 });
@@ -96,8 +103,9 @@ export async function GET(req: NextRequest) {
     sb.from("notification_log").select("created_at, trigger, recipient, error_message, order_id").eq("status", "failed").gte("created_at", since).order("created_at", { ascending: false }).limit(50),
     sb.from("mail_health").select("*").eq("id", 1).maybeSingle(),
   ]);
-  const { data: ackRows } = await sb.from("server_health_acks").select("key").like("key", "ssh_new_ip:%");
+  const { data: ackRows } = await sb.from("server_health_acks").select("key, acked_at").or("key.like.ssh_new_ip:%,key.eq.customer_errors");
   const acked = new Set(((ackRows as any[]) || []).map((a) => a.key));
+  const errAckAt = new Date(((ackRows as any[]) || []).find((a) => a.key === "customer_errors")?.acked_at || 0).getTime();
 
   const tiles: Tile[] = [];
   const checks: any[] = (health.data?.checks as any[]) || [];
@@ -191,9 +199,12 @@ export async function GET(req: NextRequest) {
   }
 
   // 7) Hata alan müşteriler
-  const custMail = ((mailFails.data as any[]) || []).filter((m) => !/\.(test|invalid)$/i.test(m.recipient || "") && !/kilidi/i.test(m.error_message || ""));
+  // "Düzeltildi, kapat" anından önceki hatalar uyarıya sayılmaz (ayrıntı listesinde durur)
+  const afterAck = (x: any) => new Date(x.created_at).getTime() > errAckAt;
+  const custMailAll = ((mailFails.data as any[]) || []).filter((m) => !/\.(test|invalid)$/i.test(m.recipient || "") && !/kilidi/i.test(m.error_message || ""));
+  const custMail = custMailAll.filter(afterAck);
   {
-    const E = ((errs.data as any[]) || []);
+    const E = ((errs.data as any[]) || []).filter(afterAck);
     const pay = E.filter((e) => e.kind === "payment_failed").length;
     const total = E.length + custMail.length;
     tiles.push({
@@ -201,6 +212,7 @@ export async function GET(req: NextRequest) {
       status: total ? "warn" : "ok",
       value: total ? [E.length - pay ? `${E.length - pay} sayfa hatası` : "", pay ? `${pay} başarısız kart ödemesi` : "", custMail.length ? `${custMail.length} gönderilemeyen e-posta` : ""].filter(Boolean).join(" · ") + " / 24 sa" : "son 24 saatte hata yok",
       hint: total ? "Ayrıntıda müşterinin gördüğü hata ve sipariş var" : undefined,
+      ack: total ? ["customer_errors"] : undefined,
     });
   }
 
@@ -218,7 +230,7 @@ export async function GET(req: NextRequest) {
         .sort((a: any, b: any) => b[1] - a[1]).slice(0, 10),
       logins: ((logins.data as any[]) || []).slice(0, 15),
       errors: ((errs.data as any[]) || []).slice(0, 30),
-      mailFails: custMail.slice(0, 20),
+      mailFails: custMailAll.slice(0, 20),
       heartbeats: beats.data || [],
       mail: mail.data ? { ...mail.data, lock: st.data?.email_lock_enabled !== false } : null,
     },

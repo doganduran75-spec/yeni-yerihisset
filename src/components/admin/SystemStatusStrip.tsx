@@ -72,7 +72,7 @@ export default function SystemStatusStrip({ onData, linkTo = "/admin/settings?ta
               {t.ack?.length ? (
                 <button type="button" disabled={acking === t.key} onClick={() => ack(t.key, t.ack!)}
                   className="shrink-0 rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50">
-                  {acking === t.key ? "Kaydediliyor…" : "Evet, bendim"}
+                  {acking === t.key ? "Kaydediliyor…" : t.key === "customer_errors" ? "Düzeltildi, kapat" : "Evet, bendim"}
                 </button>
               ) : null}
             </div>
