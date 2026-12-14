@@ -33,6 +33,11 @@ export default {
       const px = rd("src/proxy.ts");
       t.add(/ATTIPAS_HOSTS/.test(px) && /\/attipas-site/.test(px) && !/sitemap\.xml\|robots\.txt/.test(px) ? "ok" : "fail",
         "Alan adı yönlendirmesi (proxy) + robots / site haritası proxy'den geçer");
+      // 2026-12-14 deploy: sunucuda "next start -H 127.0.0.1" rewrite'ı kendine yeni istek olarak gönderiyor (Host: localhost) →
+      // proxy ikinci kez çalışıp /attipas-site'ı kapatıyordu, bütün sayfalar 404. İlk geçişte işaret, ikinci geçişte işaretli istek geçer.
+      t.add(/headers\.set\(ATTIPAS_MARK, ATTIPAS_TOKEN\)/.test(px) && /NextResponse\.rewrite\(url, \{ request: \{ headers \} \}\)/.test(px)
+        && /isSitePath && request\.headers\.get\(ATTIPAS_MARK\) === ATTIPAS_TOKEN\) return NextResponse\.next\(\)/.test(px) ? "ok" : "fail",
+        "İç yönlendirme ikinci geçişte kapanmaz (sunucu -H 127.0.0.1 ile çalışıyor)");
       const r = rd("src/lib/attipas-site/render.ts");
       t.add(/utm_source", "attipas\.com\.tr"/.test(r) ? "ok" : "fail", "Satın al bağlantıları kaynak etiketli (utm_source=attipas.com.tr)");
       t.add(!/barcode|barkod/i.test(rd("src/lib/attipas-site/data.ts").replace(/\/\/.*$/gm, "")) ? "ok" : "fail", "Vitrin verisi barkod okumaz (sayfada görünmesin)");

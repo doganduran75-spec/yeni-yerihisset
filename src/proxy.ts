@@ -28,18 +28,30 @@ const ATTIPAS_HOSTS = new Set(
 );
 const ATTIPAS_PASS = /^\/(fonts\/|favicon\.ico$)/; // sitenin ortak dosyaları (yazı tipi) olduğu gibi
 
+// İÇ YÖNLENDİRME İŞARETİ (kullanıcı 2026-12-14, deploy testi: attipas.com.tr'nin bütün sayfaları 404). Sunucuda uygulama
+// "next start -H 127.0.0.1" ile çalışıyor; Next bu durumda rewrite'ı kendine YENİ bir istek olarak gönderiyor (adres
+// http://localhost:3000/attipas-site/…, Host: localhost) → proxy ikinci kez çalışıyor, alan adını "ana site" sanıp
+// /attipas-site'ı kapatıyordu (yerelde -H olmadan görünmedi). İlk geçişte isteğe işaret konur; ikinci geçişte işaretli
+// /attipas-site isteği olduğu gibi geçer. İşaret sunucunun gizli değerinden türer (dışarıdan taklit edilip ana sitede vitrin açılmasın).
+const ATTIPAS_MARK = "x-yh-attipas";
+const ATTIPAS_TOKEN = `a1-${(process.env.CRON_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "yh").slice(-12)}`;
+
 function attipas(request: NextRequest): NextResponse | null {
   const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
   const { pathname, search } = request.nextUrl;
+  const isSitePath = pathname === "/attipas-site" || pathname.startsWith("/attipas-site/");
+  if (isSitePath && request.headers.get(ATTIPAS_MARK) === ATTIPAS_TOKEN) return NextResponse.next(); // ikinci geçiş (iç yönlendirme)
   if (!ATTIPAS_HOSTS.has(host)) {
     // Ana sitede vitrin sayfaları görünmez
-    return pathname === "/attipas-site" || pathname.startsWith("/attipas-site/") ? new NextResponse("Not found", { status: 404 }) : null;
+    return isSitePath ? new NextResponse("Not found", { status: 404 }) : null;
   }
   if (host === `www.${ATTIPAS_APEX}`) return NextResponse.redirect(`https://${ATTIPAS_APEX}${pathname}${search}`, 301);
   if (ATTIPAS_PASS.test(pathname)) return NextResponse.next();
   const url = request.nextUrl.clone();
   url.pathname = `/attipas-site${pathname === "/" ? "" : pathname}`;
-  return NextResponse.rewrite(url);
+  const headers = new Headers(request.headers);
+  headers.set(ATTIPAS_MARK, ATTIPAS_TOKEN);
+  return NextResponse.rewrite(url, { request: { headers } });
 }
 
 export function proxy(request: NextRequest) {
