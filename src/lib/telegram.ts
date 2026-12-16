@@ -88,7 +88,7 @@ const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g,
 const tl = (n: unknown) => `₺${Number(n || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const parseJson = (v: unknown) => { if (v && typeof v === "object") return v as any; try { return JSON.parse(String(v || "")); } catch { return null; } };
 
-const PAY: Record<string, string> = { bank_transfer: "Havale/EFT", iyzico: "Kart", credit_card: "Kart", store_credit: "YeriHisset Kredisi" };
+const PAY: Record<string, string> = { bank_transfer: "Havale/EFT", iyzico: "Kart", garanti: "Kart (Garanti)", credit_card: "Kart", store_credit: "YeriHisset Kredisi" };
 const PAY_ST: Record<string, string> = { pending: "ödeme bekleniyor", paid: "ödendi", failed: "ödeme başarısız" };
 const MP: Record<string, string> = { trendyol: "Trendyol", hepsiburada: "Hepsiburada", amazon: "Amazon" };
 

@@ -80,7 +80,7 @@ function parseShippingAddr(raw: any): { name?: string; phone?: string; address?:
   if (!raw) return null;
   try { return typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return null; }
 }
-function payMethodLabel(m?: string): string { return m === "bank_transfer" ? "Havale / EFT" : "Kart (iyzico)"; }
+function payMethodLabel(m?: string): string { return m === "bank_transfer" ? "Havale / EFT" : m === "garanti" ? "Kart" : "Kart (iyzico)"; }
 function payStatusLabel(s?: string): string { return PAY_LABEL[s || "pending"] ?? "Bekliyor"; }
 
 // Admin ile birebir aynı 3 boyutlu durum (Ödeme / Sevkiyat / Fatura) rozetleri.

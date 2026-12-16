@@ -3,6 +3,7 @@ import { kickMarketplaceSync } from "@/lib/marketplace/sync";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
 import { createIyzicoClient, formatPrice, newConversationId } from "@/lib/iyzico";
+import { garantiConfig, buildOosForm, garantiOrderId } from "@/lib/garanti";
 import { validateCartPricing } from "@/lib/order-pricing";
 import { evaluateCoupons, parseCouponCodes, saveOrderCoupons, GUEST_COUPON_ERROR } from "@/lib/coupon-rules";
 import { resolveCreditApply, deductCreditForOrder, restoreOrderCredit, CREDIT_CHANGED_ERROR } from "@/lib/store-credit";
@@ -26,14 +27,15 @@ type CartItem = {
 };
 
 export async function POST(req: NextRequest) {
-  // Anahtarlar sunucuda tanımlı değilse sipariş/stok rezervasyonu yapmadan net mesaj ver
-  if (!process.env.IYZICO_API_KEY || !process.env.IYZICO_SECRET_KEY) {
+  // Kart sağlayıcısı (Ayarlar › Ödeme Yöntemleri › Kredi / Banka Kartı): iyzico | garanti (2026-12-16). Bu uç ikisi için de
+  // siparişi açar; Garanti'de iyzico formu yerine bankanın ortak ödeme sayfasına giden form döner (src/lib/garanti.ts).
+  // Kart kapalıysa (ödeme sayfası göstermez; doğrudan istek de reddedilir) ya da anahtarlar yoksa sipariş / stok ayrılmaz.
+  const { data: ps } = await (createAdminClient() as any).from("settings").select("card_payment_enabled, card_provider").order("id").limit(1).maybeSingle();
+  if (!ps?.card_payment_enabled) return NextResponse.json({ error: "Kartla ödeme şu an kapalı. Lütfen Havale/EFT ile devam edin." }, { status: 503 });
+  const provider: "iyzico" | "garanti" = ps?.card_provider === "garanti" ? "garanti" : "iyzico";
+  const garanti = provider === "garanti" ? garantiConfig() : null;
+  if (provider === "iyzico" ? !process.env.IYZICO_API_KEY || !process.env.IYZICO_SECRET_KEY : !garanti) {
     return NextResponse.json({ error: "Kartla ödeme şu an kullanılamıyor. Lütfen Havale/EFT ile devam edin." }, { status: 503 });
-  }
-  // Ayarlar › Ödeme Yöntemleri'nde kart kapalıysa (ödeme sayfası göstermez; doğrudan istek de reddedilir)
-  {
-    const { data: ps } = await (createAdminClient() as any).from("settings").select("card_payment_enabled").order("id").limit(1).maybeSingle();
-    if (!ps?.card_payment_enabled) return NextResponse.json({ error: "Kartla ödeme şu an kapalı. Lütfen Havale/EFT ile devam edin." }, { status: 503 });
   }
   const authUser = await getAuthUserFromRequest(req);
 
@@ -202,7 +204,7 @@ export async function POST(req: NextRequest) {
   // sipariş açılıp stok ayrılıyordu.) Kapatılan denemenin formu sonradan ödenirse callback bunu not düşer.
   if (userId) {
     const { data: prevTries } = await (supabase as any).from("orders").select("id")
-      .eq("user_id", userId).eq("payment_method", "iyzico").eq("payment_status", "pending").eq("status", "pending")
+      .eq("user_id", userId).in("payment_method", ["iyzico", "garanti"]).eq("payment_status", "pending").eq("status", "pending")
       .gte("created_at", new Date(Date.now() - 30 * 60_000).toISOString());
     for (const t of (prevTries as any[]) || []) {
       await (supabase as any).rpc("restore_order_stock", { p_order_id: t.id });
@@ -231,7 +233,7 @@ export async function POST(req: NextRequest) {
       affiliate_id: affiliateId,
       coupon_id: couponId,
       coupon_discount: couponDiscount,
-      payment_method: fullyCredited ? "store_credit" : "iyzico",
+      payment_method: fullyCredited ? "store_credit" : provider,
       payment_status: fullyCredited ? "paid" : "pending",
       shipment_status: fullyCredited ? "preparing" : "waiting",
       invoice_status: "pending",
@@ -330,6 +332,24 @@ export async function POST(req: NextRequest) {
       orderId: order.id,
       orderNumber: order.order_number ?? null,
     });
+  }
+
+  // ── Garanti: ortak ödeme sayfası formu (tarayıcı bankaya POST eder; dönüş /api/checkout/garanti/callback) ──
+  if (garanti) {
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://yerihisset.com";
+    const gid = garantiOrderId(order.order_number, order.id);
+    const back = `${siteUrl}/api/checkout/garanti/callback`;
+    const { error: gErr } = await (supabase as any).from("orders").update({ garanti_order_id: gid }).eq("id", order.id);
+    if (gErr) {
+      await (supabase as any).rpc("restore_order_stock", { p_order_id: order.id });
+      kickMarketplaceSync();
+      await restoreOrderCredit(supabase, order.id);
+      await supabase.from("orders").update({ status: "cancelled", payment_status: "failed" } as any).eq("id", order.id);
+      console.error("[garanti/initialize] sipariş no yazılamadı:", gErr.message);
+      return NextResponse.json({ error: "Ödeme başlatılamadı, lütfen tekrar dene." }, { status: 500 });
+    }
+    const form = buildOosForm(garanti, { orderId: gid, amount: totalAmount, email: profile?.email || "", ip: clientIp(req), successUrl: back, errorUrl: back });
+    return NextResponse.json({ ok: true, orderId: order.id, garantiForm: form });
   }
 
   // ── iyzico CheckoutForm Initialize ────────────────────────────────────────

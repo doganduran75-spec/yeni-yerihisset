@@ -312,7 +312,7 @@ async function invoiceOrderSteps(sb: Sb, orderId: string, opts: { acceptDiff?: b
             url: x.ch?.internet_url || "https://yerihisset.com",
             payment_type: x.ch?.payment_type || (card ? "KREDIKARTI/BANKAKARTI" : "EFT/HAVALE"),
             // Kanalda ödeme tipi sabit değilse (site / attipas: ödeme yönteminden) havalede platform "Banka" — kanalın "iyzico"su değil
-            payment_platform: x.ch?.payment_type ? x.ch?.payment_platform || "Banka" : card ? x.ch?.payment_platform || "iyzico" : "Banka",
+            payment_platform: x.ch?.payment_type ? x.ch?.payment_platform || "Banka" : card ? (o.payment_method === "garanti" ? "Garanti BBVA" : x.ch?.payment_platform || "iyzico") : "Banka",
             payment_date: o.payment_method === "bank_transfer" ? day() : pastDay(o.created_at),
           },
           shipment: { title: x.carrier!.name, vkn: x.carrier!.vkn, date: day() },

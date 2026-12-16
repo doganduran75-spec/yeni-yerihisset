@@ -56,6 +56,13 @@ const BANK_DECLINE_TEXT: Record<string, string> = {
   "10093": "kartın internetten alışverişe kapalı",
   "10215": "kart numarası geçersiz",
   "10207": "bankandan onay alman gerekiyor",
+  // Garanti (procreturncode → "G" + kod; src/app/api/checkout/garanti/callback/route.ts)
+  G51: "kart limiti ya da bakiye yetersiz",
+  G54: "kartın son kullanma tarihi hatalı",
+  G14: "kart numarası geçersiz",
+  G57: "kartın bu işleme kapalı",
+  G58: "kartın internetten alışverişe kapalı",
+  G05: "bankan işlemi onaylamadı",
 };
 
 function getCookie(name: string): string | null {
@@ -120,6 +127,7 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<"credit_card" | "bank_transfer">("credit_card");
   const [bankTransferEnabled, setBankTransferEnabled] = useState(false);
   const [cardEnabled, setCardEnabled] = useState(false); // Ayarlar › Ödeme › Kredi / Banka Kartı
+  const [cardProvider, setCardProvider] = useState<"iyzico" | "garanti">("iyzico"); // kartın sağlayıcısı (yalnız yazı; karar sunucuda)
   const [payOrder, setPayOrder] = useState<string[]>(["credit_card", "bank_transfer"]); // Ayarlar › Ödeme'deki sıra
   const [bankTransferInfo, setBankTransferInfo] = useState("");
   // iyzico form içeriği (ödeme widgetı)
@@ -204,14 +212,15 @@ export default function CheckoutPage() {
   async function loadPaymentSettings() {
     const { data: paySettings } = await (supabase
       .from("settings")
-      .select("bank_transfer_enabled, bank_transfer_info, card_payment_enabled, payment_methods_order")
-      .single() as any) as { data: { bank_transfer_enabled?: boolean; bank_transfer_info?: string; card_payment_enabled?: boolean; payment_methods_order?: string[] } | null };
+      .select("bank_transfer_enabled, bank_transfer_info, card_payment_enabled, card_provider, payment_methods_order")
+      .single() as any) as { data: { bank_transfer_enabled?: boolean; bank_transfer_info?: string; card_payment_enabled?: boolean; card_provider?: string; payment_methods_order?: string[] } | null };
     if (paySettings) {
       setBankTransferEnabled(paySettings.bank_transfer_enabled ?? false);
       setBankTransferInfo(paySettings.bank_transfer_info ?? "");
       // Kart kapalıysa (Ayarlar › Ödeme Yöntemleri) yalnız havale; seçili yöntem de havaleye geçer
       const card = !!paySettings.card_payment_enabled;
       setCardEnabled(card);
+      setCardProvider(paySettings.card_provider === "garanti" ? "garanti" : "iyzico");
       // Sıra (Ayarlar › Ödeme): ilk AÇIK yöntem seçili gelir
       const order = [...(paySettings.payment_methods_order || []), "credit_card", "bank_transfer"].filter((k, i, a) => a.indexOf(k) === i);
       setPayOrder(order);
@@ -267,13 +276,14 @@ export default function CheckoutPage() {
     // Ödeme ayarlarını yükle
     const { data: paySettings } = await (supabase
       .from("settings")
-      .select("bank_transfer_enabled, bank_transfer_info, card_payment_enabled, payment_methods_order")
-      .single() as any) as { data: { bank_transfer_enabled?: boolean; bank_transfer_info?: string; card_payment_enabled?: boolean; payment_methods_order?: string[] } | null };
+      .select("bank_transfer_enabled, bank_transfer_info, card_payment_enabled, card_provider, payment_methods_order")
+      .single() as any) as { data: { bank_transfer_enabled?: boolean; bank_transfer_info?: string; card_payment_enabled?: boolean; card_provider?: string; payment_methods_order?: string[] } | null };
     if (paySettings) {
       setBankTransferEnabled(paySettings.bank_transfer_enabled ?? false);
       setBankTransferInfo(paySettings.bank_transfer_info ?? "");
       const card = !!paySettings.card_payment_enabled;
       setCardEnabled(card);
+      setCardProvider(paySettings.card_provider === "garanti" ? "garanti" : "iyzico");
       // Sıra (Ayarlar › Ödeme): ilk AÇIK yöntem seçili gelir
       const order = [...(paySettings.payment_methods_order || []), "credit_card", "bank_transfer"].filter((k, i, a) => a.indexOf(k) === i);
       setPayOrder(order);
@@ -470,6 +480,22 @@ export default function CheckoutPage() {
           affiliateCode: affiliateCode || undefined,
         });
         goToSuccess(data.orderId);
+        return;
+      }
+
+      // Garanti: bankanın güvenli ortak ödeme sayfasına git (kart bilgisi orada girilir; dönüş /api/checkout/garanti/callback)
+      if (data.garantiForm?.action && data.garantiForm?.fields) {
+        setPlacing(true);
+        const f = document.createElement("form");
+        f.method = "POST";
+        f.action = String(data.garantiForm.action);
+        for (const [k, v] of Object.entries(data.garantiForm.fields as Record<string, string>)) {
+          const i = document.createElement("input");
+          i.type = "hidden"; i.name = k; i.value = String(v ?? "");
+          f.appendChild(i);
+        }
+        document.body.appendChild(f);
+        f.submit();
         return;
       }
 
@@ -1197,7 +1223,7 @@ export default function CheckoutPage() {
                      </div>
                      <div className="text-left md:text-center space-y-0.5 md:space-y-2">
                         <p className={cn("font-black text-base md:text-xl uppercase italic tracking-tight", paymentMethod === "credit_card" ? "text-white" : "text-slate-800")}>Kredi / Banka Kartı</p>
-                        <p className={cn("text-[10px] font-bold uppercase tracking-widest", paymentMethod === "credit_card" ? "text-slate-400" : "text-slate-400")}>iyzico Güvencesiyle Ödeyin</p>
+                        <p className={cn("text-[10px] font-bold uppercase tracking-widest", paymentMethod === "credit_card" ? "text-slate-400" : "text-slate-400")}>{cardProvider === "garanti" ? "Garanti BBVA Güvencesiyle · 3D Secure" : "iyzico Güvencesiyle Ödeyin"}</p>
                      </div>
                      {paymentMethod === "credit_card" && (
                        <div className="w-6 h-6 bg-olive-600 text-white rounded-full flex items-center justify-center shadow-lg animate-in zoom-in absolute top-4 right-4">

@@ -51,17 +51,20 @@ export default {
       add(!raw && /esc\(ibanName\)/.test(cc) && /esc\(orderName\)/.test(cc) && /esc\(iban\)/.test(cc) && /const safe = String\(res\.error\)[^\n]*replace\(\/</.test(oc) ? "ok" : "fail",
         "İptal: IBAN sahibi adı / sipariş adı / hata metni yönetici e-postasına temizlenerek giriyor", raw ? "temizlenmemiş ${ibanName} / ${orderName} / ${iban} var" : "esc(...) / safe satırı eksik");
 
-      // 2) iyzico dönüşü tek seferlik: ödendi / başarısız güncellemesi koşullu ve satır gelmezse yan etkisiz çıkış
-      const cb = rd("app/api/checkout/iyzico/callback/route.ts");
+      // 2) Kart dönüşü tek seferlik: ödendi / başarısız güncellemesi koşullu ve satır gelmezse yan etkisiz çıkış
+      //    (2026-12-16: kural src/lib/card-order-result.ts'te; iyzico + Garanti dönüşü onu kullanır)
+      const cb = rd("lib/card-order-result.ts");
+      const iyCb = rd("app/api/checkout/iyzico/callback/route.ts"), gaCb = rd("app/api/checkout/garanti/callback/route.ts");
+      const shared = [iyCb, gaCb].every((f) => /confirmCardOrderPaid\(/.test(f) && /failCardOrder\(/.test(f) && !/\.update\(\{\s*status: "processing"/.test(f));
       const paidOnce = /\.neq\("payment_status", "paid"\)\s*\.select\("id"\)/.test(cb) && /if \(!claimed\?\.length\)/.test(cb);
       const failOnce = /\.eq\("payment_status", "pending"\)\s*\.select\("id"\)/.test(cb) && /if \(!failedNow\?\.length\)/.test(cb);
       const failBeforeRestore = cb.indexOf("failedNow") >= 0 && cb.indexOf("failedNow") < cb.indexOf('rpc("restore_order_stock"');
-      add(paidOnce && failOnce && failBeforeRestore ? "ok" : "fail", "iyzico dönüşü tek seferlik (ödendi / başarısız güncellemesi koşullu, ikinci dönüş yan etkisiz)",
-        `ödendi koşullu ${paidOnce}, başarısız koşullu ${failOnce}, iptal stok iadesinden önce ${failBeforeRestore}`);
+      add(paidOnce && failOnce && failBeforeRestore && shared ? "ok" : "fail", "Kart dönüşü (iyzico + Garanti) tek seferlik (ödendi / başarısız güncellemesi koşullu, ikinci dönüş yan etkisiz)",
+        `ödendi koşullu ${paidOnce}, başarısız koşullu ${failOnce}, iptal stok iadesinden önce ${failBeforeRestore}, iki dönüş ortak kuralı kullanıyor ${shared}`);
 
       // 3) Ödeme sayfası adresteki serbest metni göstermiyor; dönüş yalnız rakam kodu taşıyor
       const co = rd("app/checkout/page.tsx");
-      add(!/get\("mesaj"\)/.test(co) && /BANK_DECLINE_TEXT\[/.test(co) && !/q\.set\("mesaj"/.test(cb) && /\^\\d\{3,6\}\$/.test(cb) ? "ok" : "fail",
+      add(!/get\("mesaj"\)/.test(co) && /BANK_DECLINE_TEXT\[/.test(co) && !/q\.set\("mesaj"/.test(rd("lib/card-return-page.ts")) && /\^\\d\{3,6\}\$/.test(rd("lib/card-return-page.ts")) && /\^G\\d\{2\}\$/.test(rd("lib/card-return-page.ts")) ? "ok" : "fail",
         "Ödeme sayfası adresteki mesajı göstermiyor (yalnız bilinen banka kodu → sabit metin)", "checkout/page.tsx mesaj okuyor ya da dönüş serbest metin taşıyor");
 
       // 4) Müşteriye dönen cevaplarda veritabanı hata ayrıntısı yok (admin / cron ve yöneticiye özel uçlar hariç)

@@ -53,6 +53,7 @@ type Settings = {
   // Ödeme
   bank_transfer_enabled: boolean;
   card_payment_enabled?: boolean;
+  card_provider?: string;
   payment_methods_order?: string[];
   bank_transfer_info: string;
   // Kargonomi
@@ -137,6 +138,7 @@ function SettingsPageInner() {
   const [copiedFeed, setCopiedFeed] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [iyzico, setIyzico] = useState<{ configured: boolean; sandbox: boolean } | null>(null); // kart ödemesi anahtar durumu (sunucudan)
+  const [garanti, setGaranti] = useState<{ configured: boolean; sandbox: boolean; refund: boolean; inquiry: boolean } | null>(null); // Garanti sanal POS durumu
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Genel sekmesine her dönüşte tazele: başka sekmede (Künye: adres / telefon / e-posta) değişen değer eskisiyle ezilmesin
@@ -159,6 +161,7 @@ function SettingsPageInner() {
       if (!res.ok) throw new Error(d.error || "Ayarlar okunamadı");
       if (d.settings) setSettings({ ...DEFAULT_SETTINGS, ...d.settings } as Settings);
       if (d.iyzico) setIyzico(d.iyzico);
+      if (d.garanti) setGaranti(d.garanti);
     } catch (error: any) {
       console.error("Error fetching settings:", error);
       // Yüklenemediyse kaydetmeye izin verme — boş formla mevcut ayarların üstüne yazılmasın
@@ -865,7 +868,12 @@ Açıklama: Sipariş numaranızı açıklamaya yazmayı unutmayın.`}
               )}
             </div>
 
-            {/* Kredi / Banka Kartı (iyzico) — anahtarlar sunucuda (.env); burada yalnız aç / kapa */}
+            {/* Kredi / Banka Kartı — sağlayıcı iyzico | Garanti (2026-12-16); anahtarlar sunucuda (.env); burada seçim + aç / kapa */}
+            {(() => {
+              const prov = settings.card_provider === "garanti" ? "garanti" : "iyzico";
+              const st = prov === "garanti" ? garanti : iyzico;
+              const ok = !!st?.configured;
+              return (
             <div className="border rounded-xl overflow-hidden" style={{ order: payOrder.indexOf("credit_card") + 1 }}>
               <div className="flex items-center justify-between p-4 bg-slate-50">
                 <div className="flex items-center gap-3">
@@ -875,33 +883,50 @@ Açıklama: Sipariş numaranızı açıklamaya yazmayı unutmayın.`}
                   <div>
                     <p className="text-sm font-semibold flex items-center gap-1">{orderButtons("credit_card")} Kredi / Banka Kartı</p>
                     <p className="text-xs text-muted-foreground">
-                      iyzico — {iyzico == null ? "…" : !iyzico.configured ? "anahtarlar sunucuda tanımlı değil" : iyzico.sandbox ? "TEST (sandbox) anahtarları" : "CANLI anahtarlar"}
+                      {prov === "garanti" ? "Garanti BBVA sanal POS" : "iyzico"} — {st == null ? "…" : !ok ? "bilgiler sunucuda tanımlı değil" : st.sandbox ? "TEST ortamı" : "CANLI"}
                     </p>
                   </div>
                 </div>
-                <label className={`relative inline-flex items-center ${iyzico?.configured ? "cursor-pointer" : "opacity-50 cursor-not-allowed"}`}>
+                <label className={`relative inline-flex items-center ${ok ? "cursor-pointer" : "opacity-50 cursor-not-allowed"}`}>
                   <input
                     type="checkbox"
                     className="sr-only peer"
-                    disabled={!iyzico?.configured}
-                    checked={!!settings.card_payment_enabled && !!iyzico?.configured}
+                    disabled={!ok}
+                    checked={!!settings.card_payment_enabled && ok}
                     onChange={(e) => set({ card_payment_enabled: e.target.checked })}
                   />
                   <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
                   <span className="ml-2 text-xs font-semibold text-muted-foreground">
-                    {settings.card_payment_enabled && iyzico?.configured ? "Aktif" : "Pasif"}
+                    {settings.card_payment_enabled && ok ? "Aktif" : "Pasif"}
                   </span>
                 </label>
               </div>
-              {!iyzico?.configured && iyzico != null && (
+              <div className="px-4 py-3 border-t flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-semibold">Kart ödemesi nereden alınsın:</span>
+                <select value={prov} onChange={(e) => set({ card_provider: e.target.value })} className="h-8 rounded-lg border border-input bg-background px-2 text-xs">
+                  <option value="garanti">Garanti BBVA sanal POS{garanti?.configured ? "" : " (tanımlı değil)"}</option>
+                  <option value="iyzico">iyzico{iyzico?.configured ? "" : " (tanımlı değil)"}</option>
+                </select>
+                <span className="text-muted-foreground">Yalnız yeni ödemeler etkilenir; önceki siparişlerin iadesi ödendiği yerden yapılır.</span>
+              </div>
+              {!ok && st != null && (
                 <p className="px-4 py-3 text-xs text-muted-foreground border-t">
-                  Açmak için sunucudaki <code>.env.local</code> dosyasına IYZICO_API_KEY, IYZICO_SECRET_KEY ve IYZICO_BASE_URL girilip site yeniden başlatılmalı.
+                  {prov === "garanti"
+                    ? <>Açmak için sunucudaki <code>.env.local</code> dosyasına GARANTI_MODE, GARANTI_MERCHANT_ID, GARANTI_TERMINAL_ID, GARANTI_STORE_KEY ve GARANTI_PROVOOS / PROVAUT / PROVRFN şifreleri girilip site yeniden başlatılmalı.</>
+                    : <>Açmak için sunucudaki <code>.env.local</code> dosyasına IYZICO_API_KEY, IYZICO_SECRET_KEY ve IYZICO_BASE_URL girilip site yeniden başlatılmalı.</>}
                 </p>
               )}
-              {iyzico?.configured && iyzico.sandbox && settings.card_payment_enabled && (
-                <p className="px-4 py-3 text-xs text-amber-700 border-t">Test anahtarları: gerçek para çekilmez. Canlıya geçişte canlı anahtarlarla değiştir.</p>
+              {prov === "garanti" && ok && garanti && (!garanti.refund || !garanti.inquiry) && (
+                <p className="px-4 py-3 text-xs text-amber-700 border-t">
+                  {!garanti.refund ? "İade şifresi (PROVRFN) tanımlı değil: otomatik kart iadesi çalışmaz. " : ""}{!garanti.inquiry ? "PROVAUT şifresi tanımlı değil: ödeme dönüşü banka sorgusuyla ikinci kez doğrulanamaz." : ""}
+                </p>
+              )}
+              {ok && st?.sandbox && settings.card_payment_enabled && (
+                <p className="px-4 py-3 text-xs text-amber-700 border-t">Test ortamı: gerçek para çekilmez. Canlıya geçişte canlı bilgilerle değiştir.</p>
               )}
             </div>
+              );
+            })()}
 
           </CardContent>
         </Card>

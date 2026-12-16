@@ -2930,8 +2930,8 @@ export default {
         const nt = fs.readFileSync(new URL("../../src/lib/notifications.ts", import.meta.url), "utf8");
         const cc = fs.readFileSync(new URL("../../src/lib/customer-cancel.ts", import.meta.url), "utf8");
         ok(/customerCancelCheck\(order\)\.ok[\s\S]{0,200}\/siparis-iptal\?siparis=/.test(acc) && /order_placed", "order_paid"\]\.includes\(trigger\) && customerCancelCheck\(order\)\.ok/.test(nt) && /cancelUrl\(order\.id\)/.test(nt)
-          && /iyzicoRefund\(order\.iyzico_payment_id, remaining/.test(cc) && /card_refund_pending/.test(cc),
-          "Siparişlerim'de “Siparişi iptal et” + e-postada iptal bağlantısı; kartta iyzico iadesi otomatik, olmazsa iptal + iade işi", "düğme / bağlantı / kart iadesi eksik");
+          && /cardRefund\(order, remaining/.test(cc) && /card_refund_pending/.test(cc),
+          "Siparişlerim'de “Siparişi iptal et” + e-postada iptal bağlantısı; kartta iyzico / Garanti iadesi otomatik, olmazsa iptal + iade işi", "düğme / bağlantı / kart iadesi eksik");
       });
 
       await part("Sipariş silme ve süresi dolan sipariş", async () => {

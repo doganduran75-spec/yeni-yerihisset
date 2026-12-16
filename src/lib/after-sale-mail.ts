@@ -88,7 +88,7 @@ export async function sendReturnCompletedEmail(orderId: string, r: { cash: numbe
     .map((i) => escapeHtml(`${i.products?.title ?? i.title ?? "Ürün"}${i.variant_name ? ` (${i.variant_name})` : ""}${Number(i.returned_qty) > 1 ? ` × ${i.returned_qty}` : ""}`));
   const lines: string[] = [];
   if (r.cash > 0) {
-    if (["iyzico", "card"].includes(r.method)) lines.push(`<b>${tl(r.cash)}</b> kartına iade edildi. Bankana bağlı olarak genellikle <b>1–14 iş günü</b> içinde kart hesabında görünür.`);
+    if (["iyzico", "garanti", "card"].includes(r.method)) lines.push(`<b>${tl(r.cash)}</b> kartına iade edildi. Bankana bağlı olarak genellikle <b>1–14 iş günü</b> içinde kart hesabında görünür.`);
     else if (r.method === "bank_transfer") lines.push(`<b>${tl(r.cash)}</b> banka hesabına havale/EFT ile gönderildi. Genellikle <b>1–3 iş günü</b> içinde hesabında görünür.`);
     else if (r.method === "cash") lines.push(`<b>${tl(r.cash)}</b> nakit olarak iade edildi.`);
     else lines.push(`<b>${tl(r.cash)}</b> iade edildi.`);

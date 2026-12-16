@@ -169,7 +169,7 @@ export async function quoteOrder(sb: Sb, orderId: string, desi: number, want?: s
       }));
       const created = await bk.createOrder(c.basit.token, {
         orderTotal: Number(o.total_amount) || 0,
-        orderPaymentType: o.payment_method === "bank_transfer" ? "BANK_TRANSFER" : o.payment_method === "iyzico" ? "CREDIT_CARD" : "OTHER",
+        orderPaymentType: o.payment_method === "bank_transfer" ? "BANK_TRANSFER" : (o.payment_method === "iyzico" || o.payment_method === "garanti") ? "CREDIT_CARD" : "OTHER",
         ...(c.basit.addressId ? { addressId: c.basit.addressId } : {}),
         content: { name: ref, code: ref, items: items.length ? items : [{ name: ref, quantity: 1 }], packages: [bk.packageOf(desi)] },
         client: { name: r.name.slice(0, 255), phone: r.phone, ...(r.email ? { email: r.email } : {}), city: r.city, town: r.district, address: r.address.slice(0, 500) },

@@ -133,6 +133,7 @@ type Order = {
   kargonomi_tracking_code?: string | null;
   kargonomi_shipment_id?: string | null;
   iyzico_payment_id?: string | null;
+  garanti_order_id?: string | null;
   refund_status?: string | null;
   refunded_amount?: number | null;
   refund_method?: string | null;
@@ -203,7 +204,7 @@ const paymentLabels: Record<string, string> = {
   refunded: "İade edildi",
 };
 const REFUND_METHOD_LABEL: Record<string, string> = {
-  iyzico: "iyzico", card: "Kredi kartı", bank_transfer: "Havale/EFT", cash: "Kapıda / nakit", marketplace: "Pazaryeri", other: "Diğer",
+  iyzico: "iyzico", garanti: "Kart (Garanti)", card: "Kredi kartı", bank_transfer: "Havale/EFT", cash: "Kapıda / nakit", marketplace: "Pazaryeri", other: "Diğer",
 };
 
 // ─── Sevkiyat Durumu ──────────────────────────────────────────────────────────
@@ -1381,7 +1382,7 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
     const list = orders.filter((o) => {
       // Yarım kalan kart denemeleri (iyzico'da ödenmeden kapandı: iptal + ödeme alınmadı): varsayılan gizli;
       // kutu işaretliyse YALNIZ onlar listelenir (aramada her zaman bulunur)
-      const abandoned = o.payment_method === "iyzico" && o.status === "cancelled" && o.payment_status === "failed";
+      const abandoned = (o.payment_method === "iyzico" || o.payment_method === "garanti") && o.status === "cancelled" && o.payment_status === "failed";
       if (showAbandoned ? !abandoned : abandoned && !q.trim()) return false;
       if (fPay !== "all" && (o.payment_status || "pending") !== fPay) return false;
       if (fShip !== "all" && (o.shipment_status || "waiting") !== fShip) return false;
@@ -1407,7 +1408,7 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
         // Panoda "Stok bekleyen değişim" (kullanıcı 2026-12-04): müşteri istediği numarayı bekliyor
         if (fRet === "exchange_stock" && !(openCaseOf(o)?.kind === "exchange" && openCaseOf(o)?.status === "waiting_stock")) return false;
       }
-      if (fMethod !== "all" && (o.payment_method || "credit_card") !== fMethod) return false;
+      if (fMethod !== "all" && (["iyzico", "garanti", "card"].includes(String(o.payment_method)) ? "credit_card" : (o.payment_method || "credit_card")) !== fMethod) return false; // kart: iyzico / Garanti / elle
       if (fTodo === "all" && !nx(o).needsAction) return false;
       if (fTodo && fTodo !== "all" && !inTodoKind(o, fTodo)) return false;
       if (fChannel !== "all" && (o.channel || "site") !== fChannel) return false;
@@ -2824,9 +2825,10 @@ function OrderActionDialog({ mode, order, onClose, onDone }: {
   const remaining = Math.round((total - refunded) * 100) / 100;
   const paidNow = order.payment_status === "paid" || order.payment_status === "partial_refund";
   const iyzicoOk = order.payment_method === "iyzico" && !!order.iyzico_payment_id;
-  // Kartla ödenmiş ama iyzico kaydı yok (elle girilen / eski siteden aktarılan sipariş) → "Kredi kartı (elle)" varsayılan
-  const cardPaid = !iyzicoOk && ["credit_card", "card", "iyzico"].includes(String(order.payment_method || ""));
-  const [method, setMethod] = useState(iyzicoOk ? "iyzico" : cardPaid ? "card" : "bank_transfer");
+  const garantiOk = order.payment_method === "garanti" && !!order.garanti_order_id; // Garanti sanal POS (2026-12-16)
+  // Kartla ödenmiş ama iyzico / Garanti kaydı yok (elle girilen / eski siteden aktarılan sipariş) → "Kredi kartı (elle)" varsayılan
+  const cardPaid = !iyzicoOk && !garantiOk && ["credit_card", "card", "iyzico", "garanti"].includes(String(order.payment_method || ""));
+  const [method, setMethod] = useState(iyzicoOk ? "iyzico" : garantiOk ? "garanti" : cardPaid ? "card" : "bank_transfer");
   const [note, setNote] = useState("");
   // İptal nedeni (zorunlu) + müşteriye not — iptal e-postasında görünür (src/lib/cancel-reasons.ts, 2026-11-06)
   const [reason, setReason] = useState("");
@@ -2876,10 +2878,11 @@ function OrderActionDialog({ mode, order, onClose, onDone }: {
   // müşteriye giden e-posta "iaden yapıldı" der, bu yüzden gerçekten yapılmış olmalı
   const cashNow = Number(String(mode === "refund" ? amount : mode === "return" ? (retAmount ?? retSum) : remaining).replace(",", ".")) || 0;
   const creditNow = mode === "refund" ? refundSuggest.credit : mode === "return" && withRefund ? retSplit.credit : 0;
-  const needsConfirm = refundNow && method !== "iyzico" && cashNow > 0;
+  const needsConfirm = refundNow && method !== "iyzico" && method !== "garanti" && cashNow > 0;
   const [confirmed, setConfirmed] = useState(false);
   const confirmText: Record<string, string> = {
     iyzico_manual: "Kart iadesini iyzico panelinden yaptım",
+    garanti_manual: "Kart iadesini Garanti sanal POS panelinden yaptım",
     card: "Kart iadesini ödeme / POS panelinden yaptım",
     bank_transfer: "Parayı müşterinin banka hesabına gönderdim",
     cash: "Nakit iadeyi yaptım",
@@ -2926,11 +2929,14 @@ function OrderActionDialog({ mode, order, onClose, onDone }: {
       <select value={method} onChange={(e) => setMethod(e.target.value)} className={sel}>
         {iyzicoOk && <option value="iyzico">Kart — iyzico'dan şimdi otomatik iade et (önerilen)</option>}
         {iyzicoOk && <option value="iyzico_manual">Kart — iadeyi iyzico panelinden kendim yaptım (yalnız kaydet)</option>}
-        {!iyzicoOk && <option value="card">Kredi kartı — iadeyi ödeme / POS panelinden kendim yaptım (yalnız kaydet)</option>}
+        {garantiOk && <option value="garanti">Kart — Garanti'den şimdi otomatik iade et (önerilen)</option>}
+        {garantiOk && <option value="garanti_manual">Kart — iadeyi Garanti sanal POS panelinden kendim yaptım (yalnız kaydet)</option>}
+        {!iyzicoOk && !garantiOk && <option value="card">Kredi kartı — iadeyi ödeme / POS panelinden kendim yaptım (yalnız kaydet)</option>}
         <option value="bank_transfer">Havale/EFT — parayı müşterinin hesabına ben gönderdim</option>
         <option value="cash">Kapıda / nakit</option>
         <option value="other">Diğer</option>
       </select>
+      {method === "garanti" && <span className="block text-[11px] text-muted-foreground">Tutar müşterinin kartına Garanti üzerinden hemen iade edilir (aynı gün, gün sonundan önce: işlem iptal edilir, karta hiç yansımaz).</span>}
       {method === "iyzico" && <span className="block text-[11px] text-muted-foreground">Tutar müşterinin kartına iyzico üzerinden hemen iade edilir; ayrıca bir şey yapmana gerek yok.</span>}
     </label>
   );

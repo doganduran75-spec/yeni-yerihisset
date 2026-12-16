@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cancelReason } from "@/lib/cancel-reasons";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
-import { iyzicoRefund } from "@/lib/iyzico-refund";
+import { cardRefund } from "@/lib/card-refund";
 import { restoreOrderCredit } from "@/lib/store-credit";
 import { kickMarketplaceSync } from "@/lib/marketplace/sync";
 import { autoInvoiceSiteOrder } from "@/lib/parasut-invoice";
@@ -28,7 +28,9 @@ import { exchangeBackResult } from "@/lib/exchange-return";
 
 // card = kartla ödenmiş ama iyzico kaydı olmayan sipariş (elle girilen / eski siteden aktarılan): iade POS / ödeme
 // panelinden elle yapılır, burada yalnız kaydedilir
-const METHODS = new Set(["iyzico", "card", "bank_transfer", "cash", "marketplace", "other"]);
+// garanti = Garanti sanal POS'tan otomatik (2026-12-16); garanti_manual = Garanti panelinden yaptı, yalnız kaydet
+const METHODS = new Set(["iyzico", "garanti", "card", "bank_transfer", "cash", "marketplace", "other"]);
+const AUTO = new Set(["iyzico", "garanti"]);
 
 export async function POST(req: NextRequest) {
   const user = await getAuthUserFromRequest(req);
@@ -42,7 +44,7 @@ export async function POST(req: NextRequest) {
   if (!orderId) return NextResponse.json({ error: "orderId gerekli" }, { status: 400 });
 
   const { data: order } = await sb.from("orders")
-    .select("id, user_id, channel, import_source, status, shipment_status, total_amount, refunded_amount, payment_status, payment_method, iyzico_payment_id")
+    .select("id, user_id, channel, import_source, status, shipment_status, total_amount, refunded_amount, payment_status, payment_method, iyzico_payment_id, garanti_order_id, garanti_retref")
     .eq("id", orderId).maybeSingle();
   if (!order) return NextResponse.json({ error: "Sipariş bulunamadı" }, { status: 404 });
 
@@ -50,14 +52,16 @@ export async function POST(req: NextRequest) {
 
   let refundedFull = false, fullCreditBack = 0;
   async function doRefund(amount: number, methodIn: string, note?: string): Promise<string | null> {
-    const manual = methodIn === "iyzico_manual";
-    const method = manual ? "iyzico" : methodIn;
+    const manual = methodIn === "iyzico_manual" || methodIn === "garanti_manual";
+    const method = manual ? methodIn.replace(/_manual$/, "") : methodIn;
     if (!METHODS.has(method)) return "İade yöntemi seçilmedi";
     if (!(amount > 0)) return "İade tutarı girilmedi";
-    if ((manual || method !== "iyzico") && body.confirmed !== true) return "İadeyi yaptığını onayla";
-    if (method === "iyzico" && !manual) {
-      if (!order.iyzico_payment_id) return "Bu sipariş iyzico ile ödenmemiş; başka bir yöntem seçin";
-      const r = await iyzicoRefund(order.iyzico_payment_id, amount, ip, note);
+    if ((manual || !AUTO.has(method)) && body.confirmed !== true) return "İadeyi yaptığını onayla";
+    if (AUTO.has(method) && !manual) {
+      // Kartın ödendiği sağlayıcıdan otomatik (src/lib/card-refund.ts)
+      if (method === "iyzico" && !order.iyzico_payment_id) return "Bu sipariş iyzico ile ödenmemiş; başka bir yöntem seçin";
+      if (method === "garanti" && !(order.payment_method === "garanti" && order.garanti_order_id)) return "Bu sipariş Garanti ile ödenmemiş; başka bir yöntem seçin";
+      const r = await cardRefund(order, amount, ip, note);
       if (!r.ok) return r.error;
     }
     const { data, error } = await sb.rpc("order_record_refund", {
@@ -93,7 +97,7 @@ export async function POST(req: NextRequest) {
   // Ücret iadesi bittiğinde müşteriye "iaden tamamlandı" (yalnız site siparişi; iptalin kendi e-postası var)
   function mailCompleted(cash: number, method: string, credit: number) {
     if (!order.user_id || (order.channel || "site") !== "site" || (cash <= 0 && credit <= 0)) return;
-    const m = method === "iyzico_manual" ? "iyzico" : method;
+    const m = method.replace(/_manual$/, "");
     sendReturnCompletedEmail(orderId!, { cash, method: m, credit }).catch(() => {});
   }
 

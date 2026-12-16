@@ -4,11 +4,11 @@
 //   - Havale, ödeme onaylanmadı → müşteriye sorulur: "ödeme yapmadım" (anında iptal) / "ödeme yaptım" (+ IBAN →
 //     iptal + "havale geldiyse iade et" işi)                                                    → bank_ask
 //   - Havale, ödeme onaylı → IBAN istenir → iptal (stok geri) + "Ücret iadesi yap" işi              → bank_refund
-//   - Kart (iyzico) ile ödendi → iptal + iyzico'dan otomatik iade (olmazsa iptal yine olur + iade işi) → card_refund
+//   - Kart (iyzico / Garanti) ile ödendi → iptal + karttan otomatik iade (olmazsa iptal yine olur + iade işi) → card_refund
 //   - Ödenmemiş kart denemesi / tamamı krediyle ödenmiş → anında iptal                              → instant
 export type CancelOrderLike = {
   channel?: string | null; import_source?: string | null; status?: string | null; payment_status?: string | null;
-  payment_method?: string | null; iyzico_payment_id?: string | null; shipment_status?: string | null;
+  payment_method?: string | null; iyzico_payment_id?: string | null; garanti_order_id?: string | null; shipment_status?: string | null;
   kargonomi_shipment_id?: string | null; kargonomi_tracking_code?: string | null; cargo_tracking_number?: string | null;
   total_amount?: number | string | null; refunded_amount?: number | string | null;
 };
@@ -28,7 +28,7 @@ export function customerCancelCheck(o: CancelOrderLike): CancelCheck {
   if (!paid) return { ok: true, mode: bank ? "bank_ask" : "instant" };
   const remaining = Math.round((Number(o.total_amount || 0) - Number(o.refunded_amount || 0)) * 100) / 100;
   if (remaining <= 0) return { ok: true, mode: "instant" };
-  if (o.iyzico_payment_id) return { ok: true, mode: "card_refund" };
+  if (o.iyzico_payment_id || (o.payment_method === "garanti" && o.garanti_order_id)) return { ok: true, mode: "card_refund" }; // iyzico / Garanti
   if (bank) return { ok: true, mode: "bank_refund" };
   return { ok: false, why: "Bu siparişin iptalini ekibimiz yapıyor: siparişindeki Mesaj düğmesinden iptal istediğini yazman yeterli." };
 }

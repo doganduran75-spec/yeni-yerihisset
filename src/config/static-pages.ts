@@ -39,11 +39,11 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
 <tr><td>E-posta adresiniz (kampanya izni verdiyseniz)</td><td>Kampanya ve yeni ürün duyuruları</td><td>Açık rızanız / ticari ileti izniniz — istediğiniz an geri alabilirsiniz</td></tr>
 <tr><td>IP adresi, tarayıcı bilgisi, ziyaret edilen sayfalar</td><td>Site güvenliği, kötüye kullanımın önlenmesi, ziyaret istatistiği</td><td>Meşru menfaat; istatistik ve reklam ölçümü için çerez tercihiniz (<a href="/cerez-politikasi">Çerez Politikası</a>)</td></tr>
 </tbody></table>
-<p>Kart bilgileriniz sitemize kaydedilmez; ödeme sırasında doğrudan lisanslı ödeme kuruluşu iyzico'ya iletilir. Verileriniz site formları, e-posta ve çerezler aracılığıyla elektronik ortamda toplanır.</p>
+<p>Kart bilgileriniz sitemize kaydedilmez; ödeme sırasında doğrudan bankanın (Garanti BBVA) ya da lisanslı ödeme kuruluşu iyzico'nun güvenli ödeme sayfasına iletilir. Verileriniz site formları, e-posta ve çerezler aracılığıyla elektronik ortamda toplanır.</p>
 <h2>3. Verileriniz kimlere aktarılır?</h2>
 <ul>
 <li><b>Kargo firmaları</b> (UPS, Sürat Kargo, Aras Kargo ve diğerleri; Basit Kargo / Kargonomi aracılığıyla) — teslimat ve iade gönderisi için.</li>
-<li><b>iyzico</b> — kartlı ödemenin alınması ve iadesi için.</li>
+<li><b>Garanti BBVA</b> ve <b>iyzico</b> — kartlı ödemenin alınması ve iadesi için.</li>
 <li><b>Muhasebe ve e-fatura hizmeti aldığımız kişi/kuruluşlar</b> — yasal kayıt ve fatura için.</li>
 <li><b>Barındırma hizmeti:</b> sitemiz ve veritabanımız {{barindirma}} sunucularında tutulur. Bu aktarım KVKK md. 9 kapsamında, Kurul'un ilan ettiği standart sözleşme ile yapılır.</li>
 <li><b>Google ve Meta</b> — yalnız çerezlere onay verdiyseniz, ziyaret istatistiği ve reklam ölçümü için (yurt dışında işlenir).</li>
@@ -64,7 +64,7 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
     body: `<h2>Ne topluyoruz?</h2>
 <p>Sipariş ve üyelik için gerekli iletişim ve adres bilgilerinizi, sipariş geçmişinizi ve bize yazdığınız mesajları. Ayrıntılı liste, amaçlar ve haklarınız <a href="/kvkk">KVKK Aydınlatma Metni</a>'nde yer alır.</p>
 <h2>Ödeme güvenliği</h2>
-<p>Kart bilgileriniz sitemizde saklanmaz. Kartlı ödemeler, BDDK lisanslı ödeme kuruluşu iyzico üzerinden ve 3D Secure doğrulamasıyla alınır. Sitemizle aranızdaki tüm iletişim SSL (HTTPS) ile şifrelenir.</p>
+<p>Kart bilgileriniz sitemizde saklanmaz. Kartlı ödemeler, Garanti BBVA sanal POS ya da BDDK lisanslı ödeme kuruluşu iyzico üzerinden ve 3D Secure doğrulamasıyla alınır. Sitemizle aranızdaki tüm iletişim SSL (HTTPS) ile şifrelenir.</p>
 <h2>Hesabınız</h2>
 <p>Şifreniz tek yönlü şifrelenerek saklanır; biz de göremeyiz. Bilgilerinizi Hesabım sayfasından güncelleyebilir, hesabınızın silinmesini {{eposta}} adresine yazarak isteyebilirsiniz.</p>
 <h2>Kampanya e-postaları</h2>
@@ -106,7 +106,7 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
 <h2>2. Konu, ürün ve fiyat</h2>
 <p>Sözleşmenin konusu, Alıcı'nın sitede siparişini verdiği ürünlerin satışı ve teslimidir. Ürünlerin temel nitelikleri ürün sayfasında; adet, satış fiyatı (KDV dahil), kargo ücreti, ödeme yöntemi ve teslimat adresi sipariş özetinde ve sipariş onay e-postasında yer alır. Fiyatlar sipariş anında geçerli olanlardır.</p>
 <h2>3. Ödeme</h2>
-<p>Ödeme kredi/banka kartı (iyzico güvencesiyle, 3D Secure) veya havale/EFT ile yapılır. Havale/EFT siparişleri, ödeme 24 saat içinde hesabımıza geçmezse iptal edilir.</p>
+<p>Ödeme kredi/banka kartı (Garanti BBVA ya da iyzico güvencesiyle, 3D Secure) veya havale/EFT ile yapılır. Havale/EFT siparişleri, ödeme 24 saat içinde hesabımıza geçmezse iptal edilir.</p>
 <h2>4. Teslimat</h2>
 <p>Ürünler ödemenin onaylanmasından sonra genellikle 1–3 iş günü içinde kargoya verilir; teslim süresi her hâlükârda yasal üst sınır olan 30 günü aşmaz. Teslimat, Alıcı'nın belirttiği adrese ve kişiye yapılır. Paket hasarlı gelirse lütfen kargo görevlisine tutanak tutturarak teslim almayın ve bize bildirin. Ürünü teslim süresi içinde gönderemezsek sizi bilgilendirir, isterseniz ödediğiniz tutarı 14 gün içinde iade ederiz.</p>
 <h2>5. Cayma hakkı</h2>
@@ -251,7 +251,7 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
 <h2>Güvenle alışveriş</h2>
 <ul>
 <li>{{deneme_gunu}} gün evde deneme, ücretsiz değişim ve iade — <a href="/iade-degisim">ayrıntılar</a>.</li>
-<li>Kartlı ödemeler iyzico güvencesiyle, 3D Secure.</li>
+<li>Kartlı ödemeler Garanti BBVA ya da iyzico güvencesiyle, 3D Secure.</li>
 <li>Satışlarımız yalnız internet üzerindendir; showroom / mağazamız yoktur.</li>
 </ul>
 <h2>Şirket bilgileri</h2>

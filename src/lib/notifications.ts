@@ -295,7 +295,7 @@ function buildCancelInfoHtml(order: any, storeUrl: string): string {
   if (refunded > 0) {
     tone = "green";
     const m = String(order.refund_method || "");
-    if (m === "iyzico" || m === "card") {
+    if (m === "iyzico" || m === "garanti" || m === "card") {
       lines.push(`<b>${money(refunded)}</b> tutarındaki kart ödemen iade edildi. Tutar, bankana bağlı olarak genellikle <b>1–14 iş günü</b> içinde kartına yansır.`);
     } else if (m === "bank_transfer") {
       lines.push(`<b>${money(refunded)}</b> tutarındaki ödemen banka hesabına havale/EFT ile iade edildi. Bankana bağlı olarak genellikle <b>1–3 iş günü</b> içinde hesabında görünür.`);
@@ -1042,7 +1042,7 @@ export async function sendAdminNewOrderNotification(
   // Sipariş kalemleri + ürün başlığı + numara/varyant + stok kodu (ayrı sorgularla)
   const items = await fetchOrderLineItems(supabase, orderId);
   const shortId = (order as any).order_number ? `YH${(order as any).order_number}` : order.id.slice(0, 8).toUpperCase();
-  const payLabel = order.payment_method === "bank_transfer" ? "Havale/EFT" : "Kart (iyzico)";
+  const payLabel = order.payment_method === "bank_transfer" ? "Havale/EFT" : order.payment_method === "garanti" ? "Kart (Garanti)" : "Kart (iyzico)";
 
   const bodyHtml = `
     <h1 style="font-size:22px;font-weight:800;color:#111827;margin:0 0 12px">🛒 Yeni Sipariş — ${shortId}</h1>

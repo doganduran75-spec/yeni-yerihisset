@@ -362,7 +362,7 @@ function coreNextStep(o: OrderLike): NextStep {
         actions: [{ key: "cancel_transfer_refunded", label: "Havale gelmişti — iadeyi gönderdim", kind: "primary" }, { key: "cancel_transfer_none", label: "Havale gelmemiş", kind: "danger" }], needsAction: true };
     }
     if (paid && remaining > 0) return { stage: cc ? "Müşteri iptal etti — ücret iadesi" : "İptal edildi",
-      hint: cc ? (toIban ? `₺${remaining.toFixed(2)} iadeyi IBAN'a gönder: ${toIban} — sonra “Ücret iadesi yap” → Havale.` : "Kart iadesi otomatik yapılamadı: “Ücret iadesi yap” → iyzico (yeniden dener) ya da iyzico panelinden yapıp işaretle.") : "Ücret iadesi kaydı eksik.",
+      hint: cc ? (toIban ? `₺${remaining.toFixed(2)} iadeyi IBAN'a gönder: ${toIban} — sonra “Ücret iadesi yap” → Havale.` : "Kart iadesi otomatik yapılamadı: “Ücret iadesi yap” → karttan otomatik (iyzico / Garanti — yeniden dener) ya da sanal POS panelinden yapıp işaretle.") : "Ücret iadesi kaydı eksik.",
       actions: [{ key: "refund", label: "Ücret iadesi yap", kind: "danger" }], needsAction: true };
     if (inv === "invoiced") return { stage: "İptal edildi", hint: "Fatura kesilmişti: iade faturası kes.", actions: returnInvoiceActs, needsAction: true };
     return { stage: "İptal edildi", actions: [], needsAction: false };

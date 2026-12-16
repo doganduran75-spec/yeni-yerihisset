@@ -7,7 +7,7 @@
 //   - havale, "ödeme yaptım" ama onaylanmamış: IBAN → order_mark_cancelled + "havale geldiyse iade et" işi (check_transfer)
 // Sonra: neden "Müşteri istedi", kredi geri, pazaryeri stok senkronu, müşteriye iptal e-postası, yöneticiye e-posta.
 // Bağlantı: e-postadaki /siparis-iptal?r=<imzalı> (giriş gerekmez) ya da Hesabım (oturum + kendi siparişi).
-import { iyzicoRefund } from "@/lib/iyzico-refund";
+import { cardRefund } from "@/lib/card-refund";
 import { restoreOrderCredit } from "@/lib/store-credit";
 import { kickMarketplaceSync } from "@/lib/marketplace/sync";
 import { validIban } from "@/lib/after-sale";
@@ -16,7 +16,7 @@ import { parseShip } from "@/lib/affiliate-commission";
 import { customerCancelCheck, CUSTOMER_CANCEL_REASONS, type CancelOutcome } from "@/lib/customer-cancel-rule";
 export { cancelToken, verifyCancelToken, cancelUrl } from "@/lib/customer-cancel-link";
 
-export const CANCEL_COLS = "id, order_number, user_id, channel, import_source, status, payment_status, payment_method, iyzico_payment_id, shipment_status, kargonomi_shipment_id, kargonomi_tracking_code, cargo_tracking_number, total_amount, refunded_amount, created_at, shipping_address";
+export const CANCEL_COLS = "id, order_number, user_id, channel, import_source, status, payment_status, payment_method, iyzico_payment_id, garanti_order_id, garanti_retref, shipment_status, kargonomi_shipment_id, kargonomi_tracking_code, cargo_tracking_number, total_amount, refunded_amount, created_at, shipping_address";
 
 export const orderLabelOf = (o: any) => (o.order_number ? `YH${o.order_number}` : String(o.id).slice(0, 8).toUpperCase());
 const money = (n: number) => `₺${n.toFixed(2)}`;
@@ -57,13 +57,15 @@ export async function performCustomerCancel(sb: any, order: any, opts: Opts) {
   let extraNote = "";
 
   if (chk.mode === "card_refund") {
-    const r = await iyzicoRefund(order.iyzico_payment_id, remaining, opts.ip, "Müşteri siparişi iptal etti");
+    // Kartın ödendiği sağlayıcıdan (iyzico / Garanti) otomatik iade — src/lib/card-refund.ts
+    const r = await cardRefund(order, remaining, opts.ip, "Müşteri siparişi iptal etti");
     if (r.ok) {
-      const { error } = await sb.rpc("order_record_refund", { p_order: order.id, p_amount: remaining, p_method: "iyzico", p_note: "Müşteri iptali — otomatik kart iadesi", p_actor: null });
-      if (error) { console.error("[customer-cancel] iade kaydı", order.id, error.message); extraNote = ` — iyzico iadesi YAPILDI ama kaydedilemedi (${error.message}); ücret iadesini “iyzico panelinden yaptım” ile işaretle`; caseStatus = "refund_pending"; outcome = "card_refund_pending"; }
+      const pv = r.method === "garanti" ? "Garanti" : "iyzico";
+      const { error } = await sb.rpc("order_record_refund", { p_order: order.id, p_amount: remaining, p_method: r.method, p_note: "Müşteri iptali — otomatik kart iadesi", p_actor: null });
+      if (error) { console.error("[customer-cancel] iade kaydı", order.id, error.message); extraNote = ` — ${pv} iadesi YAPILDI ama kaydedilemedi (${error.message}); ücret iadesini “${pv} panelinden yaptım” ile işaretle`; caseStatus = "refund_pending"; outcome = "card_refund_pending"; }
       else { refunded = remaining; outcome = "card_refunded"; }
     } else {
-      console.error("[customer-cancel] iyzico iadesi", order.id, r.error);
+      console.error("[customer-cancel] kart iadesi", order.id, r.error);
       extraNote = ` — kart iadesi otomatik yapılamadı (${String(r.error).slice(0, 200)})`;
       caseStatus = "refund_pending"; outcome = "card_refund_pending";
     }
@@ -95,10 +97,11 @@ export async function performCustomerCancel(sb: any, order: any, opts: Opts) {
 
   import("@/lib/notifications").then(({ sendOrderNotification }) =>
     sendOrderNotification("order_cancelled", { orderId: order.id, userId: order.user_id })).catch(() => {});
+  const pvName = order.payment_method === "garanti" ? "Garanti" : "iyzico";
   const adminLine: Record<CancelOutcome, string> = {
     cancelled: "Ödeme alınmamıştı; iade gerekmiyor.",
-    card_refunded: `Kartla ödenmişti: <b>${money(refunded)}</b> iyzico'dan kendiliğinden iade edildi.`,
-    card_refund_pending: `Kartla ödenmişti ama <b>iyzico iadesi otomatik yapılamadı</b>${extraNote ? ` (${esc(extraNote.replace(/^ — /, ""))})` : ""}. Siparişte “Ücret iadesi yap”: iyzico'dan yeniden dene ya da iyzico panelinden yapıp işaretle.`,
+    card_refunded: `Kartla ödenmişti: <b>${money(refunded)}</b> ${pvName}'dan kendiliğinden iade edildi.`,
+    card_refund_pending: `Kartla ödenmişti ama <b>${pvName} iadesi otomatik yapılamadı</b>${extraNote ? ` (${esc(extraNote.replace(/^ — /, ""))})` : ""}. Siparişte “Ücret iadesi yap”: ${pvName}'dan yeniden dene ya da ${pvName} panelinden yapıp işaretle.`,
     bank_refund_pending: `Havaleyle ödenmişti: <b>${money(remaining)}</b> iade edilecek — IBAN: <b>${esc(iban)}</b> (${esc(ibanName)}). Gönderince siparişte “Ücret iadesi yap” → Havale.`,
     transfer_check: `Havale ödemesi henüz onaylanmamıştı; müşteri <b>ödediğini söylüyor</b>. Hesaba ${money(remaining)} geldiyse IBAN'a iade et: <b>${esc(iban)}</b> (${esc(ibanName)}). Siparişte “Havale gelmişti — iadeyi gönderdim” ya da “Havale gelmemiş”.`,
   };

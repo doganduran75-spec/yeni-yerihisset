@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
+import { garantiConfig } from "@/lib/garanti";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -34,7 +35,10 @@ export async function GET(req: NextRequest) {
   const row = data?.[0] ? { ...data[0] } : null;
   // Basit Kargo da aynı: token / webhook anahtarı yalnız /api/admin/basitkargo üzerinden
   if (row) for (const k of Object.keys(row)) if (k.startsWith("telegram_") || k.startsWith("basitkargo_")) delete row[k];
-  return NextResponse.json({ ok: true, settings: row, iyzico });
+  // Garanti sanal POS (2026-12-16): şifreler / mağaza anahtarı sunucuda — panel yalnız tanımlı mı, test mi canlı mı görür
+  const g = garantiConfig();
+  const garanti = { configured: !!g, sandbox: g ? g.mode !== "PROD" : true, refund: !!(g && g.refundPassword), inquiry: !!(g && g.authPassword) };
+  return NextResponse.json({ ok: true, settings: row, iyzico, garanti });
 }
 
 // Kaydet: güncellenecek satırı SUNUCU bulur (istemciden gelen id'ye güvenilmez).
