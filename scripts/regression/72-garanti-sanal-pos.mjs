@@ -49,6 +49,10 @@ export default {
       t.add(/verifyReturnHash\(p, c\.storeKey\)/.test(cb) && /garantiInquiry\(c, oid/.test(cb) && /if \(hashOk && fieldsOk\)/.test(cb) && /!hashOk && inqApproved/.test(cb) ? "ok" : "fail",
         "Dönüş: imza + alanlar onaylıysa ödendi; imza tutmazsa karar bankanın sipariş sorgusunda");
       t.add(/!hashOk && !inq\.reachable/.test(cb) && /payment_unmatched/.test(cb) ? "ok" : "fail", "Doğrulanamayan dönüş siparişi iptal etmez, yöneticiye uyarı düşer");
+      // Kullanıcı 2026-12-16 (YH39926): Garanti isteği ödeme sayfasından önce reddetti → sorgu "92 İşlem bulunamadı" — bu kesin
+      // "ödeme yok" cevabı; "sorgu yapılamadı" sayılıp müşteriye "teknik sorun" + yöneticiye "ödeme alındı ama…" gidiyordu
+      t.add(/r\.code === "92" && \/bulunamad\/i\.test\(r\.message\)/.test(rd("src/lib/garanti.ts")) && /status: "NOT_FOUND"/.test(rd("src/lib/garanti.ts")) && /inq\.status === "NOT_FOUND"/.test(cb) ? "ok" : "fail",
+        "Bankada işlem yoksa (92 İşlem bulunamadı) dönüş “başarısız” işlenir, “teknik sorun” değil");
       t.add(/eq\("garanti_order_id", oid\)/.test(cb) && /order\.payment_status === "paid"\) return go\(successUrl/.test(cb) ? "ok" : "fail", "Sipariş Garanti no ile bulunur; ikinci dönüş yan etkisiz");
       t.add(!/cardnumber|MaskedPan/.test(cb.replace(/\/\/.*$/gm, "")) ? "ok" : "fail", "Dönüş kaydına kart numarası (maskeli dahil) yazılmıyor");
 

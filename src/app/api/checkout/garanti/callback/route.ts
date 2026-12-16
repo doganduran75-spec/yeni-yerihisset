@@ -38,7 +38,7 @@ async function handle(req: NextRequest) {
   if (!oid) return go(failUrl("iptal"));
 
   // Teşhis özeti (kart bilgisi yok; maskeli numara da yazılmaz)
-  console.log("[garanti/callback] sonuç:", JSON.stringify({ oid, mdstatus: p.mdstatus, procreturncode: p.procreturncode, response: p.response, errmsg: p.errmsg || p.mderrormessage, amount: p.txnamount }));
+  console.log("[garanti/callback] sonuç:", JSON.stringify({ oid, mdstatus: p.mdstatus, procreturncode: p.procreturncode, response: p.response, errmsg: p.errmsg, mderrormessage: p.mderrormessage, hostmsg: p.hostmsg, amount: p.txnamount, fields: Object.keys(p).filter((k) => !/pan|card|cvv|expire|md$|cavv|xid/i.test(k)).join(",") }));
 
   const cols = "id, user_id, total_amount, order_number, payment_status, status, payment_method, garanti_order_id";
   const { data: order } = await supabase.from("orders").select(cols).eq("garanti_order_id", oid).maybeSingle();
@@ -105,7 +105,7 @@ async function handle(req: NextRequest) {
     threeDFail ? `3D doğrulama olmadı (mdstatus ${md}${p.mderrormessage ? ` — ${p.mderrormessage}` : ""})` : "",
     p.procreturncode ? `kod ${p.procreturncode}` : "",
     p.errmsg || p.hostmsg || "",
-    !hashOk ? "(dönüş imzası tutmadı; banka sorgusu: onaysız)" : "",
+    !hashOk ? (inq.reachable && inq.status === "NOT_FOUND" ? "(bankada işlem yok — Garanti isteği ödeme sayfasından önce reddetti)" : "(dönüş imzası tutmadı; banka sorgusu: onaysız)") : "",
   ].filter(Boolean).join(" — ") || p.response || "bilinmiyor";
   const failedNow = await failCardOrder(supabase, order, `Garanti: ${reason}`);
   if (!failedNow) return go(failUrl("iptal"));

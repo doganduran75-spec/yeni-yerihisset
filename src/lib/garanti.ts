@@ -192,6 +192,10 @@ export type GarantiInquiry =
 /** Sipariş sorgusu: banka bu siparişi gerçekten onayladı mı, hangi tutarla (dönüşün doğrulaması) */
 export async function garantiInquiry(c: GarantiConfig, orderId: string, amount: number, ip: string): Promise<GarantiInquiry> {
   const r = await gvps(c, { type: "orderinq", user: "PROVAUT", password: c.authPassword, orderId, amount: toKurus(amount), ip });
+  // "İşlem bulunamadı" (kullanıcı 2026-12-16, YH39926): bankada bu siparişe ait işlem YOK — Garanti isteği ödeme sayfasını
+  // açmadan geri çevirmiş, para çekilmemiş. Bu kesin cevaptır ("sorgu yapılamadı" değil) → dönüş "başarısız" işlenir.
+  if (!r.ok && r.code === "92" && /bulunamad/i.test(r.message))
+    return { reachable: true, approved: false, status: "NOT_FOUND", code: r.code, authAmountKurus: 0, retref: "", authCode: "" };
   if (!r.ok) return { reachable: false, error: `${r.code || "?"} ${r.message}`.trim() };
   const inq = tag(r.xml, "OrderInqResult");
   if (!inq) return { reachable: false, error: "sorgu sonucu boş" };
