@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/lib/supabase";
+import { isRecipientBounceText } from "@/lib/mail-bounce";
 import { shipFee } from "@/lib/shipping-fee";
 import { siteAlert, siteConfirm } from "@/components/ui/site-dialog";
 import { GeoSelect } from "@/components/ui/geo-select";
@@ -402,6 +403,23 @@ export default function OrdersPage() {
   const [listPage, setListPage] = useState(0);
 
   useEffect(() => { fetchOrders(); }, []);
+
+  // E-posta teslim edilemedi (kullanıcı 2026-12-17: "email teslim edilemedi belki sipariş içinde bir alanda tutulabilir"):
+  // bu siparişin e-postalarından biri alıcı adresi yüzünden geri döndüyse (550 5.1.1 User unknown vb.) adresin yanında gösterilir.
+  const [mailBounce, setMailBounce] = useState<{ id: string; error: string } | null>(null);
+  useEffect(() => {
+    const id = selectedOrder?.id;
+    setMailBounce(null);
+    if (!id) return;
+    let off = false;
+    supabase.from("notification_log").select("recipient, error_message").eq("order_id", id).eq("status", "failed")
+      .order("created_at", { ascending: false }).limit(10)
+      .then(({ data }) => {
+        const hit = ((data as any[]) || []).find((r) => isRecipientBounceText(r.error_message));
+        if (!off && hit) setMailBounce({ id, error: String(hit.error_message || "").slice(0, 200) });
+      });
+    return () => { off = true; };
+  }, [selectedOrder?.id]);
 
   // Yeni Sipariş diyaloğu açılınca satılabilir birimleri (stok dahil) yükle
   useEffect(() => {
@@ -1913,7 +1931,9 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                           )}
                           <p className="text-muted-foreground flex items-center gap-1.5 flex-wrap">
                             <Mail size={11} /> {selectedOrder.profiles?.email}
-                            {selectedOrder.profiles?.email_verified === false ? (
+                            {mailBounce?.id === selectedOrder.id ? (
+                              <span className="text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 rounded px-1.5 py-0.5" title={mailBounce.error}>E-posta teslim edilemedi ✗ — adres yok</span>
+                            ) : selectedOrder.profiles?.email_verified === false ? (
                               <span className="text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 rounded px-1.5 py-0.5" title="Müşteri e-postasını doğrulamadı — adres yanlış olabilir">E-posta doğrulanmadı ⚠</span>
                             ) : selectedOrder.profiles?.email_verified === true ? (
                               <span className="text-[10px] font-bold bg-green-50 text-green-700 border border-green-200 rounded px-1.5 py-0.5">Doğrulandı ✓</span>

@@ -9,6 +9,7 @@
 //
 // Ayar okunamazsa kilit KAPALI sayılmaz (güvenli taraf): yalnız yöneticilere gider.
 
+import { isRecipientBounceText } from "./mail-bounce";
 import nodemailer, { type SendMailOptions } from "nodemailer";
 import { tagEmailLinks } from "./email-utm";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -97,6 +98,12 @@ function addresses(v: unknown): string[] {
 
 // E-posta sağlığı (Pano › Sistem › E-posta): her GERÇEK gönderim denemesinin sonucu. Kilit / test adresi
 // engeli sayılmaz (bilerek gönderilmedi). Beklenmez; kayıt yazılamazsa gönderimi etkilemez.
+/** Hata yalnız alıcı adresinden mi? (adres yok / reddedildi — SMTP sunucusu çalışıyor) */
+export function isRecipientRejected(e: any): boolean {
+  const msg = String(e?.response || e?.message || "");
+  return (e?.code === "EENVELOPE" || /all recipients were rejected/i.test(msg)) && isRecipientBounceText(msg);
+}
+
 function recordMailResult(ok: boolean, error?: string) {
   void Promise.resolve((createAdminClient() as any).rpc("mail_health_record", { p_ok: ok, p_error: error ?? null }))
     .catch(() => { /* kritik değil */ });
@@ -140,7 +147,10 @@ export function createMailTransport(config: any, mode: { approved?: boolean } = 
         recordMailResult(true);
         return info;
       } catch (e: any) {
-        recordMailResult(false, e?.message || String(e));
+        // Alıcı adresi yok / reddedildi (550 5.1.1 "User unknown" vb.): SMTP çalışıyor, sorun yazılan adreste —
+        // sistem hatası sayılmaz (kullanıcı 2026-12-17: deneme siparişine uydurma adres yazınca panoda "E-posta: son 1
+        // gönderim başarısız" uyarısı çıktı). Gönderen yine hatayı alır (sipariş/müşteri kaydı kendi işini yapar).
+        recordMailResult(isRecipientRejected(e), e?.message || String(e));
         throw e;
       }
     },
