@@ -16,6 +16,7 @@ import { pushInvoiceToMarketplace } from "@/lib/marketplace-invoice";
 import { sendInvoiceEmail } from "@/lib/invoice-mail";
 import { isTestOrder } from "@/lib/notifications";
 import { autoInvoiceHere } from "@/lib/order-next-step";
+import { getCompany } from "@/lib/static-pages";
 import { microExportOf, MICRO_EXPORT_VAT_EXEMPTION, FOREIGN_TAX_NUMBER, MICRO_EXPORT_GTIP, MICRO_EXPORT_SHIPPING, MICRO_EXPORT_ORIGIN, deliveryTermFor, microExportNote } from "@/lib/micro-export";
 
 type Sb = ReturnType<typeof createAdminClient>;
@@ -139,7 +140,16 @@ async function prepare(sb: Sb, o: any) {
     const { data: cs } = await s.from("cargo_carriers").select("name, vkn");
     const want = norm(carrierName);
     const c = ((cs as any[]) || []).find((x) => want && (want.startsWith(norm(x.name).slice(0, 4)) || norm(x.name).startsWith(want.slice(0, 4))));
-    if (!carrierName) carrierErr = "Kargo firması belli değil — e-Arşiv için gerekli (önce kargoya ver).";
+    // Elden teslim (kullanıcı 2026-12-18, YH40069: "kargo firması olarak elden teslim tanımlı değil … vkn giremiyorum"):
+    // kargo yok — malı satıcı kendisi teslim ettiği için e-Arşiv gönderim bilgisinde taşıyıcı SATICININ KENDİSİ
+    // (Ayarlar › Sayfalar › Şirket künyesi: unvan + vergi no). Kargo firmaları listesine eklemek gerekmez.
+    if (norm(carrierName).startsWith("elden")) {
+      const co = await getCompany().catch(() => null);
+      const vkn = String(co?.taxNumber || "").replace(/\D/g, "");
+      if (co?.title && /^\d{10,11}$/.test(vkn)) carrier = { name: co.title, vkn };
+      else carrierErr = "Elden teslim: şirket unvanı / vergi numarası eksik (Ayarlar › Sayfalar › Şirket künyesi).";
+    }
+    else if (!carrierName) carrierErr = "Kargo firması belli değil — e-Arşiv için gerekli (önce kargoya ver).";
     else if (!c?.vkn) carrierErr = `“${carrierName}” kargo firmasının VKN'si girilmemiş (Ayarlar › Paraşüt › Kargo firmaları).`;
     else carrier = { name: c.name, vkn: c.vkn };
     if (carrierErr && !corporate) errs.push(carrierErr);

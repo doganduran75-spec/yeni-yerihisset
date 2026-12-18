@@ -22,6 +22,9 @@ export default {
       const inv = rd("src/lib/parasut-invoice.ts");
       t.add(/\["shipped", "delivered", "undelivered", "returned"\]\.includes\(o\.shipment_status/.test(inv) && /sendInvoiceEmail\(sb, orderId\)/.test(inv) ? "ok" : "fail",
         "Fatura PDF'i hazır olunca teslim edilmiş siparişe fatura e-postası gider (parasut-invoice)");
+      // Kullanıcı 2026-12-18: "kargo firması olarak elden teslim tanımlı değil, ayarlardan ekle diyor ama elden teslim için vkn giremiyorum"
+      t.add(/norm\(carrierName\)\.startsWith\("elden"\)/.test(inv) && /carrier = \{ name: co\.title, vkn \}/.test(inv) ? "ok" : "fail",
+        "e-Arşiv: elden teslimde taşıyıcı şirketin kendisi (künyedeki unvan + vergi no) — kargo firması listesi gerekmez");
       const rw = rd("src/lib/review-winback.ts");
       t.add(/o\.fit_status === "ok" && o\.fit_answered_at/.test(rw) ? "ok" : "fail", "Yorum isteme “oldu” anından sayar");
       const ns = rd("src/lib/order-next-step.ts");
