@@ -7,6 +7,7 @@
 //                                         paketlenebilir) — fatura PDF'i "Kargoya verildi" e-postasının ekinde gider.
 //   POST { op: "label_printed", orderId, code } → Basit Kargo etiketi basıldı: kod kaydı + (kargo hazırlandıysa) fatura.
 //   POST { op: "picked_up", ids }     → kurye aldı (site): Kargoda + kargo e-postası (takip numarasıyla) o an.
+//   POST { op: "hand_delivered", orderId } → elden teslim: teslim + oldu + fatura, kargo / teslim e-postası yok.
 //   POST { op: "mp_picking", orderId }  → Trendyol "İşleme al" yeniden dene.
 //   POST { op: "hb_package", orderId }  → Hepsiburada paketlemeyi yeniden dene.
 //   POST { op: "mp_claim_reject", orderId } → Trendyol panelinden reddedilen iadeyi sitede kapat
@@ -20,6 +21,7 @@ import { trendyolPicking } from "@/lib/marketplace-invoice";
 import { hbPackageOrder } from "@/lib/marketplace/hb-package";
 import { receiveTrendyolClaim, rejectTrendyolClaim } from "@/lib/marketplace/trendyol-claims";
 import { markPickedUp } from "@/lib/order-ship-events";
+import { sendInvoiceEmail } from "@/lib/invoice-mail";
 
 const SHIPPED = ["shipped", "delivered", "undelivered", "returned"];
 
@@ -98,6 +100,39 @@ export async function POST(req: NextRequest) {
       else if (r.reason !== "zaten kargoda") skipped.push({ id: o.id, reason: r.reason || "hata" });
     }
     return NextResponse.json({ ok: true, shipped, skipped });
+  }
+
+  // ELDEN TESLİM (kullanıcı 2026-12-18, YH40069: "fiziken buluştuk ve elden teslimat yaptım … kargoda, teslim edildi emailleri
+  // gönderilmemeli … alırken denediği için oldu demiş oluyor … fatura kesme süreci çalışmalı, faturası da email gönderilmeli
+  // … 15 gün deneme sonrasında yorum isteme de çalışmalı"). Site siparişi, ödemesi alınmış, henüz kargolanmamış:
+  //   teslim edildi (kargo yok: "Kargoda" / "Teslim edildi" / "oldu mu?" e-postası GİTMEZ) + "oldu" (denedi, aldı) +
+  //   fatura (paket hazır'daki gibi; PDF hazır olunca ayrı fatura e-postası — sipariş teslim durumunda olduğu için
+  //   parasut-invoice gönderir) → yorum isteme "oldu"dan 15 gün sonra (src/lib/review-winback.ts usageStart).
+  if (body.op === "hand_delivered") {
+    const orderId = String(body.orderId || "");
+    const { data: o } = await sb.from("orders")
+      .select("id, channel, import_source, status, payment_status, shipment_status, packed_at, fit_status, parasut_pdf_path, invoice_emailed_at")
+      .eq("id", orderId).maybeSingle();
+    if (!o) return NextResponse.json({ error: "Sipariş bulunamadı" }, { status: 404 });
+    if ((o.channel || "site") !== "site" && !o.import_source) return NextResponse.json({ error: "Pazaryeri siparişi elden teslim edilemez" }, { status: 400 });
+    if (o.status === "cancelled" || SHIPPED.includes(o.shipment_status || ""))
+      return NextResponse.json({ error: "Bu sipariş elden teslim edilemez (iptal ya da zaten kargolanmış)" }, { status: 400 });
+    if (!["paid", "partial_refund"].includes(o.payment_status || ""))
+      return NextResponse.json({ error: "Ödemesi alınmamış sipariş teslim edilemez — önce “Ödeme alındı”." }, { status: 400 });
+    const { data: done, error } = await sb.from("orders").update({
+      shipment_status: "delivered", delivered_at: now, cargo_provider: "Elden teslim",
+      fit_status: "ok", fit_answered_at: now, ...(o.packed_at ? {} : { packed_at: now }),
+    }).eq("id", orderId).not("shipment_status", "in", `(${SHIPPED.join(",")})`).select("id");
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!done?.length) return NextResponse.json({ error: "Sipariş bu arada kargolanmış" }, { status: 409 });
+    await note(orderId, "Elden teslim edildi — müşteri denedi, oldu (kargo / teslim e-postası gönderilmedi)");
+    // Fatura: kesilmediyse şimdi (PDF hazır olunca fatura e-postası kendiliğinden); daha önce kesilip PDF'i hazırsa e-postası şimdi
+    let invoice: { status?: string; error?: string } | null = await autoInvoiceSiteOrder(sb, orderId, "elden teslim");
+    if (invoice.status === "skipped" && o.parasut_pdf_path && !o.invoice_emailed_at) {
+      const r = await sendInvoiceEmail(sb, orderId).catch((e: any) => ({ status: "failed", error: String(e?.message || e) }));
+      invoice = { status: r.status === "sent" ? "emailed" : r.status, error: r.error };
+    }
+    return NextResponse.json({ ok: true, invoice });
   }
 
   if (body.op === "hb_package") {

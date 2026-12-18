@@ -18,7 +18,7 @@ export type NextActionKey =
   // "İade gelecek": müşteri iadeyi telefonla bildirdi → yönetici talep açar; kod gerekmiyorsa doğrudan yolda
   | "return_expected" | "return_in_transit"
   // "Paket hazır" akışı (src/app/api/admin/orders/ship-flow)
-  | "packed" | "picked_up" | "mp_picking" | "hb_package" | "mp_return"
+  | "packed" | "picked_up" | "hand_delivered" | "mp_picking" | "hb_package" | "mp_return"
   // Trendyol iade talebi: onayla + işle (src/lib/marketplace/trendyol-claims.ts)
   | "mp_claim" | "mp_claim_reject"
   // Müşteri iptali, "ödeme yaptım" ama havale onaylanmamıştı (src/lib/customer-cancel.ts)
@@ -301,6 +301,8 @@ function coreNextStep(o: OrderLike): NextStep {
   // Paraşüt açıksa ilk düğme (kapalıysa sipariş ekranı gizler)
   const invoiceActs: NextAction[] = [{ key: "invoice_parasut", label: "Faturayı kes (Paraşüt)", kind: "primary" }, invoiceAction];
   const packedAction: NextAction = { key: "packed", label: "Paket hazır", kind: "primary" };
+  // Elden teslim (kullanıcı 2026-12-18): kargo yok — teslim + "oldu" + fatura, kargo / teslim e-postası gitmez
+  const handAction: NextAction = { key: "hand_delivered", label: "Elden teslim edildi", kind: "primary" };
   // İade faturası: Paraşüt açıksa ve satış faturası oradan kesildiyse ilk düğme (değilse sipariş ekranı gizler), sonra elle işaret
   const returnInvoiceActs: NextAction[] = [{ key: "return_invoice_parasut", label: "İade faturasını kes (Paraşüt)", kind: "primary" }, { key: "return_invoice", label: "İade faturası kesildi", kind: "primary" }];
 
@@ -395,7 +397,7 @@ function coreNextStep(o: OrderLike): NextStep {
       // burada iş olarak görünür. Eski siteden aktarılan sipariş: Paraşüt'e geçişten sonrakiler dahil (autoInvoiceHere).
       if (autoInvoiceHere(o) && inv === "pending") {
         return { stage: "Paket hazır — fatura kesilecek", hint: "Fatura paket hazır anında kendiliğinden kesilir; kesilmediyse (Paraşüt kapalı / hata) kes ya da Paraşüt'te kesip “Fatura kesildi” de. PDF “Kargoya verildi” e-postasının ekinde gider.",
-          actions: [...invoiceActs, { key: "picked_up", label: "Kurye aldı", kind: "primary" }, { key: "cancel", label: "Siparişi iptal et + para iadesi", kind: "danger" }], needsAction: true };
+          actions: [...invoiceActs, { key: "picked_up", label: "Kurye aldı", kind: "primary" }, handAction, { key: "cancel", label: "Siparişi iptal et + para iadesi", kind: "danger" }], needsAction: true };
       }
       // Entegrasyonla gelen kod: kurye alınca kargo firmasının durumu siparişi kendiliğinden Kargoda yapar (saatlik sorgu)
       const auto = !!o.kargonomi_tracking_code;
@@ -413,6 +415,7 @@ function coreNextStep(o: OrderLike): NextStep {
             ], needsAction: late }
         : { stage: "Kargo hazırlandı — kurye bekleniyor", hint: "Kurye alınca “Kurye aldı” — müşteriye kargo e-postası o an gider.", actions: [
             { key: "picked_up", label: "Kurye aldı", kind: "primary" },
+            handAction,
             { key: "cancel", label: "Siparişi iptal et + para iadesi", kind: "danger" },
           ], needsAction: late };
     }
@@ -421,6 +424,7 @@ function coreNextStep(o: OrderLike): NextStep {
       hint: o.kargonomi_tracking_code ? "Etiketi bas — sipariş kendiliğinden “Kargo hazırlandı” olur." : hasCode ? "Etiketi bas, paketi hazırla, “Paket hazır” de." : "Kargo kodunu al (Kargoya ver ya da etiket kutusundan elle), etiketi bas, “Paket hazır” de.", actions: [
       ...(hasCode ? [] : [{ key: "ship_kargonomi", label: o.kargonomi_shipment_id ? "Kargo firmasını seç" : "Kargoya ver", kind: "primary" } as NextAction]),
       packedAction,
+      handAction,
       { key: "cancel", label: "Siparişi iptal et + para iadesi", kind: "danger" },
     ], needsAction: true };
   }

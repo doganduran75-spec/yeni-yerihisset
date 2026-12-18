@@ -1105,6 +1105,16 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
       case "return_invoice_parasut": return refundParasut(o);
       case "packed": return markPacked(o);
       case "mp_invoice_push": return pushTrendyolInvoice(o);
+      case "hand_delivered":
+        if (!(await siteConfirm({ title: "Elden teslim edildi mi?", message: "Sipariş “Teslim edildi” ve “oldu” olur; kargo / teslim e-postası GİTMEZ. Fatura kesilir, PDF müşteriye e-postayla gider. Yorum isteme 15 gün sonra.", confirmText: "Elden teslim edildi" }))) return;
+        setUpdatingId(o.id);
+        try {
+          const r = await shipFlowApi({ op: "hand_delivered", orderId: o.id });
+          const st = r.invoice?.status;
+          siteAlert({ message: `Elden teslim işlendi.${st === "error" || st === "retry" ? ` Fatura kesilemedi: ${r.invoice?.error || "notlara bak"} — siparişte “Faturayı kes”.` : st === "off" ? " Paraşüt kapalı — faturayı elle kes." : " Fatura e-postası PDF hazır olunca müşteriye gider."}`, tone: st === "error" || st === "retry" ? "danger" : "success" });
+        } catch (e: any) { siteAlert({ title: "Elden teslim", message: String(e?.message || e), tone: "danger" }); }
+        finally { setUpdatingId(null); refreshOrder(o.id); }
+        return;
       case "picked_up":
         if (await siteConfirm({ title: "Kurye aldı mı?", message: "Sipariş “Kargoda” olur ve müşteriye takip numaralı kargo e-postası gider.", confirmText: "Kurye aldı" })) await pickedUp([o.id]);
         return;
