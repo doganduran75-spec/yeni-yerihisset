@@ -49,6 +49,10 @@ function attipas(request: NextRequest): NextResponse | null {
   if (ATTIPAS_PASS.test(pathname)) return NextResponse.next();
   const url = request.nextUrl.clone();
   url.pathname = `/attipas-site${pathname === "/" ? "" : pathname}`;
+  // CANLIYA GEÇİŞ (2026-12-19, DNS → yeni sunucu: attipas.com.tr'nin bütün sayfaları 500, "X-Middleware-Rewrite:
+  // https://localhost:3000/attipas-site"). Caddy "X-Forwarded-Proto: https" gönderiyor → Next iç yönlendirme adresini https
+  // kuruyor, uygulama içeride yalnız http dinliyor → kendine bağlanamıyor. İç adres her zaman http (dış adres https kalır).
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname)) url.protocol = "http:";
   const headers = new Headers(request.headers);
   headers.set(ATTIPAS_MARK, ATTIPAS_TOKEN);
   return NextResponse.rewrite(url, { request: { headers } });

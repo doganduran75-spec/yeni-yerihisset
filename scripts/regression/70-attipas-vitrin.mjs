@@ -7,12 +7,13 @@ import https from "node:https";
 
 const rd = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-// fetch Host başlığını değiştirmeye izin vermez → düz http isteği
+// fetch Host başlığını değiştirmeye izin vermez → düz http isteği. Caddy'nin eklediği başlıklarla (X-Forwarded-Proto: https):
+// 2026-12-19 canlıya geçişte yalnız Caddy'den gelen istekte 500 vardı (iç yönlendirme https'e gidiyordu), test bunu görmüyordu.
 function hget(app, path, host) {
   return new Promise((resolve) => {
     const u = new URL(path, app);
     const lib = u.protocol === "https:" ? https : http;
-    const req = lib.request(u, { method: "GET", headers: { Host: host, "User-Agent": "regresyon" }, timeout: 30000 }, (res) => {
+    const req = lib.request(u, { method: "GET", headers: { Host: host, "X-Forwarded-Host": host, "X-Forwarded-Proto": "https", "X-Forwarded-For": "127.0.0.1", "User-Agent": "regresyon" }, timeout: 30000 }, (res) => {
       let text = "";
       res.setEncoding("utf8");
       res.on("data", (c) => { text += c; });
@@ -31,6 +32,7 @@ export default {
 
     await t.part("Kurulum", async () => {
       const px = rd("src/proxy.ts");
+      t.add(/url\.protocol = "http:"/.test(px) ? "ok" : "fail", "İç yönlendirme her zaman http (Caddy X-Forwarded-Proto: https → 2026-12-19 bütün sayfalar 500)");
       t.add(/ATTIPAS_HOSTS/.test(px) && /\/attipas-site/.test(px) && !/sitemap\.xml\|robots\.txt/.test(px) ? "ok" : "fail",
         "Alan adı yönlendirmesi (proxy) + robots / site haritası proxy'den geçer");
       // 2026-12-14 deploy: sunucuda "next start -H 127.0.0.1" rewrite'ı kendine yeni istek olarak gönderiyor (Host: localhost) →
