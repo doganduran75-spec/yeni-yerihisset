@@ -44,7 +44,7 @@ export const homeContent = {
     { icon: "foot", label: "Doğal Ayak Sağlığı" },
     { icon: "leaf", label: "%100 Doğal Deri" },
     { icon: "truck", label: "Hızlı & Güvenli Kargo" },
-    { icon: "card", label: "Vade Farksız 3 Taksit" },
+    { icon: "card", label: "Güvenli Ödeme" }, // "Vade Farksız 3 Taksit" kaldırıldı (2026-12-19: kartta taksit yok)
   ] as { icon: "foot" | "leaf" | "truck" | "card"; label: string }[],
   // Mobilde daha az yer var; ilk kaç çip gösterilsin
   trustMobileCount: 3,
@@ -62,11 +62,13 @@ export const homeContent = {
     limitMobile: 8,
   },
 
-  // ── Reklam bandı ("Vade Farksız 3 Taksit") ────────────────────────────────
+  // ── Reklam bandı ─────────────────────────────────────────────────────────
+  // 2026-12-19: "Vade Farksız 3 Taksit" bandı kapatıldı — kartla ödemede taksit yok (Garanti peşin), yazı yanıltıcıydı.
+  // Taksit açılınca panelden (Ayarlar › Ana Sayfa) yeniden açılabilir.
   promo: {
-    enabled: true, // false yaparsan bant tamamen gizlenir
-    title: "VADE FARKSIZ 3 TAKSİT",
-    subtitle: "Tüm Dodura & Attipas ayakkabılarda peşin fiyatına taksit avantajı",
+    enabled: false, // false yaparsan bant tamamen gizlenir
+    title: "KOLAY İADE & DEĞİŞİM",
+    subtitle: "Numaran olmazsa değiştir, beğenmezsen iade et",
     cta: "Alışverişe Başla",
     href: "/magaza",
   },

@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ShoppingBag, Trash2, Plus, Minus, ArrowLeft, ChevronRight,
-  ShieldCheck, CreditCard, User, Gift, X, Check, Ticket, Loader2, Banknote,
+  ShieldCheck, User, Gift, X, Check, Ticket, Loader2, Banknote,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -919,10 +919,7 @@ export default function CartPage() {
                     <ShieldCheck size={18} className="text-green-500" />
                     <span>GÜVENLİ ÖDEME (SSL 256-BIT)</span>
                   </div>
-                  <div className="flex items-center gap-3 text-[11px] font-bold text-slate-500">
-                    <CreditCard size={18} className="text-olive-600" />
-                    <span>TÜM KARTLARA TAKSİT İMKANI</span>
-                  </div>
+                  {/* "TÜM KARTLARA TAKSİT İMKANI" kaldırıldı (kullanıcı 2026-12-19): Garanti sanal POS'ta taksit yok, yazı yanıltıcıydı */}
                 </div>
               </CardContent>
             </Card>

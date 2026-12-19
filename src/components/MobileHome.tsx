@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight, BadgeCheck, Truck, Footprints, CreditCard } from "lucide-react";
-import { formatPriceDisplay, getMinPrice } from "@/lib/product-price";
+import { formatPriceDisplay } from "@/lib/product-price";
 import { useHomeContent } from "@/lib/home-content-context";
 import PrincipleCarousel from "@/components/PrincipleCarousel";
 import SizeFinderSheet from "@/components/SizeFinderSheet";
@@ -76,7 +76,6 @@ export default function MobileHome({ products, tiles = [] }: { products: any[]; 
           {popular.map((p) => {
             const img = (p.images && p.images.length > 0) ? p.images[0] : (p.image_url || "https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?q=80&w=400");
             const badge = p.categories?.name || p.brands?.name;
-            const installment = getMinPrice(p) > 1000;
             return (
               <Link key={p.id} href={`/products/${p.slug}`} className="shrink-0" style={{ width: 232 }}>
                 <div className="rounded-2xl overflow-hidden" style={{ background: C.card, border: `1px solid ${C.border}` }}>
@@ -94,7 +93,6 @@ export default function MobileHome({ products, tiles = [] }: { products: any[]; 
                     <h3 style={{ fontFamily: EPI, fontWeight: 600, fontSize: 15.5, color: C.ink, lineHeight: 1.25, marginTop: 1 }}>{p.title}</h3>
                     <div className="flex items-center justify-between mt-2">
                       <span style={{ color: C.greenText, fontSize: 19, fontWeight: 700, letterSpacing: "-0.01em" }}>{formatPriceDisplay(p)}</span>
-                      {installment && <span style={{ color: C.clay, fontSize: 12.5, fontWeight: 700 }}>3 Taksit</span>}
                     </div>
                   </div>
                 </div>
