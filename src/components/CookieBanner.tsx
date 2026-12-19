@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Cookie, X, Lock } from "lucide-react";
-import { CONSENT_KEY, CONSENT_OPEN_EVENT, consentChoice, setConsent, type ConsentChoice } from "@/lib/consent";
+import { CONSENT_EVENT, CONSENT_KEY, CONSENT_OPEN_EVENT, consentChoice, setConsent, type ConsentChoice } from "@/lib/consent";
 import { sendConsent } from "@/lib/track";
 
 // KVKK çerez onayı — kategorili (zorunlu / istatistik / pazarlama). İlk ziyarette görünür; seçim localStorage'da.
@@ -47,7 +47,10 @@ export default function CookieBanner() {
       if (a) { e.preventDefault(); reopen(); }
     };
     document.addEventListener("click", onClick);
-    return () => { window.removeEventListener(CONSENT_OPEN_EVENT, reopen); document.removeEventListener("click", onClick); };
+    // Sipariş adımlarındaki soruyla (StepConsentAsk) seçim yapıldıysa pencere kapanır
+    const chosen = () => { setShow(false); setPrefs(false); };
+    window.addEventListener(CONSENT_EVENT, chosen);
+    return () => { window.removeEventListener(CONSENT_OPEN_EVENT, reopen); document.removeEventListener("click", onClick); window.removeEventListener(CONSENT_EVENT, chosen); };
   }, []);
 
   function choose(choice: ConsentChoice) {
@@ -94,7 +97,7 @@ export default function CookieBanner() {
               <span className="flex items-center gap-1 text-[11px] font-bold text-slate-400 shrink-0"><Lock size={12} /> Her zaman açık</span>)}
             {row("İstatistik", "Hangi sayfaların ziyaret edildiğini anlamamıza yardım eder (kendi ziyaret analizimiz ve Google Analytics). Kapalıysa ziyaretiniz kimliğinizle ilişkilendirilmeden, IP adresi saklanmadan yalnız sayılır.",
               <Toggle on={draft.stats} onChange={(v) => setDraft((d) => ({ ...d, stats: v }))} />)}
-            {row("Pazarlama", "Instagram ve Facebook reklamlarımızın sonucunu ölçmek için Meta Pixel. Kapalıysa hiç yüklenmez.",
+            {row("Pazarlama", "Instagram, Facebook ve Google reklamlarımızın sonucunu (hangi reklamdan satış geldiğini) ölçmek için Meta Pixel ve Google Ads satış ölçümü. Kapalıysa hiç yüklenmez.",
               <Toggle on={draft.marketing} onChange={(v) => setDraft((d) => ({ ...d, marketing: v }))} />)}
             <p className="text-xs text-slate-500 py-3">
               Ayrıntılar: <Link href="/cerez-politikasi" target="_blank" className="text-olive-700 font-bold underline">Çerez Politikası</Link>

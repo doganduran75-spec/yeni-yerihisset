@@ -44,7 +44,7 @@ import { getAdContext } from "@/lib/ad-context";
 import { reportClientError } from "@/lib/report-error";
 import { taxIdLabel } from "@/lib/tax-id";
 import { ADDRESS_NOTE_MAX } from "@/lib/address-note";
-import { ConsentCheckbox } from "@/components/consent/ConsentOffer";
+import StepConsentAsk, { campaignIntent } from "@/components/consent/StepConsentAsk";
 
 // iyzico banka red kodu → müşteriye sabit açıklama (adresteki serbest metin gösterilmez; bilinmeyen kod → açıklama yok)
 const BANK_DECLINE_TEXT: Record<string, string> = {
@@ -103,7 +103,11 @@ export default function CheckoutPage() {
       const { data } = await (supabase as any).from("profiles").select("marketing_consent").eq("id", session.user.id).maybeSingle();
       if (data?.marketing_consent) setMarketingAlready(true);
     }).catch(() => {});
+    // Misafir sepette kampanya iznine "Evet" dediyse siparişle birlikte gönderilir (StepConsentAsk)
+    if (campaignIntent()) setMarketingOptIn(true);
   }, []);
+  // Teslimat / ödeme adımındaki birleşik izin sorusu (çerez + kampanya) — kampanya cevabı siparişle gider
+  const stepCampaign = { value: marketingOptIn || marketingAlready, onChange: setMarketingOptIn };
   const [orderSuccess, setOrderSuccess] = useState<string | null>(null);
   const [couponCode, setCouponCode] = useState("");
   const [couponData, setCouponData] = useState<{ name: string; type: string; discount_amount: number; free_shipping: boolean } | null>(null);
@@ -731,10 +735,9 @@ export default function CheckoutPage() {
                       {termsError && !termsOk && (
                         <p role="alert" className="text-xs font-bold text-red-600 pl-7 -mt-1">Siparişi tamamlamak için bu kutuyu işaretleyin.</p>
                       )}
-                      {!marketingAlready && (
-                        <ConsentCheckbox checked={marketingOptIn} onChange={setMarketingOptIn} />
-                      )}
                     </div>
+                    {/* Çerez + kampanya sorusu — "Siparişi tamamla"nın hemen üstünde; izin verilmişse görünmez (StepConsentAsk) */}
+                    <StepConsentAsk stage="odeme" campaign={stepCampaign} />
                     <Button
                       onClick={handlePlaceOrder}
                       disabled={placing}
@@ -1140,6 +1143,9 @@ export default function CheckoutPage() {
             </section>
             )}
 
+            {/* Telefonda teslimat adımının sonunda (alt şeritteki "Ödemeye geç"in üstü) — bilgisayarda yan özetteki düğmenin üstünde */}
+            <StepConsentAsk stage="teslimat" campaign={stepCampaign} className="lg:hidden" />
+
             </>)}
 
             {step === "odeme" && (<>
@@ -1324,6 +1330,7 @@ export default function CheckoutPage() {
                       <span className="text-[11px] font-bold text-olive-600/70 tracking-tight">KDV Dahil</span>
                     </div>
 
+                    {step === "teslimat" && <StepConsentAsk stage="teslimat" campaign={stepCampaign} />}
                     {step === "teslimat" ? (
                     <Button
                       onClick={goToOdeme}

@@ -24,9 +24,9 @@ export default {
       t.add(/<input type="checkbox" checked=\{checked\}/.test(co) && !/defaultChecked|useState\(true\)/.test(co) ? "ok" : "fail", "İzin kutusu işaretsiz başlar (yalnız müşterinin tıklamasıyla)");
     });
     await t.part("Ekranlar", async () => {
-      t.add(/<ConsentCheckbox checked=\{marketingOk\}/.test(rd("src/app/login/page.tsx")) && /<ConsentCheckbox checked=\{marketingOptIn\}/.test(rd("src/app/checkout/page.tsx"))
+      t.add(/<ConsentCheckbox checked=\{marketingOk\}/.test(rd("src/app/login/page.tsx")) && /<StepConsentAsk stage="odeme" campaign=\{stepCampaign\}/.test(rd("src/app/checkout/page.tsx"))
         && /<ConsentCheckbox checked=\{consent\}/.test(rd("src/app/sifre-belirle/page.tsx")) && /src: "set_password"/.test(rd("src/app/sifre-belirle/page.tsx")) ? "ok" : "fail",
-        "Kayıt / ödeme / şifre belirleme: aynı faydalı izin kutusu");
+        "Kayıt / şifre belirleme: aynı faydalı izin kutusu · ödeme: adım sorusu (75b — StepConsentAsk, aynı metin)");
       const acc = rd("src/app/account/page.tsx");
       t.add(/<ConsentOffer src="account_card" className="order-first" \/>/.test(acc) && /<ConsentOffer src="coupons" compact \/>/.test(acc) ? "ok" : "fail", "Hesabım: en üstte kart + Kuponlarım'da soru");
       t.add(/<ConsentOffer src="cart" compact \/>/.test(rd("src/app/sepet/page.tsx")) ? "ok" : "fail", "Sepet: kuponu olan üyeye \"bitmeden hatırlatalım mı?\"");

@@ -19,6 +19,7 @@ import { trackCouponApply } from "@/lib/analytics";
 import { amountToFreeShipping } from "@/lib/shipping-fee";
 import CheckoutStepper from "@/components/CheckoutStepper";
 import ConsentOffer from "@/components/consent/ConsentOffer";
+import StepConsentAsk from "@/components/consent/StepConsentAsk";
 
 // ── Varyant Seçici Modal ─────────────────────────────────────────────────────
 function GiftVariantModal({
@@ -903,13 +904,15 @@ export default function CartPage() {
                       Devam etmek için yukarıdaki stok uyarısını çözün.
                     </p>
                   </div>
-                ) : (
+                ) : (<>
+                  {/* Çerez + kampanya sorusu (2026-12-19) — "Teslimat bilgilerine geç"in üstünde; izin verilmişse görünmez */}
+                  <StepConsentAsk stage="cart" campaign="auto" />
                   <Link href="/checkout" className="block w-full">
                     <Button className="w-full h-16 rounded-2xl bg-olive-600 hover:bg-olive-700 text-lg font-bold shadow-xl shadow-olive-100 uppercase tracking-wide group">
                       Teslimat bilgilerine geç <ChevronRight size={20} className="ml-2 group-hover:translate-x-1 transition-transform" />
                     </Button>
                   </Link>
-                )}
+                </>)}
 
                 <div className="space-y-4 pt-4">
                   <div className="flex items-center gap-3 text-[11px] font-bold text-slate-500">
