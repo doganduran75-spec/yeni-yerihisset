@@ -21,7 +21,7 @@ export function verifyAfterSaleToken(token: string): string | null {
   return a.length === b.length && timingSafeEqual(a, b) ? m[1] : null;
 }
 
-export function afterSaleUrl(orderId: string, choice?: "oldu" | "degisim" | "iade") {
+export function afterSaleUrl(orderId: string, choice?: "oldu" | "olmadi" | "iade") {
   const site = (process.env.NEXT_PUBLIC_SITE_URL || "https://yerihisset.com").replace(/\/$/, "");
   return `${site}/deneme-sonucu?r=${afterSaleToken(orderId)}${choice ? `&secim=${choice}` : ""}`;
 }
@@ -111,13 +111,13 @@ export async function exchangeOptions(orderId: string, itemId: string, dir: "up"
   const { data: chart } = prod?.brand_id ? await sb.from("size_charts").select("rows").eq("brand_id", prod.brand_id).maybeSingle() : { data: null };
   const chartRows: SizeRow[] = Array.isArray(chart?.rows) ? [...chart.rows].sort((a: SizeRow, b: SizeRow) => a.min_mm - b.min_mm) : [];
   const { data: vars } = await sb.from("product_variants")
-    .select("id, stock, is_active, price, variant_options(value)").eq("product_id", it.product_id);
+    .select("id, stock, in_production, is_active, price, variant_options(value)").eq("product_id", it.product_id);
   const sizeNum = (v: string) => Number(String(v || "").replace(",", ".").match(/\d+(\.\d+)?/)?.[0] ?? NaN);
   const cur = sizeNum(it.variant_name);
   const target = Number.isFinite(cur) ? (dir === "up" ? cur + 1 : dir === "down" ? cur - 1 : cur) : NaN;
   const same = ((vars as any[]) || [])
     .filter((v) => v.is_active !== false && v.id !== it.variant_id)
-    .map((v) => ({ variant_id: v.id, product_id: it.product_id, title: prod?.title ?? "", size: v.variant_options?.value ?? "", stock: Number(v.stock || 0), price: Number(v.price) }))
+    .map((v) => ({ variant_id: v.id, product_id: it.product_id, title: prod?.title ?? "", size: v.variant_options?.value ?? "", stock: Number(v.stock || 0), in_production: Number(v.in_production || 0), price: Number(v.price) }))
     .sort((a, b) => sizeNum(a.size) - sizeNum(b.size));
   // Tablodan hedef numara: mevcut satırın bir üstü / altı
   const ci = chartRows.findIndex((r) => rowMatches(r, it.variant_name));
@@ -189,7 +189,7 @@ export function fitBoxHtml(orderId: string): string {
       <p style="margin:0 0 6px;font-size:14px;color:#365314;font-weight:700">Hazır olduğunda bize söyle: ayakkabın oldu mu?</p>
       <div style="text-align:center;margin:8px 0 0">
         ${btn(afterSaleUrl(orderId, "oldu"), "Oldu, çok rahat", "#4d7c0f")}
-        ${btn(afterSaleUrl(orderId, "degisim"), "Numara değişimi", "#ffffff", "#365314", "#a3e635")}
+        ${btn(afterSaleUrl(orderId, "olmadi"), "Olmadı, konuşalım", "#ffffff", "#365314", "#a3e635")}
         ${btn(afterSaleUrl(orderId, "iade"), "İade etmek istiyorum", "#ffffff", "#6b7280", "#d1d5db")}
       </div>
       <p style="margin:10px 0 0;font-size:12px;color:#65a30d;text-align:center">Değişim ve iade için ${TRIAL_DAYS} günün var.</p>

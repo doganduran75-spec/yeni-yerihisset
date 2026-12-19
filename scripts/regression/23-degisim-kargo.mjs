@@ -2,7 +2,7 @@
 // "Kargo kodu oluştur" → ilk gönderideki "Kargoya ver" penceresi değişim modunda (kullanıcı: "başka kargo firmasıyla çalışmak
 // isteyebilirim"): desi (ilk gönderininki gelir) → teklifler → firma (ilk gönderinin firması önerilir) → kod
 // (Kargonomi'de 5 dk'da bir sorgu) → "Değişim kargo etiketini yazdır" → "Alternatifi gönder" (takip no talepten, e-posta) →
-// kargo "teslim edildi" → talep "alternatif teslim edildi" + "hangisi oldu?" e-postası. Gönderi talepte (order_cases.alt_*),
+// kargo "teslim edildi" → talep "alternatif teslim edildi" (2026-12-20: e-posta yok, ertesi gün "müşteriye ulaş" işi). Gönderi talepte (order_cases.alt_*),
 // siparişin kendi gönderisine dokunmaz (MIG 20261203). Açılamazsa / sorunluysa panoda "Hata aldı".
 import { readFileSync } from "node:fs";
 
@@ -40,9 +40,9 @@ export default {
         && /Number\(c\.alt_desi\) !== desi \|\| c\.alt_kargo_api !== p/.test(lib) // desi / sağlayıcı değişince taslak yenilenir
         && /Number\(o\.kargonomi_desi\) > 0 \? Number\(o\.kargonomi_desi\) : 2/.test(lib) && /suggested: pickOffer\(offers, o\.kargonomi_provider\)/.test(lib)
         && /\(c\.alt_offers as any\[\]\) \|\| \[\]\)\.find\(\(x\) => x\.id === String\(providerId\)\)/.test(lib)
-        && /status: "alt_delivered"/.test(lib) && /sendAltDeliveredEmail\(orderId\)/.test(lib) && /\.eq\("status", "alt_shipped"\)/.test(lib)
+        && /status: "alt_delivered"/.test(lib) && !/sendAltDeliveredEmail\(orderId\)/.test(lib) && /\.eq\("status", "alt_shipped"\)/.test(lib) // 2026-12-20: teslimde e-posta yok, ertesi gün iş
         && !/from\("orders"\)\.update/.test(lib); // siparişin kendi gönderisine dokunmaz
-      t.add(okLib ? "ok" : "fail", "Desi + teklif + firma seçimi (ilk gönderinin desisi / firması önerilir, kilitli), teslimde “hangisi oldu?”, siparişin gönderisine dokunmaz");
+      t.add(okLib ? "ok" : "fail", "Desi + teklif + firma seçimi (ilk gönderinin desisi / firması önerilir, kilitli), teslimde talep “alternatif teslim edildi” (otomatik e-posta yok), siparişin gönderisine dokunmaz");
       const ship = rd("src/app/api/kargonomi/ship/route.ts"), dlg = rd("src/components/admin/KargonomiDialog.tsx");
       t.add(/if \(body\.exchange\)/.test(ship) && /quoteAltShipment\(sb, id, Number\(body\.desi\), body\.provider\)/.test(ship) && /confirmAltShipment\(sb, id/.test(ship)
         && /c\.alt_tracking \|\| null/.test(route) && /cancelAltShipment\(sb, orderId\)\.catch/.test(route) ? "ok" : "fail",

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
 import { afterSaleAdminUrl, exchangeOptions } from "@/lib/after-sale";
-import { sendAltDeliveredEmail, sendReturnLabelEmail, sendAltShippedEmail, RETURN_METHOD_LABEL } from "@/lib/after-sale-mail";
+import { sendReturnLabelEmail, sendAltShippedEmail, sendExchangeAgreedEmail, RETURN_METHOD_LABEL } from "@/lib/after-sale-mail";
+import { loadStockProducts, matchStock } from "@/lib/stock-lookup";
 import { kickMarketplaceSync } from "@/lib/marketplace/sync";
 import { autoInvoiceSiteOrder } from "@/lib/parasut-invoice";
 import { cancelAltShipment, altPickedUp } from "@/lib/exchange-shipping";
@@ -18,9 +19,13 @@ import { cancelAltShipment, altPickedUp } from "@/lib/exchange-shipping";
 //                   Stok girince ayrılmışsa (reserved, MIG 20261202) kalem zaten ekli → yeniden eklenmez; başka ürün seçilirse
 //                   ayrılan geri alınır. Müşteriye "yeni numaran yola çıktı" e-postası (kullanıcı 2026-11-26)
 //   (değişim gönderisinin kargo kodu: "Kargoya ver" penceresi değişim modunda → /api/kargonomi/ship exchange:true)
-//   options       : değişim için seçenekler (aynı ürünün numaraları + aynı modelin diğer renkleri) — item
+//   options       : değişim için seçenekler (aynı ürünün numaraları + aynı modelin diğer renkleri) — item, dir (up|down|same);
+//                   prior: müşterinin önceki değişim sayısı (2026-12-20)
+//   stock_search  : hızlı stok bakma — q ("bot siyah 39"; src/lib/stock-lookup.ts)
+//   start         : "Olmadı — müşteriyle konuş" (talk) → yönetici konuştu, değişimi başlatır: item + variant_id (+ wait: stoğa
+//                   girince) → talep requested / waiting_stock; müşteriye "konuştuğumuz gibi" e-postası (2026-12-20)
 //   ship_again    : alternatif de olmadı → başka numara (items [{order_item_id, variant_id}]); talep "gönderilecek"e döner
-//   alt_delivered : alternatif teslim edildi → müşteriye "hangisi oldu?" e-postası
+//   alt_delivered : alternatif teslim edildi → ertesi gün panoda "müşteriye ulaş" işi (2026-12-20: otomatik "hangisi oldu?" e-postası kalktı)
 //   send_label    : iade / değişim geri gönderim kargo kodu → müşteriye e-posta (yöntem değiştirilebilir)
 //   close         : talebi kapat (vazgeçildi) → sipariş "deniyor"a döner
 //   link          : müşteri sayfasının bağlantısı (müşteri adına doldurmak için)
@@ -48,8 +53,44 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, url: afterSaleAdminUrl(orderId) }); // süre sınırsız yönetici bağlantısı (24 saat geçerli)
 
     case "options": {
-      const opts = await exchangeOptions(orderId, String(body.item || ""), "same");
-      return opts ? NextResponse.json({ ok: true, ...opts }) : NextResponse.json({ error: "Ürün bulunamadı" }, { status: 404 });
+      const dir = (["up", "down", "same"].includes(body.dir) ? body.dir : "same") as "up" | "down" | "same";
+      const opts = await exchangeOptions(orderId, String(body.item || ""), dir);
+      if (!opts) return NextResponse.json({ error: "Ürün bulunamadı" }, { status: 404 });
+      // Müşterinin önceki değişimleri (kullanıcı 2026-12-20: ayrıcalığı tekrar tekrar kullanan var mı) — yalnız panelde
+      let prior = 0;
+      const { data: me2 } = await sb.from("orders").select("user_id").eq("id", orderId).maybeSingle();
+      if (me2?.user_id) {
+        const { data: mine } = await sb.from("orders").select("id").eq("user_id", me2.user_id).neq("id", orderId).limit(500);
+        const ids = ((mine as any[]) || []).map((x) => x.id);
+        if (ids.length) {
+          const { count } = await sb.from("order_cases").select("id", { count: "exact", head: true }).eq("kind", "exchange").in("order_id", ids);
+          prior = count || 0;
+        }
+      }
+      return NextResponse.json({ ok: true, ...opts, prior });
+    }
+
+    case "stock_search": {
+      const q = String(body.q || "").slice(0, 80);
+      return NextResponse.json({ ok: true, results: matchStock(await loadStockProducts(sb), q, 8) });
+    }
+
+    // DEĞİŞİM BAŞLAT (kullanıcı 2026-12-20): müşteri "Olmadı" dedi, yönetici konuştu ve teklifi yaptı → numara seçilir
+    case "start": {
+      if (!c || c.kind !== "exchange" || c.status !== "talk") return NextResponse.json({ error: "Başlatılacak talep yok" }, { status: 400 });
+      const itemId = String(body.item || ((c.items as any[]) || [])[0]?.order_item_id || "");
+      const { data: oi } = await sb.from("order_items").select("id, variant_name, products(title)").eq("id", itemId).eq("order_id", orderId).maybeSingle();
+      if (!oi) return NextResponse.json({ error: "Ürün bulunamadı" }, { status: 400 });
+      const { data: v } = await sb.from("product_variants").select("id, product_id, stock, is_active, variant_options(value), products(title)").eq("id", String(body.variant_id || "")).maybeSingle();
+      if (!v || v.is_active === false) return NextResponse.json({ error: "Seçilen numara bulunamadı" }, { status: 400 });
+      const wait = !!body.wait;
+      if (Number(v.stock || 0) < 1 && !wait) return NextResponse.json({ error: "Seçilen numara stokta yok — “Stoğa girince gönder”" }, { status: 409 });
+      const want = { order_item_id: itemId, wait, want_variant_id: v.id, want_product_id: v.product_id, want_label: `${v.products?.title ?? ""} (${v.variant_options?.value ?? ""})` };
+      await sb.from("order_cases").update({ status: wait ? "waiting_stock" : "requested", items: [want], updated_at: now }).eq("id", c.id);
+      const from = `${oi.products?.title ?? "Ürün"}${oi.variant_name ? ` (${oi.variant_name})` : ""}`;
+      const r = await sendExchangeAgreedEmail(orderId, [`${from} → ${want.want_label}`], wait).catch((e) => ({ status: "failed", error: e?.message }));
+      await note(`Değişim başlatıldı (konuşuldu): ${from} → ${want.want_label}${wait ? " · stoğa girince gönderilecek" : ""} — “konuştuğumuz gibi” e-postası ${r.status === "sent" ? "gönderildi (ilk kez gidiyorsa E-posta onayında bekler)" : "gönderilemedi"}`);
+      return NextResponse.json({ ok: true, email: r.status });
     }
 
     case "fit_ok":
@@ -140,9 +181,9 @@ export async function POST(req: NextRequest) {
     case "alt_delivered": {
       if (!c || c.kind !== "exchange" || c.status !== "alt_shipped") return NextResponse.json({ error: "Kargodaki alternatif yok" }, { status: 400 });
       await sb.from("order_cases").update({ status: "alt_delivered", alt_mail_pending: null, updated_at: now }).eq("id", c.id); // teslim: "yola çıktı" artık gitmez
-      const r = await sendAltDeliveredEmail(orderId).catch((e) => ({ status: "failed", error: e?.message }));
-      await note(`Değişim: alternatif teslim edildi — "hangisi oldu?" e-postası ${r.status === "sent" ? "gönderildi" : "gönderilemedi"}`);
-      return NextResponse.json({ ok: true, email: r.status });
+      // 2026-12-20: otomatik "hangisi oldu?" e-postası yok — ertesi gün panoda "müşteriye ulaş" işi (order-next-step EXCHANGE_ANSWER_DAYS)
+      await note("Değişim: alternatif teslim edildi — yarın müşteriye ulaşma işi düşecek");
+      return NextResponse.json({ ok: true });
     }
 
     case "send_label": {

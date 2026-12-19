@@ -5,7 +5,8 @@ import { rateLimited, clientIp, TOO_MANY } from "@/lib/rate-limit";
 import { loadAfterSale, verifyAfterSaleToken, verifyAfterSaleAdmin, exchangeOptions, validIban } from "@/lib/after-sale";
 import { ibanNameMatches } from "@/lib/name-match";
 import { parseShip } from "@/lib/affiliate-commission";
-import { sendAdminCaseEmail, sendReturnRequestedEmail, sendExchangeRequestedEmail, RETURN_METHOD_LABEL } from "@/lib/after-sale-mail";
+import { sendAdminCaseEmail, sendReturnRequestedEmail, sendExchangeAgreedEmail, sendExchangeTalkEmail, RETURN_METHOD_LABEL } from "@/lib/after-sale-mail";
+import { caseReasonLabel, contactPrefLabel, CONTACT_PREF_LABEL } from "@/lib/order-next-step";
 import { autoInvoiceSiteOrder } from "@/lib/parasut-invoice";
 import { notifyFitOk } from "@/lib/telegram";
 
@@ -15,7 +16,8 @@ import { notifyFitOk } from "@/lib/telegram";
 // Üye Hesabım'dan da gelebilir: ?order=<id> + oturum (kendi siparişi).
 //   GET  ?r=…                         → sipariş + açık talep
 //   GET  ?r=…&options=1&item=…&dir=up|down|same → değişim önerileri
-//   POST { r|order, action: "ok" | "exchange" | "return" | "keep" | "none", … }
+//   POST { r|order, action: "ok" | "talk" | "exchange" | "return" | "keep" | "none", … }
+//   "talk" = müşterinin "Olmadı" notu (2026-12-20); "exchange" (numara seçerek) yalnız yönetici "müşteri adına" bağlantısında
 //   y = yönetici "müşteri adına" imzası (src/lib/after-sale.ts afterSaleAdminUrl) → süre sınırı yok
 async function resolveOrderId(req: NextRequest, r?: string | null, order?: string | null): Promise<string | null> {
   if (r) return verifyAfterSaleToken(r);
@@ -74,8 +76,36 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, fitStatus: "ok" });
   }
 
-  // ── Değişim ──
+  // ── Olmadı (kullanıcı 2026-12-20: "müşteri iade etmeden ürün alabilmeyi hakkı olarak düşünebilir"): müşteri numara seçmez;
+  //    sorunu + nasıl ulaşılacağını yazar → yöneticiye iş (Acil › Değişim — senin adımın), konuşup "Değişim başlat" ──
+  if (body.action === "talk") {
+    if (!view.canAnswer) return NextResponse.json({ error: "Bu sipariş için talep açılamıyor" }, { status: 400 });
+    const itemId = String(body.item || "");
+    if (!itemById.has(itemId)) return NextResponse.json({ error: "Olmayan ürünü seç" }, { status: 400 });
+    const reason = ["small", "big", "narrow", "discomfort", "other"].includes(body.reason) ? body.reason : null;
+    if (!reason) return NextResponse.json({ error: "Nasıl olduğunu seç" }, { status: 400 });
+    const pref = CONTACT_PREF_LABEL[body.contact] ? String(body.contact) : null;
+    if (!pref) return NextResponse.json({ error: "Sana nasıl ulaşalım?" }, { status: 400 });
+    if ((reason === "other" || reason === "discomfort") && (!note || note.length < 3)) return NextResponse.json({ error: "Kısaca ne olduğunu yaz" }, { status: 400 });
+    const { error } = await sb.from("order_cases").insert({ order_id: orderId, kind: "exchange", status: "talk", reason, customer_note: note, contact_pref: pref, items: [{ order_item_id: itemId }] });
+    if (error) return NextResponse.json({ error: "Talebin zaten alınmış olabilir" }, { status: 409 });
+    await sb.from("orders").update({ fit_status: "exchange", fit_answered_at: now }).eq("id", orderId);
+    await sb.from("order_events").insert({ order_id: orderId, type: "note", note: `Müşteri: olmadı — ${caseReasonLabel(reason)} · ulaşım: ${contactPrefLabel(pref)}${note ? ` · “${note.slice(0, 200)}”` : ""}` });
+    const { data: os } = await sb.from("orders").select("shipping_address").eq("id", orderId).maybeSingle();
+    const phone = parseShip(os?.shipping_address)?.phone || "";
+    sendAdminCaseEmail(orderId, "Olmadı — müşteriyle konuş", [
+      `${escapeLine(label(itemId))}: <b>${escapeLine(caseReasonLabel(reason))}</b>`,
+      `Ulaşım: <b>${escapeLine(contactPrefLabel(pref))}</b>${pref !== "email" && phone ? ` · ${escapeLine(phone)}` : ""}`,
+      ...(note ? [`Not: ${escapeLine(note)}`] : []),
+      "Konuş, çözümü teklif et; anlaşınca siparişte stoktan numarayı seç → “Değişim başlat”.",
+    ]).catch(() => {});
+    sendExchangeTalkEmail(orderId, contactPrefLabel(pref)).catch(() => {});
+    return NextResponse.json({ ok: true, fitStatus: "exchange" });
+  }
+
+  // ── Değişim (numara seçerek) — yalnız yönetici "müşteri adına" (2026-12-20: müşteri tarafında "Olmadı"ya döndü) ──
   if (body.action === "exchange") {
+    if (!view.admin) return NextResponse.json({ error: "Değişim için “Olmadı”yı seç, seninle iletişime geçelim" }, { status: 400 });
     if (!view.canAnswer) return NextResponse.json({ error: "Bu sipariş için değişim talebi açılamıyor" }, { status: 400 });
     const reqItems = Array.isArray(body.items) ? body.items : [];
     const items: any[] = [];
@@ -101,8 +131,8 @@ export async function POST(req: NextRequest) {
       ...items.map((i) => `${escapeLine(label(i.order_item_id))} → <b>${escapeLine(i.want_label || "—")}</b>${i.wait ? " (stok bekliyor)" : ""}`),
       ...(note ? [`Not: ${escapeLine(note)}`] : []),
     ]).catch(() => {});
-    // Müşteriye "değişim talebin alındı" (kullanıcı 2026-11-26)
-    sendExchangeRequestedEmail(orderId, items.map((i) => `${label(i.order_item_id)} → ${i.want_label || "—"}`), waiting).catch(() => {});
+    // Müşteriye: yönetici müşteriyle konuşup açtı → "konuştuğumuz gibi" (2026-12-20; eskiden "değişim talebin alındı")
+    sendExchangeAgreedEmail(orderId, items.map((i) => `${label(i.order_item_id)} → ${i.want_label || "—"}`), waiting).catch(() => {});
     return NextResponse.json({ ok: true, fitStatus: "exchange" });
   }
 

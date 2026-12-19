@@ -5,7 +5,7 @@
 // firması önerilir) → "Bu firmayla gönder" → kod (Basit Kargo hemen; Kargonomi'de birkaç sn – 10+ dk, 5 dakikada bir sorgu + "Şimdi sorgula")
 //   → "Etiketi yazdır" (ortak etiket tasarımı, değişim ürünleriyle) → "Alternatifi gönder" (ürün siparişe eklenir, stok düşer,
 //   müşteriye "yeni numaran yola çıktı" e-postası takip numarasıyla) → kargo "teslim edildi" deyince talep "alternatif teslim
-//   edildi" + müşteriye "hangisi oldu?" e-postası (elle düğmeye gerek kalmaz).
+//   edildi" (elle düğmeye gerek kalmaz); ertesi gün panoda "müşteriye ulaş" işi (2026-12-20: otomatik e-posta yok).
 // Gönderi talepte (order_cases.alt_*) tutulur, siparişin kendi gönderisine (orders.kargonomi_*) DOKUNMAZ (MIG 20261203).
 // Elle kod girmek yine mümkün (entegrasyon dışı gönderi).
 import { createAdminClient } from "@/lib/supabase-admin";
@@ -15,7 +15,7 @@ import {
 } from "@/lib/kargonomi";
 import * as bk from "@/lib/basitkargo";
 import { cargoConfig, cargoReady, cargoRecipient, PROVIDER_NAME } from "@/lib/kargonomi-flow";
-import { sendAltDeliveredEmail, sendAltShippedEmail } from "@/lib/after-sale-mail";
+import { sendAltShippedEmail } from "@/lib/after-sale-mail";
 import { pickOffer } from "@/lib/exchange-ship-rules";
 
 type Sb = ReturnType<typeof createAdminClient>;
@@ -189,10 +189,9 @@ export async function checkAltShipment(sb: Sb, orderId: string) {
   }
   if (delivered && c.status === "alt_shipped") {
     const { data: moved } = await s.from("order_cases").update({ status: "alt_delivered", updated_at: new Date().toISOString() }).eq("id", c.id).eq("status", "alt_shipped").select("id");
-    if (moved?.length) {
-      const r = await sendAltDeliveredEmail(orderId).catch((e: any) => ({ status: "failed", error: e?.message }));
-      await note(sb, orderId, `Değişim: alternatif teslim edildi (kargo bildirdi) — "hangisi oldu?" e-postası ${r.status === "sent" ? "gönderildi" : "gönderilemedi"}`);
-    }
+    // 2026-12-20 (kullanıcı: "ürün teslim olduktan 1 gün sonra iş olarak düşsün, müşteriye aynı yolla ulaşıp sonucu öğrenip
+    // bağlayalım"): otomatik "hangisi oldu?" e-postası yok — ertesi gün panoda iş (order-next-step EXCHANGE_ANSWER_DAYS)
+    if (moved?.length) await note(sb, orderId, "Değişim: alternatif teslim edildi (kargo bildirdi) — yarın müşteriye ulaşma işi düşecek");
   }
   return { code: (f.alt_label_code as string) ?? c.alt_label_code ?? null, status, provider, delivered, problem };
 }

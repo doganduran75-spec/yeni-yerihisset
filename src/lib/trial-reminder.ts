@@ -17,7 +17,7 @@ export function fitButtonsHtml(orderId: string): string {
     `<a href="${href}" style="display:inline-block;margin:4px;background:${bg};color:${fg};border:1px solid ${border};text-decoration:none;padding:11px 18px;border-radius:12px;font-weight:700;font-size:14px">${label}</a>`;
   return `<div style="text-align:center;margin:10px 0 0">
     ${btn(afterSaleUrl(orderId, "oldu"), "Oldu, çok rahat", "#4d7c0f")}
-    ${btn(afterSaleUrl(orderId, "degisim"), "Numara değişimi", "#ffffff", "#365314", "#a3e635")}
+    ${btn(afterSaleUrl(orderId, "olmadi"), "Olmadı, konuşalım", "#ffffff", "#365314", "#a3e635")}
     ${btn(afterSaleUrl(orderId, "iade"), "İade etmek istiyorum", "#ffffff", "#6b7280", "#d1d5db")}
   </div>`;
 }

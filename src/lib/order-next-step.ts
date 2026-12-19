@@ -61,14 +61,18 @@ export type OrderLike = {
   created_at?: string | null;
   fit_status?: string | null;      // trial · ok · exchange · return
   delivered_at?: string | null;
-  open_case?: { kind: string; status: string; items?: { round?: number | null }[] | null; return_method?: string | null; label_sent_at?: string | null; updated_at?: string | null; iban?: string | null; iban_name?: string | null; iban_name_mismatch?: boolean | null; alt_kargo_error?: string | null } | null;
+  open_case?: { kind: string; status: string; items?: { round?: number | null }[] | null; return_method?: string | null; label_sent_at?: string | null; updated_at?: string | null; reason?: string | null; contact_pref?: string | null; iban?: string | null; iban_name?: string | null; iban_name_mismatch?: boolean | null; alt_kargo_error?: string | null } | null;
 };
 
 export const TRIAL_DAYS = 14;
 
 /** Değişim / iade talebinin sebebi: müşteri sayfası kod yazar (small / big / other) → okunur metin (Telegram "Sebep: big", 2026-11-06) */
+/** Müşterinin seçtiği iletişim yolu ("Olmadı" formu, MIG 20261230) */
+export const CONTACT_PREF_LABEL: Record<string, string> = { phone: "Telefon", whatsapp: "WhatsApp", email: "E-posta" };
+export function contactPrefLabel(v?: string | null): string { return v ? CONTACT_PREF_LABEL[v] ?? v : ""; }
+
 export function caseReasonLabel(r?: string | null): string {
-  const m: Record<string, string> = { small: "Küçük geldi", big: "Büyük geldi", other: "Diğer" };
+  const m: Record<string, string> = { small: "Küçük geldi", big: "Büyük geldi", narrow: "Dar geldi", discomfort: "Bir yeri rahatsız ediyor", other: "Diğer" };
   return r ? m[r] ?? r : "";
 }
 
@@ -81,10 +85,11 @@ export function afterSaleHere(o: { channel?: string | null; import_source?: stri
   return (o.channel || "site") === "site" && (!o.import_source || !!(o.kargonomi_shipment_id || o.kargonomi_tracking_code || o.delivered_at));
 }
 export const UPS_WAIT_DAYS = 5;
-/** Değişimde alternatif teslim edildi, müşteri "hangisi oldu?" sorusuna bu kadar gün cevap vermediyse iş yöneticiye düşer
- *  (kullanıcı 2026-12-19: "2.ürün teslim olduktan 3 gün sonra bu iş o gruptan çıkıp önemli işler grubuna taşınsın").
+/** Değişimde alternatif teslim edildi → bu kadar gün sonra iş yöneticiye düşer: müşteriye ulaşıp hangisinin olduğunu öğren.
+ *  2026-12-19: 3 gün ("önemli işler grubuna taşınsın"); 2026-12-20: 1 gün + otomatik "hangisi oldu?" e-postası kalktı
+ *  (kullanıcı: "ürün teslim olduktan 1 gün sonra iş olarak düşsün, müşteriye aynı yolla ulaşıp sonucu öğrenip bağlayalım").
  *  Süre talebin updated_at'inden: alt_delivered'a geçişte yazılır, bu aşamada kargo takibi talebi güncellemez (TRACKED dışında). */
-export const EXCHANGE_ANSWER_DAYS = 3;
+export const EXCHANGE_ANSWER_DAYS = 1;
 // Kargolanmış ama faturası kesilmemiş (kullanıcı 2026-10-28). Paraşüt'e geçiş (2026-10-21) öncesinin pazaryeri ve eski siteden
 // aktarılan siparişleri sayılmaz (eski düzende faturalandı); sonrasında eski siteden aktarılanlar DAHİL. VUK: teslimden (kargoya verilişten) itibaren 7 gün.
 export const UNINVOICED_SINCE = "2026-10-21";
@@ -462,10 +467,16 @@ function coreNextStep(o: OrderLike): NextStep {
       case "waiting_stock": return { stage: "Değişim — stok bekleniyor", hint: "Müşteri istediği numaranın gelmesini bekliyor. Stoğa girince 1 adet kendiliğinden bu değişime ayrılır ve “Sevk edilecek” işi düşer.", actions: [{ key: "ship_alt", label: "Alternatifi gönder", kind: "primary" }, close], needsAction: false };
       case "reserved": return { stage: "Değişim gönderilecek — stok ayrıldı", hint: "İstenen numara stoğa girdi, 1 adet bu değişime ayrıldı (stoktan düştü). Kargola, takip numarasını yaz, “Alternatifi gönder” — müşteriye e-posta gider.", actions: [{ key: "ship_alt", label: "Alternatifi gönder", kind: "primary" }, close], needsAction: true };
       case "alt_shipped": return { stage: "Değişim — alternatif kargoda", actions: [{ key: "alt_delivered", label: "Alternatif teslim edildi", kind: "primary" }, back], needsAction: false };
+      // Olmadı (kullanıcı 2026-12-20): müşteri sorunu + iletişim yolunu yazdı; numara seçmedi → yönetici konuşur, teklifi kendisi yapar
+      case "talk": {
+        const via = contactPrefLabel(c.contact_pref);
+        return { stage: "Olmadı — müşteriyle konuş", hint: `${caseReasonLabel(c.reason) || "Müşteri olmadı dedi"}${via ? ` · ulaşım: ${via}` : ""}. Müşteriyle konuş, çözümü teklif et; anlaşınca aşağıdaki stoktan numarayı seç → “Değişim başlat” (müşteriye “konuştuğumuz gibi” e-postası gider). İade edecekse talebi kapat, sonra “Müşteri adına değişim / iade aç”.`, actions: [close], needsAction: true };
+      }
       case "alt_delivered": {
-        const quiet = daysSince(c.updated_at) > EXCHANGE_ANSWER_DAYS;
-        if (quiet) return { stage: "Değişim — müşteri cevap vermedi", hint: `Alternatif ${Math.floor(daysSince(c.updated_at))} gün önce teslim edildi, müşteri hangisinin olduğunu seçmedi. Müşteriyi ara ya da mesaj at; cevabı öğrenince “Müşteri adına seç”. Geri gönderdiği ürün geldiyse “Geri gelen ürün ulaştı”.`, actions: [{ key: "case_link", label: "Müşteri adına seç", kind: "primary" }, { key: "ship_again", label: "Başka numara gönder", kind: "primary" }, back], needsAction: true };
-        return { stage: "Değişim — müşteri deniyor", hint: "Müşteri hangisinin olduğunu seçecek (e-postayla soruldu). Geri gönderdiği ürün seçimden önce geldiyse “Geri gelen ürün ulaştı”.", actions: [{ key: "case_link", label: "Müşteri adına seç", kind: "primary" }, { key: "ship_again", label: "Başka numara gönder", kind: "primary" }, back], needsAction: false };
+        const days = Math.floor(daysSince(c.updated_at));
+        const via = contactPrefLabel(c.contact_pref);
+        if (daysSince(c.updated_at) > EXCHANGE_ANSWER_DAYS) return { stage: "Değişim — müşteriye ulaş: hangisi oldu?", hint: `Alternatif ${days} gün önce teslim edildi. Müşteriye${via ? ` ${via} ile` : ""} ulaş, hangisinin olduğunu öğren → “Müşteri adına seç”. Geri gönderdiği ürün geldiyse “Geri gelen ürün ulaştı”.`, actions: [{ key: "case_link", label: "Müşteri adına seç", kind: "primary" }, { key: "ship_again", label: "Başka numara gönder", kind: "primary" }, back], needsAction: true };
+        return { stage: "Değişim — müşteri deniyor", hint: `Alternatif teslim edildi. Yarın müşteriye${via ? ` ${via} ile` : ""} ulaşma işi düşer (müşteriye otomatik e-posta gitmez). Geri gönderdiği ürün önce geldiyse “Geri gelen ürün ulaştı”.`, actions: [{ key: "case_link", label: "Müşteri adına seç", kind: "primary" }, { key: "ship_again", label: "Başka numara gönder", kind: "primary" }, back], needsAction: false };
       }
       case "none_fit": return { stage: "Değişim — hiçbiri olmadı", hint: "Müşterinin notunu oku, müşteriyle konuş. Başka numara denenecekse “Başka numara gönder” (olmayanlar müşteride kalır, seçimden sonra birlikte geri gelir). İade edecekse geri gönderim kodu gönder; ürünler gelince “Geri gelen ürün ulaştı” (hepsi gelirse ücret iadesi sırası).", actions: [{ key: "ship_again", label: "Başka numara gönder", kind: "primary" }, { key: "send_label", label: "Geri gönderim kodunu gönder", kind: "primary" }, back, close], needsAction: true };
       case "keep_chosen": return { stage: "Değişim — müşteri seçti", hint: "Geri gelecek ürün için kargo kodu gönder.", actions: [{ key: "send_label", label: "Geri gönderim kodunu gönder", kind: "primary" }, back], needsAction: true };

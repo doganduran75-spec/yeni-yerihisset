@@ -3,7 +3,7 @@
 import { orderLabel } from "@/lib/order-label";
 import { microExportOf, deliveryTermFor } from "@/lib/micro-export";
 import { useEffect, useState, useCallback } from "react";
-import { orderNextStep, isReturnInvoiceDue, isRefundDue, isGeneralOrderTodo, isExchangeMyStep, isUninvoicedShipped, paidReturnedUnits, type NextActionKey, UNINVOICED_SINCE, INVOICE_DAYS, caseReasonLabel, todoKind, TODO_KINDS, type TodoKind } from "@/lib/order-next-step";
+import { orderNextStep, isReturnInvoiceDue, isRefundDue, isGeneralOrderTodo, isExchangeMyStep, isUninvoicedShipped, paidReturnedUnits, type NextActionKey, UNINVOICED_SINCE, INVOICE_DAYS, caseReasonLabel, contactPrefLabel, todoKind, TODO_KINDS, type TodoKind } from "@/lib/order-next-step";
 import { returnRefundSuggestion, exchangeReturnDefaults, refundSplit } from "@/lib/exchange-return";
 import { commissionPeriod, periodLabel } from "@/lib/affiliate-commission";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -12,6 +12,7 @@ import OrderTimeline from "@/components/admin/OrderTimeline";
 import KargonomiDialog from "@/components/admin/KargonomiDialog";
 import CarrierPickDialog from "@/components/admin/CarrierPickDialog";
 import ReturnExpectedDialog from "@/components/admin/ReturnExpectedDialog";
+import ExchangeStockPanel from "@/components/admin/ExchangeStockPanel";
 import OrderAddressBox from "@/components/admin/OrderAddressBox";
 import ShippingLabelBox from "@/components/admin/ShippingLabelBox";
 import { printShippingLabels, printExchangeLabel, labelOutdated, labelCode } from "@/lib/shipping-label";
@@ -1151,7 +1152,7 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
         return;
       }
       case "alt_delivered":
-        if (await siteConfirm({ title: "Alternatif teslim edildi mi?", message: "Müşteriye “hangisi oldu?” e-postası gider.", confirmText: "Teslim edildi" })) await caseOp(o, { op: "alt_delivered" });
+        if (await siteConfirm({ title: "Alternatif teslim edildi mi?", message: "Yarın panoda “müşteriye ulaş: hangisi oldu?” işi düşer. Müşteriye otomatik e-posta gitmez.", confirmText: "Teslim edildi" })) await caseOp(o, { op: "alt_delivered" });
         return;
       case "cancel_transfer_refunded":
         if (await siteConfirm({ title: "İade gönderildi mi?", message: "Müşterinin havalesi hesaba gelmişti ve tutarı müşterinin IBAN'ına geri gönderdin. İş kapanır (sipariş zaten iptal; ciroya girmez).", confirmText: "İadeyi gönderdim" })) await caseOp(o, { op: "cancel_transfer", result: "refunded" });
@@ -3116,7 +3117,7 @@ const RETURN_METHODS: Record<string, string> = { ups: "UPS adresten alım", sura
 // Gösterim için (kod gönderilecek yöntemlerin listesinde YOK): müşteri kendisi gönderiyor
 const RETURN_METHOD_SHOW: Record<string, string> = { ...RETURN_METHODS, self: "Müşteri kendisi gönderiyor" };
 const CASE_STATUS: Record<string, string> = {
-  requested: "Talep alındı", waiting_stock: "Stok bekleniyor", alt_shipped: "Alternatif kargoda", alt_delivered: "Müşteri deniyor",
+  talk: "Olmadı — müşteriyle konuş", requested: "Talep alındı", waiting_stock: "Stok bekleniyor", alt_shipped: "Alternatif kargoda", alt_delivered: "Müşteri deniyor",
   keep_chosen: "Müşteri seçti", label_sent: "Kargo kodu gönderildi",
   reserved: "Stok ayrıldı — gönderilecek", none_fit: "Hiçbiri olmadı",
   refund_pending: "Ücret iadesi bekliyor", check_transfer: "Havale kontrol edilecek",
@@ -3228,6 +3229,28 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, 
       {kase.iban && <p><span className="text-muted-foreground">IBAN (havale iadesi):</span> <code className="font-mono select-all">{kase.iban}</code>{kase.iban_name ? <> · <b className="select-all">{kase.iban_name}</b></> : null}</p>}
       {kase.iban && kase.iban_name_mismatch && <p className="font-bold text-red-700 bg-red-50 rounded px-2 py-1">IBAN sahibi siparişteki adla uyuşmuyor — iadeyi göndermeden önce müşteriyle doğrula.</p>}
       {kase.customer_note && <p className="whitespace-pre-wrap"><span className="text-muted-foreground">Müşteri notu:</span> {kase.customer_note}</p>}
+      {kase.contact_pref && (() => {
+        // "Olmadı" formunda müşterinin seçtiği iletişim yolu (2026-12-20) — 2. ürün teslim olunca da aynı yoldan ulaşılır
+        const phone = String(((typeof (order as any).shipping_address === "string" ? (() => { try { return JSON.parse((order as any).shipping_address); } catch { return null; } })() : (order as any).shipping_address) || {}).phone || "");
+        const d = phone.replace(/\D/g, "");
+        const wa = d.startsWith("90") && d.length === 12 ? d : d.startsWith("0") && d.length === 11 ? `9${d}` : d.length === 10 ? `90${d}` : d;
+        return (
+          <p data-case-contact><span className="text-muted-foreground">Ulaşım:</span> <b>{contactPrefLabel(kase.contact_pref)}</b>
+            {kase.contact_pref !== "email" && phone ? <> · <a href={`tel:${phone}`} className="underline underline-offset-2">{phone}</a></> : null}
+            {kase.contact_pref === "whatsapp" && wa ? <> · <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" className="text-olive-700 font-semibold underline underline-offset-2">WhatsApp'ta aç</a></> : null}
+          </p>
+        );
+      })()}
+      {kase.kind === "exchange" && ["talk", "none_fit", "alt_delivered"].includes(kase.status) && (kase.items || [])[0]?.order_item_id && (
+        <ExchangeStockPanel orderId={order.id} itemId={(kase.items || [])[0].order_item_id} reason={kase.reason}
+          canStart={kase.status === "talk"} busy={busy}
+          onStart={async (variantId, wait, lb) => {
+            if (await siteConfirm({ title: wait ? "Stoğa girince gönderilsin mi?" : "Değişim başlatılsın mı?",
+              message: `${lb} — ${wait ? "talep “Stok bekleniyor” olur; stoğa girince 1 adet kendiliğinden ayrılır ve “Sevk edilecek” işi düşer." : "talep “gönderilecek” olur (Sevk edilecek)."} Müşteriye “konuştuğumuz gibi” e-postası gider (ilk seferde E-posta onayında bekler).`,
+              confirmText: wait ? "Stok beklesin" : "Başlat" }))
+              await call({ op: "start", item: (kase.items || [])[0].order_item_id, variant_id: variantId, wait });
+          }} />
+      )}
 
       {canShipAlt && (
         // DEĞİŞİM GÖNDERİSİ (kullanıcı 2026-11-26): 1) Kargo kodu oluştur (entegrasyon, ilk gönderinin firması) 2) Etiketi yazdır

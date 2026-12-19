@@ -127,8 +127,9 @@ export default {
       t.add(/noStock: true/.test(disp) ? "ok" : "fail", "Stok bildirimi gönderimi: stok 0 ise kimseye e-posta yok (sunucu)", "");
       const as = rd("src/app/api/after-sale/route.ts");
       const okA = !/Stok gelince haber ver \(müşterinin e-postasıyla\)/.test(as)
-        && /body\.action === "none"/.test(as) && /status: "none_fit"/.test(as) && /sendExchangeRequestedEmail\(orderId/.test(as) && /verifyAfterSaleAdmin\(orderId, body\.y\)/.test(as);
-      t.add(okA ? "ok" : "fail", "Müşteri: stok bekleyen değişimde “stok geldi” kaydı açılmıyor, “ikisi de olmadı” seçeneği, “değişim talebin alındı” e-postası", okA ? "" : "after-sale eksik");
+        && /body\.action === "none"/.test(as) && /status: "none_fit"/.test(as) && /sendExchangeAgreedEmail\(orderId/.test(as) && /verifyAfterSaleAdmin\(orderId, body\.y\)/.test(as);
+      // 2026-12-20: numara seçerek değişim yalnız yönetici "müşteri adına" → müşteriye "konuştuğumuz gibi" (80-degisim-insan)
+      t.add(okA ? "ok" : "fail", "Müşteri: stok bekleyen değişimde “stok geldi” kaydı açılmıyor, “ikisi de olmadı” seçeneği, müşteri adına açılan değişimde “konuştuğumuz gibi” e-postası", okA ? "" : "after-sale eksik");
       const lib = rd("src/lib/after-sale.ts");
       t.add(/export function afterSaleAdminUrl/.test(lib) && /admin \|\| \(inWindow/.test(lib) && /afterSaleAdminUrl\(orderId\)/.test(rd("src/app/api/admin/orders/case/route.ts")) ? "ok" : "fail",
         "Yönetici “müşteri adına” bağlantısı süre sınırsız (24 saat geçerli imza)", "");

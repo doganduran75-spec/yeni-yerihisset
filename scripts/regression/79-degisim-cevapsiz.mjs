@@ -2,12 +2,14 @@
 // dönüş yapmamış. bu aşamada bir takip sistemimiz yok sanırım. 2.ürün teslim olduktan 3 gün sonra bu iş o gruptan çıkıp önemli
 // işler grubuna taşınsın."). Alternatif teslim edildi (alt_delivered) + EXCHANGE_ANSWER_DAYS gün geçti → iş yöneticide:
 // panoda "Süreçte › Süren değişim"den çıkar, "Acil › Değişim — senin adımın"a geçer. src/lib/order-next-step.ts
+// 2026-12-20: süre 1 gün, otomatik "hangisi oldu?" e-postası kalktı ("ürün teslim olduktan 1 gün sonra iş olarak düşsün,
+// müşteriye aynı yolla ulaşıp sonucu öğrenip bağlayalım").
 import { readFileSync } from "node:fs";
 
 const rd = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 export default {
-  name: "Değişim — müşteri cevap vermedi (3 gün)",
+  name: "Değişim — teslimden 1 gün sonra müşteriye ulaş",
   async run(t) {
     await t.part("Kural", async () => {
       let nx;
@@ -18,11 +20,13 @@ export default {
       const base = { channel: "site", import_source: null, status: "delivered", payment_status: "paid", shipment_status: "delivered", invoice_status: "invoiced",
         total_amount: 1000, refunded_amount: 0, created_at: D, delivered_at: D, fit_status: "exchange" };
       const st = (updated_at) => nx.orderNextStep({ ...base, open_case: { kind: "exchange", status: "alt_delivered", updated_at } });
-      const fresh = st(ago(1)), edge = st(ago(2.9)), late = st(ago(9));
-      t.add(nx.EXCHANGE_ANSWER_DAYS === 3 ? "ok" : "fail", "Süre 3 gün", String(nx.EXCHANGE_ANSWER_DAYS));
-      t.add(!fresh.needsAction && !edge.needsAction && !nx.isExchangeMyStep(fresh, true) ? "ok" : "fail", "3 gün dolmadan müşteri deniyor — iş yok (Süreçte › Süren değişim)");
-      t.add(late.needsAction && nx.isExchangeMyStep(late, true) && !nx.isGeneralOrderTodo(late, true) ? "ok" : "fail", "3 günü geçince iş yöneticide — “Değişim — senin adımın” (genel sipariş işine düşmez)", late.stage);
-      t.add(/cevap vermedi/.test(late.stage) && /9 gün/.test(late.hint || "") && late.actions.some((a) => a.key === "case_link") ? "ok" : "fail", "Aşama adı + kaç gün + “Müşteri adına seç”", late.hint?.slice(0, 80));
+      const fresh = st(ago(0.2)), edge = st(ago(0.9)), late = st(ago(9));
+      t.add(nx.EXCHANGE_ANSWER_DAYS === 1 ? "ok" : "fail", "Süre 1 gün", String(nx.EXCHANGE_ANSWER_DAYS));
+      t.add(!fresh.needsAction && !edge.needsAction && !nx.isExchangeMyStep(fresh, true) ? "ok" : "fail", "1 gün dolmadan müşteri deniyor — iş yok (Süreçte › Süren değişim)");
+      t.add(late.needsAction && nx.isExchangeMyStep(late, true) && !nx.isGeneralOrderTodo(late, true) ? "ok" : "fail", "1 günü geçince iş yöneticide — “Değişim — senin adımın” (genel sipariş işine düşmez)", late.stage);
+      t.add(/müşteriye ulaş/.test(late.stage) && /9 gün/.test(late.hint || "") && late.actions.some((a) => a.key === "case_link") ? "ok" : "fail", "Aşama adı + kaç gün + “Müşteri adına seç”", late.hint?.slice(0, 80));
+      const wa = nx.orderNextStep({ ...base, open_case: { kind: "exchange", status: "alt_delivered", updated_at: ago(2), contact_pref: "whatsapp" } });
+      t.add(/WhatsApp ile/.test(wa.hint || "") ? "ok" : "fail", "Müşterinin seçtiği yol yazıyor (WhatsApp ile ulaş)", wa.hint?.slice(0, 60));
       const noTs = nx.orderNextStep({ ...base, open_case: { kind: "exchange", status: "alt_delivered" } });
       t.add(!noTs.needsAction ? "ok" : "fail", "Tarih yoksa iş üretmez");
     });

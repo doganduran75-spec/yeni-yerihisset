@@ -119,6 +119,33 @@ export async function sendExchangeRequestedEmail(orderId: string, lines: string[
   return send(c.email, `${c.label} — değişim talebin alındı`, body, undefined, "exchange_requested");
 }
 
+/** Müşteriye: "Olmadı" notu alındı — yönetici seçtiği yoldan ulaşacak (kullanıcı 2026-12-20: değişimde insan katmanı) */
+export async function sendExchangeTalkEmail(orderId: string, via: string) {
+  const c = await orderCustomer(orderId);
+  if (!c?.email) return { status: "failed" as const, error: "e-posta yok" };
+  const body = `
+    <h1 style="font-size:21px;font-weight:800;color:#111827;margin:0 0 12px">Notunu aldık</h1>
+    ${p15(`Merhaba${c.name ? ` ${c.name}` : ""}, <b>${c.label}</b> siparişindeki ayakkabının olmadığını yazdın. Üzüldük; doğru ayakkabıyı birlikte bulalım.`)}
+    ${p15(`Kısa süre içinde seninle${via ? ` <b>${escapeHtml(via)}</b> üzerinden` : ""} iletişime geçeceğiz.`)}
+    ${p15("Bu arada elindeki ürünü göndermene gerek yok.", ";color:#6b7280;font-size:13px")}`;
+  return send(c.email, `${c.label} — notunu aldık`, body, undefined, "exchange_talk");
+}
+
+/** Müşteriye: yönetici konuşup değişimi başlattı — "konuştuğumuz gibi" (kullanıcı 2026-12-20) */
+export async function sendExchangeAgreedEmail(orderId: string, lines: string[], waiting: boolean) {
+  const c = await orderCustomer(orderId);
+  if (!c?.email) return { status: "failed" as const, error: "e-posta yok" };
+  const body = `
+    <h1 style="font-size:21px;font-weight:800;color:#111827;margin:0 0 12px">Konuştuğumuz gibi 👟</h1>
+    ${p15(`Merhaba${c.name ? ` ${c.name}` : ""}, <b>${c.label}</b> siparişin için konuştuğumuz değişimi başlattık:`)}
+    ${ul(lines.map((l) => escapeHtml(l)))}
+    ${p15(waiting
+      ? "İstediğin numara stoğa girer girmez kargoya veriyoruz; kargoya verince e-postayla haber vereceğiz."
+      : "Yeni numaranı kısa süre içinde kargoya veriyoruz; kargoya verince e-postayla haber vereceğiz.")}
+    ${p15("Elindeki ürünü şimdi göndermene gerek yok: yeni numara gelince ikisini de dene, hangisinin olduğunu bize söyle. Kargo ücretleri bize aittir.", ";color:#6b7280;font-size:13px")}`;
+  return send(c.email, `${c.label} — konuştuğumuz gibi`, body, undefined, "exchange_agreed");
+}
+
 /** Müşteriye: değişimdeki yeni numara kargoya verildi (kullanıcı 2026-11-26) */
 export async function sendAltShippedEmail(orderId: string, lines: string[], tracking: string | null) {
   const c = await orderCustomer(orderId);

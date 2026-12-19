@@ -11,7 +11,7 @@ import { runWithMailRedirect } from "@/lib/mail-guard";
 import { sendOrderNotification, sendCouponAssignedNotification, renderEmailTemplate, sendEmailVerification, sendPasswordRecoveryEmail,
   sendGuestActivationEmail, sendStockNotifySignupWelcome, sendBackInStockNotification, sendLeadMagnetWelcome, escapeHtml,
   sendMessageNotification, sendAdminNewOrderNotification, sendAdminOutOfStockAlert, sendAdminSystemAlert } from "@/lib/notifications";
-import { sendAltDeliveredEmail, sendReturnLabelEmail, sendAdminCaseEmail } from "@/lib/after-sale-mail";
+import { sendExchangeTalkEmail, sendExchangeAgreedEmail, sendReturnLabelEmail, sendAdminCaseEmail } from "@/lib/after-sale-mail";
 import { sendCreditLoadedEmail } from "@/lib/affiliate-mail";
 import { sendInvoiceEmail } from "@/lib/invoice-mail";
 import { sendClaimEmail, campaignEmailHtml } from "@/lib/crm-campaign";
@@ -29,7 +29,8 @@ const KINDS: { kind: string; group: string; label: string; order?: boolean }[] =
   { kind: "order_cancelled", group: "Sipariş", label: "İptal edildi", order: true },
   { kind: "invoice", group: "Sipariş", label: "Fatura (PDF ekli)", order: true },
   { kind: "order_recovery", group: "Sipariş", label: "Yarım kalan sipariş (ertesi sabah)", order: true },
-  { kind: "alt_delivered", group: "Değişim / iade", label: "Değişim — hangisi oldu?", order: true },
+  { kind: "exchange_talk", group: "Değişim / iade", label: "Olmadı — notunu aldık", order: true },
+  { kind: "exchange_agreed", group: "Değişim / iade", label: "Değişim — konuştuğumuz gibi", order: true },
   { kind: "return_label", group: "Değişim / iade", label: "İade kargo kodu", order: true },
   { kind: "review_request", group: "Satış sonrası", label: "Yorum isteme (yıldızlı)", order: true },
   { kind: "winback", group: "Satış sonrası", label: "Seni özledik (kupon)" },
@@ -105,7 +106,8 @@ export async function POST(req: NextRequest) {
       case "invoice": return sendInvoiceEmail(sb, order.id);
       case "trial_reminder": return tplSend("trial_reminder", { customer_name: name, order_id: orderNo, days_left: "10", fit_buttons_html: fitButtonsHtml(order.id) });
       case "order_recovery": return tplSend("order_recovery", { customer_name: name, order_id: orderNo });
-      case "alt_delivered": return sendAltDeliveredEmail(order.id);
+      case "exchange_talk": return sendExchangeTalkEmail(order.id, "WhatsApp");
+      case "exchange_agreed": return sendExchangeAgreedEmail(order.id, ["Siyah Bot (38) → Siyah Bot (39)"], false);
       case "return_label": return sendReturnLabelEmail(order.id, "surat", "DENEME123", false);
       case "review_request": {
         const url = `${site}/yorum?t=deneme`;

@@ -9,7 +9,7 @@
 // Çağıranlar: dakikalık cron (/api/cron/marketplace-sync) + site siparişinden hemen sonra kickTelegram().
 // Test siparişi (@….test üye / REGRESYON-TEST ürün) GÖNDERİLMEZ. Token hiçbir yanıtta / hata metninde dönmez.
 import { createAdminClient } from "@/lib/supabase-admin";
-import { caseReasonLabel } from "@/lib/order-next-step";
+import { caseReasonLabel, contactPrefLabel } from "@/lib/order-next-step";
 import { isTestEmail } from "@/lib/mail-guard";
 import { EMAIL_KIND_LABEL } from "@/lib/email-approval";
 
@@ -142,7 +142,7 @@ async function composeRefMessage(sb: SB, topic: string, id: string): Promise<{ t
     return { text, settled: true, test };
   }
   if (topic === "after_sale_request") {
-    const { data: c } = await sb.from("order_cases").select("id, order_id, kind, reason, customer_note, items, return_method").eq("id", id).maybeSingle();
+    const { data: c } = await sb.from("order_cases").select("id, order_id, kind, status, reason, customer_note, items, return_method, contact_pref").eq("id", id).maybeSingle();
     if (!c) return null;
     const o = await orderIdentity(sb, c.order_id);
     if (!o) return null;
@@ -169,11 +169,13 @@ async function composeRefMessage(sb: SB, topic: string, id: string): Promise<{ t
       }
     }
     const text = [
-      `${c.kind === "exchange" ? "🔁 <b>Değişim talebi</b>" : c.kind === "cancel" ? "❌ <b>Müşteri iptali — ücret iadesi</b>" : "↩️ <b>İade talebi</b>"}`,
+      // "Olmadı" (status talk, 2026-12-20): müşteri numara seçmedi → konuş
+      `${c.kind === "exchange" && c.status === "talk" ? "🗣️ <b>Olmadı — müşteriyle konuş</b>" : c.kind === "exchange" ? "🔁 <b>Değişim talebi</b>" : c.kind === "cancel" ? "❌ <b>Müşteri iptali — ücret iadesi</b>" : "↩️ <b>İade talebi</b>"}`,
       `<b>${esc(o.no)}</b> — ${esc(o.name)}`,
       ...lines,
       ...(c.reason ? [`Sebep: ${esc(caseReasonLabel(c.reason))}`] : []),
       ...(wants.length ? [`İstenen: ${esc(wants.join(", "))}`] : []),
+      ...(c.contact_pref ? [`Ulaşım: <b>${esc(contactPrefLabel(c.contact_pref))}</b>`] : []),
       ...(c.customer_note ? [`Not: <i>${esc(String(c.customer_note).slice(0, 300))}</i>`] : []),
       "",
       `<a href="${o.link}">Siparişi aç</a>`,

@@ -8,8 +8,10 @@ import { CheckCircle2, AlertCircle, Loader2, RefreshCw, Undo2, Smile } from "luc
 import { supabase } from "@/lib/supabase";
 
 // SATIŞ SONRASI — "Ayakkabın oldu mu?" (teslim e-postasındaki bağlantı ya da Hesabım).
-// Oldu → teşekkür · Değişim → stoktaki numaralar (küçük → bir büyük önerilir; yoksa kategoride aynı numara,
-// beklerim, ya da iade edip haber bekle) · İade → kargo yolu (UPS adresten / Sürat / Aras şubesi) + havalede IBAN.
+// Oldu → teşekkür · Olmadı (2026-12-20, kullanıcı: "müşteriye farklı bir deneyim sağlamak istiyorum ama değerini bilsin") →
+// müşteri numara SEÇMEZ: sorunu + nasıl ulaşalım (telefon / WhatsApp / e-posta) → yönetici konuşur, değişimi kendisi başlatır ·
+// İade → kargo yolu (UPS adresten / Sürat / Aras şubesi) + havalede IBAN.
+// Numara seçerek değişim (aşağıdaki "degisim") yalnız yöneticinin "müşteri adına" bağlantısında (y).
 // Kurallar ve kayıt: /api/after-sale, src/lib/after-sale.ts
 
 const METHODS = [
@@ -48,7 +50,15 @@ function Inner() {
   const [state, setState] = useState<"loading" | "ready" | "error" | "done">(r || orderParam ? "loading" : "error");
   const [doneMsg, setDoneMsg] = useState("");
   const [v, setV] = useState<any>(null);
-  const [mode, setMode] = useState<"" | "oldu" | "degisim" | "iade">((params.get("secim") as any) || "");
+  // Eski e-postalardaki "secim=degisim" müşteri tarafında "Olmadı"ya açılır
+  const [mode, setMode] = useState<"" | "oldu" | "olmadi" | "degisim" | "iade">(() => {
+    const s0 = params.get("secim") || "";
+    if (s0 === "degisim") return y ? "degisim" : "olmadi";
+    return (["oldu", "olmadi", "iade"].includes(s0) ? s0 : "") as any;
+  });
+  // olmadı
+  const [talkReason, setTalkReason] = useState("");
+  const [contact, setContact] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null); // sunucunun söylediği neden (bağlantı geçersiz / eski sitede kargolanmış …)
   const [busy, setBusy] = useState(false);
@@ -176,6 +186,7 @@ function Inner() {
       );
     }
     const msg: Record<string, string> = {
+      "exchange:talk": "Notunu aldık; kısa süre içinde seninle iletişime geçeceğiz. Bu arada elindeki ürünü göndermene gerek yok.",
       "exchange:requested": "Değişim talebini aldık; istediğin numarayı kısa süre içinde kargoya veriyoruz.",
       "exchange:waiting_stock": "İstediğin numara stoğa girer girmez sana ayırıp kargoya veriyoruz; kargoya verince e-postayla haber vereceğiz.",
       "exchange:reserved": "İstediğin numara stoğa girdi ve sana ayrıldı; kısa süre içinde kargoya veriyoruz.",
@@ -214,7 +225,7 @@ function Inner() {
       <p className="text-sm text-slate-500 mb-4">Acele yok — evde, günün farklı saatlerinde dene. Karar verince bize söyle.</p>
 
       <div className="grid grid-cols-3 gap-2 mb-5">
-        {([["oldu", "Oldu"], ["degisim", "Değişim"], ["iade", "İade"]] as const).map(([k, l]) => (
+        {(y ? [["oldu", "Oldu"], ["degisim", "Değişim"], ["iade", "İade"]] as const : [["oldu", "Oldu"], ["olmadi", "Olmadı"], ["iade", "İade"]] as const).map(([k, l]) => (
           <button key={k} onClick={() => { setMode(k); setErr(null); }} className={`h-11 rounded-xl border text-sm font-bold ${mode === k ? "border-olive-600 bg-olive-600 text-white" : "border-slate-200 text-slate-700"}`}>{l}</button>
         ))}
       </div>
@@ -226,7 +237,48 @@ function Inner() {
         </div>
       )}
 
-      {mode === "degisim" && (
+      {mode === "olmadi" && (
+        <div className="space-y-4" data-olmadi-form>
+          <p className="text-sm text-slate-600">Üzüldük 😔 Ne olduğunu anlat; seninle iletişime geçip doğru numarayı ya da modeli birlikte bulalım.</p>
+          {itemsActive.length > 1 && (
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-slate-700">Hangi ürün?</p>
+              {itemsActive.map((i: any) => (
+                <label key={i.id} className={`flex items-center gap-3 rounded-xl border p-3 cursor-pointer ${exItem === i.id ? "border-olive-500 bg-olive-50" : "border-slate-200"}`}>
+                  <input type="radio" checked={exItem === i.id} onChange={() => setExItem(i.id)} className="accent-olive-600" />
+                  <span className="text-sm text-slate-800">{i.title}{i.size ? ` — ${i.size}` : ""}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="space-y-2">
+            <p className="text-sm font-bold text-slate-700">Nasıl geldi?</p>
+            <div className="flex flex-wrap gap-2">
+              {([["small", "Küçük geldi"], ["big", "Büyük geldi"], ["narrow", "Dar geldi"], ["discomfort", "Bir yeri rahatsız ediyor"], ["other", "Başka bir sebep"]] as const).map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setTalkReason(k)} className={`h-10 px-3 rounded-xl border text-xs font-bold ${talkReason === k ? "border-olive-600 bg-olive-50 text-olive-800" : "border-slate-200 text-slate-700"}`}>{l}</button>
+              ))}
+            </div>
+          </div>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3}
+            placeholder={talkReason === "discomfort" || talkReason === "other" ? "Kısaca ne olduğunu yaz (ör. topuk sürtüyor)" : "Eklemek istediğin bir not (opsiyonel)"}
+            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+          <div className="space-y-2">
+            <p className="text-sm font-bold text-slate-700">Sana nasıl ulaşalım?</p>
+            <div className="grid grid-cols-3 gap-2">
+              {([["phone", "Telefon"], ["whatsapp", "WhatsApp"], ["email", "E-posta"]] as const).map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setContact(k)} className={`h-10 rounded-xl border text-xs font-bold ${contact === k ? "border-olive-600 bg-olive-50 text-olive-800" : "border-slate-200 text-slate-700"}`}>{l}</button>
+              ))}
+            </div>
+            {contact && contact !== "email" && <p className="text-xs text-slate-400">Siparişteki telefon numarandan ulaşacağız.</p>}
+          </div>
+          {err && <p className="text-sm text-red-600">{err}</p>}
+          <button disabled={busy || !exItem || !talkReason || !contact || ((talkReason === "discomfort" || talkReason === "other") && note.trim().length < 3)}
+            onClick={() => post({ action: "talk", item: exItem, reason: talkReason, contact, note }, "Notunu aldık; kısa süre içinde seninle iletişime geçeceğiz. Bu arada elindeki ürünü göndermene gerek yok.")}
+            className="w-full h-12 rounded-xl bg-olive-600 text-white font-bold text-sm disabled:opacity-50">Gönder</button>
+        </div>
+      )}
+
+      {mode === "degisim" && y && (
         <div className="space-y-4">
           {v.items.length > 1 && (
             <div className="space-y-2">
