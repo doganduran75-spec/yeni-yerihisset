@@ -347,9 +347,9 @@ export default {
             `${why(nt)} · sipariş sayısı ${n0}→${nG()} · kayıt ${JSON.stringify(t)}`);
           const ck = (await import("node:fs")).readFileSync(new URL("../../src/app/checkout/page.tsx", import.meta.url), "utf8");
           const iy = (await import("node:fs")).readFileSync(new URL("../../src/app/api/checkout/iyzico/initialize/route.ts", import.meta.url), "utf8");
-          ok((ck.match(/termsAccepted: termsOk/g) || []).length === 2 && /data-terms-box/.test(ck) && /okudum, onaylıyorum/.test(ck) && /<ConsentCheckbox checked=\{marketingOptIn\}/.test(ck)
+          ok((ck.match(/termsAccepted: termsOk/g) || []).length === 2 && /data-terms-box/.test(ck) && /okudum, onaylıyorum/.test(ck) && /<StepConsentAsk stage="odeme" campaign=\{stepCampaign\}/.test(ck)
             && /if \(!termsAccepted\(body\)\)/.test(iy) && /recordTermsAcceptance\(supabase, order\.id, req\)/.test(iy),
-            "Ödeme sayfası: zorunlu sözleşme kutusu (havale + kart), kampanya kutusu isteğe bağlı; kart ödemesinde de onay isteniyor ve kaydediliyor", "kutu ya da kart akışı kontrolü eksik");
+            "Ödeme sayfası: zorunlu sözleşme kutusu (havale + kart), kampanya sorusu isteğe bağlı (2026-12-19: adım izin kartı); kart ödemesinde de onay isteniyor ve kaydediliyor", "kutu ya da kart akışı kontrolü eksik");
         }
         const s = await api(`/api/orders/summary?id=${O.guest}`, { method: "GET", headers: H });
         const sj = s.json || {};
