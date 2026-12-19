@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
 import NoResultSearches, { fetchNoResultSearches } from "@/components/admin/NoResultSearches";
 import { sessionSource, isBotSession } from "@/lib/traffic-source";
+import { buildSales, SALE_PAYMENT, type SaleOrder } from "@/lib/order-sales";
 import {
   Activity, Users, ShoppingCart, Ticket, Database, ChevronDown, ChevronRight,
   Globe, Loader2, MousePointerClick, Search, Footprints, Layers, CreditCard, Bot,
@@ -103,6 +104,9 @@ export default function AdminAnalyticsPage() {
   const [showBots, setShowBots] = useState(false);
   const [showStaff, setShowStaff] = useState(false);
   const [noResultSearches, setNoResultSearches] = useState<{ term: string; count: number }[]>([]);
+  // SATIŞ = SİPARİŞ (kullanıcı 2026-12-19): dönemin site siparişleri (src/lib/order-sales.ts) + test / yönetici alıcıları
+  const [saleOrders, setSaleOrders] = useState<SaleOrder[]>([]);
+  const [excludedBuyers, setExcludedBuyers] = useState<Set<string>>(new Set());
   // Dönem + ziyaretçi listesi süzgeci / sayfalama
   const [period, setPeriod] = useState<string>("7");
   const [q, setQ] = useState("");
@@ -147,6 +151,19 @@ export default function AdminAnalyticsPage() {
           setProfiles(map);
         } else setProfiles({});
 
+        // Satışlar siparişlerden (çerezi reddeden müşterinin satışı da) — regresyon test üyesi / yönetici alıcı sayılmaz
+        const ords = await fetchAllRows((from, to) => (supabase as any).from("orders")
+          .select("id, created_at, total_amount, refunded_amount, channel, import_source, status, payment_status, attribution, user_id")
+          .gte("created_at", since.toISOString()).in("payment_status", SALE_PAYMENT).neq("status", "cancelled").order("created_at").range(from, to));
+        const buyers = [...new Set(ords.map((o: any) => o.user_id).filter(Boolean))] as string[];
+        const excl = new Set<string>();
+        for (let i = 0; i < buyers.length; i += 100) {
+          const { data: bp } = await (supabase as any).from("profiles").select("id, email, role").in("id", buyers.slice(i, i + 100));
+          for (const b of bp || []) if (b.role === "admin" || /@yerihisset\.test$/i.test(String(b.email || ""))) excl.add(b.id);
+        }
+        setSaleOrders(ords);
+        setExcludedBuyers(excl);
+
         // Sonuçsuz aramalar (talep sinyali) — botlar ve silinen / talebe eklenen terimler hariç (Excel için)
         setNoResultSearches((await fetchNoResultSearches(days)).map((r) => ({ term: r.term, count: r.cnt })));
       } finally {
@@ -166,6 +183,18 @@ export default function AdminAnalyticsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sessions, showBots, showStaff, eventsBySession, profiles]);
 
+  // Satışlar: her sipariş bir satış; kaynağı satın alma adımının olduğu ziyaret (bot / yönetici ziyareti değilse), yoksa siparişin reklam kaynağı
+  const sales = useMemo(() => {
+    const bought = new Map<string, { source: string; campaign: string | null }>();
+    for (const s of sessions) {
+      if (isBotS(s) || isStaffS(s)) continue;
+      for (const e of eventsBySession[s.session_id] || [])
+        if (e.event_type === "purchase" && typeof e.meta?.order_id === "string") bought.set(e.meta.order_id, { source: sessionSource(s), campaign: s.utm_campaign || null });
+    }
+    return buildSales(saleOrders, (id) => bought.get(id), sessionSource, (o) => excludedBuyers.has(String(o.user_id || "")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saleOrders, excludedBuyers, sessions, eventsBySession, profiles]);
+
   // Özet
   const summary = useMemo(() => {
     let purchases = 0, revenue = 0, addToCart = 0, couponApplies = 0, loggedIn = 0;
@@ -174,13 +203,15 @@ export default function AdminAnalyticsPage() {
       if (s.user_id) loggedIn++;
       consent[s.consent || "none"] = (consent[s.consent || "none"] || 0) + 1;
       for (const e of eventsBySession[s.session_id] || []) {
-        if (e.event_type === "purchase") { purchases++; revenue += Number(e.meta?.value || 0); }
-        else if (e.event_type === "add_to_cart" || e.event_type === "quick_buy") addToCart++;
+        if (e.event_type === "add_to_cart" || e.event_type === "quick_buy") addToCart++;
         else if (e.event_type === "coupon_apply") couponApplies++;
       }
     }
-    return { total: humanSessions.length, loggedIn, purchases, revenue, addToCart, couponApplies, consent };
-  }, [humanSessions, eventsBySession]);
+    purchases = sales.length;
+    revenue = sales.reduce((a, x) => a + x.total, 0);
+    const untracked = sales.filter((x) => !x.tracked).length;
+    return { total: humanSessions.length, loggedIn, purchases, revenue, untracked, addToCart, couponApplies, consent };
+  }, [humanSessions, eventsBySession, sales]);
 
   // Kaynak / kampanya performansı (Instagram sorusunun cevabı)
   const campaigns = useMemo(() => {
@@ -194,11 +225,16 @@ export default function AdminAnalyticsPage() {
       for (const e of eventsBySession[s.session_id] || []) {
         if (e.event_type === "add_to_cart" || e.event_type === "quick_buy") row.addToCart++;
         else if (e.event_type === "coupon_apply") row.coupon++;
-        else if (e.event_type === "purchase") { row.purchases++; row.revenue += Number(e.meta?.value || 0); }
       }
     }
-    return Object.values(map).sort((a: any, b: any) => b.sessions - a.sessions);
-  }, [humanSessions, eventsBySession]);
+    // Satış / ciro siparişlerden (ziyaret kaydı olmayan satış kendi kaynağının satırına; satır yoksa açılır)
+    for (const x of sales) {
+      const camp = x.campaign || "—";
+      const row = (map[x.source + " · " + camp] ??= { src: x.source, camp, sessions: 0, addToCart: 0, coupon: 0, purchases: 0, revenue: 0 });
+      row.purchases++; row.revenue += x.total;
+    }
+    return Object.values(map).sort((a: any, b: any) => b.sessions - a.sessions || b.purchases - a.purchases);
+  }, [humanSessions, eventsBySession, sales]);
 
   // HİKÂYE TESTİ (kullanıcı 2026-12-06): telefonda ilk ziyarette hikâyeyi gören / görmeyen (yazı-tura) iki grubun gezintisi.
   // Grup yalnız çerezi kabul eden ilk ziyaretlerde bilinir (story_ab adımı); iki grupta da aynı koşul → karşılaştırılabilir.
@@ -273,7 +309,8 @@ export default function AdminAnalyticsPage() {
         { Metrik: "Çerez: kabul / kısmi / red / seçim yok", Değer: `${summary.consent.accepted || 0} / ${summary.consent.custom || 0} / ${summary.consent.rejected || 0} / ${summary.consent.none || 0}` },
         { Metrik: "Sepete ekleme", Değer: summary.addToCart },
         { Metrik: "Kupon denemesi", Değer: summary.couponApplies },
-        { Metrik: "Satın alma", Değer: summary.purchases },
+        { Metrik: "Satın alma (siparişlerden)", Değer: summary.purchases },
+        { Metrik: "— ziyaret kaydı olmayan (çerez reddi vb.)", Değer: summary.untracked },
         { Metrik: "Ciro (₺)", Değer: Math.round(summary.revenue * 100) / 100 },
       ], "Özet");
       sheet(campaigns.map((c: any) => ({
@@ -356,6 +393,10 @@ export default function AdminAnalyticsPage() {
           <p className="text-xs text-slate-500 -mt-2">
             Çerez seçimi (bu dönem): kabul <b>{summary.consent.accepted || 0}</b> · kısmi <b>{summary.consent.custom || 0}</b> · red <b>{summary.consent.rejected || 0}</b> · seçim yok <b>{summary.consent.none || 0}</b>
             {" "}— reddedenler ve izin vermeyenler yalnız kimliksiz sayılır (Ayarlar › Çerez Onayı).
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            Satın alma / ciro <b>siparişlerden</b> sayılır (sitemizden, ödemesi alınmış, iptal edilmemiş; tutar − iade). Çerezi reddeden müşterinin gezintisi kaydedilmez ama satışı sayılır
+            {summary.untracked ? <> — bu dönem <b>{summary.untracked}</b> satışın ziyaret kaydı yok; kaynağı siparişin reklam bilgisinden ya da “kaynak bilinmiyor”.</> : "."}
           </p>
 
           {/* DB'de kapladığı yer */}

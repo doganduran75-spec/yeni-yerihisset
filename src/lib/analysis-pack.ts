@@ -22,6 +22,9 @@ export type PackInput = {
   emails: { t: string; kind: string; status: string }[];
   orders: { t: string; number: string | null; channel: string | null; status: string | null; payment: string | null; total: number }[];
   botBlocks: { t: string; endpoint: string }[];
+  /** SATIŞ = SİPARİŞ (kullanıcı 2026-12-19): sitemizden ödenmiş siparişler, kaynağıyla (src/lib/order-sales.ts buildSales).
+   *  Verilmezse (eski çağrı) satış ziyaret yolculuğundaki "satın alma" adımından sayılır. */
+  sales?: { t: string; total: number; source: string; campaign: string | null; tracked: boolean }[];
   /** Kampanya izni (2026-12-12, izin artırma — 10 gün sonra karşılaştırma): şu anki toplam + dönem içi değişiklikler kaynağıyla */
   consent?: { granted: number; members: number; log: { t: string; granted: boolean; source: string }[] };
 };
@@ -91,15 +94,19 @@ export function buildAnalysisPack(d: PackInput): string {
   const buys = (s: PackSession) => s.events.filter((e) => e.type === "purchase");
   const bounce = (s: PackSession) => s.events.filter((e) => e.type === "page_view").length <= 1 && !has(s, CART);
   const restarts = detectRestarts(d.points);
+  // Satış: siparişlerden (çerezi reddedenin satışı da) — yoksa yolculuktaki satın alma adımı
+  const sales = d.sales ?? human.flatMap((s) => buys(s).map((e) => ({ t: e.t, total: Number(e.meta?.value || 0), source: s.source, campaign: s.campaign, tracked: true })));
+  const srcKey = (source: string, campaign: string | null) => `${source}${campaign ? " · " + campaign : ""}`;
 
   const L: string[] = [];
   L.push(`YeriHisset — ANALİZ PAKETİ · son ${d.days} gün (${dhm(d.from)} – ${dhm(d.to)}, saat TR)`);
   L.push("Açıklama: ziyaret = insan oturumu (bot ve yönetici oturumları hariç, ayrıca sayıldı) · işlemci = 15 dk yük ortalaması / 4 çekirdek (1dk = son 1 dakika)");
   L.push("bellek = kullanılan RAM % · site MB = site süreçlerinin toplam belleği (her süreç 1 GB'ı aşarsa kendiliğinden yeniden başlar) · yanıt = ana sayfanın sunucu içinden açılma süresi");
   L.push("e-posta = kuyruktan giden toplu / kampanya / hoş geldin e-postaları (sipariş e-postaları kuyruğa girmez) · tek sayfa = 1 sayfa görüp sepete eklemeden çıkan");
+  L.push("satış / ciro = sitemizden verilmiş, ödemesi alınmış, iptal edilmemiş siparişler (tutar − iade); çerezi reddedenin satışı da sayılır — ziyaret kaydı yoksa kaynak siparişin reklam bilgisinden ya da \"kaynak bilinmiyor\" · sepete / ödemeye geçen yalnız izinli ziyaretlerde görünür");
 
   // ── 1. Günlük özet ──
-  const days = [...new Set([...d.sessions.map((s) => dayKey(s.start)), ...d.points.map((p) => dayKey(p.t))])].sort((a, b) => {
+  const days = [...new Set([...d.sessions.map((s) => dayKey(s.start)), ...d.points.map((p) => dayKey(p.t)), ...(d.sales || []).map((x) => dayKey(x.t))])].sort((a, b) => {
     const [da, ma] = a.split(".").map(Number), [db, mb] = b.split(".").map(Number); return ma - mb || da - db;
   });
   L.push("", "## 1. GÜNLÜK ÖZET", "gün | ziyaret | üye | tek sayfa | sepete ekleyen | ödemeye geçen | satış | ciro | bot oturum | yönetici oturum | e-posta giden | site hatası | form bot engeli | sipariş (site/pazaryeri) | işlemci ort/en | bellek ort/en | yanıt en sn | dağıtım");
@@ -108,9 +115,10 @@ export function buildAnalysisPack(d: PackInput): string {
     const pts = d.points.filter((p) => dayKey(p.t) === day);
     const ords = d.orders.filter((o) => dayKey(o.t) === day);
     const site = ords.filter((o) => (o.channel || "site") === "site").length;
-    const rev = hs.reduce((a, s) => a + buys(s).reduce((x, e) => x + Number(e.meta?.value || 0), 0), 0);
+    const ds = sales.filter((x) => dayKey(x.t) === day);
+    const rev = ds.reduce((a, x) => a + x.total, 0);
     L.push([day, hs.length, hs.filter((s) => s.member).length, hs.filter(bounce).length, hs.filter((s) => has(s, CART)).length,
-      hs.filter((s) => has(s, CHECKOUT)).length, hs.reduce((a, s) => a + buys(s).length, 0), tl(rev),
+      hs.filter((s) => has(s, CHECKOUT)).length, ds.length, tl(rev),
       bots.filter((s) => dayKey(s.start) === day).length, admins.filter((s) => dayKey(s.start) === day).length,
       d.emails.filter((e) => e.status === "sent" && dayKey(e.t) === day).length, d.errors.filter((e) => dayKey(e.t) === day).length,
       d.botBlocks.filter((b) => dayKey(b.t) === day).length, `${site}/${ords.length - site}`,
@@ -124,11 +132,13 @@ export function buildAnalysisPack(d: PackInput): string {
   for (const day of days) {
     const by = new Map<string, PackSession[]>();
     for (const s of human.filter((x) => dayKey(x.start) === day)) {
-      const k = `${s.source}${s.campaign ? " · " + s.campaign : ""}`; (by.get(k) ?? by.set(k, []).get(k)!).push(s);
+      const k = srcKey(s.source, s.campaign); (by.get(k) ?? by.set(k, []).get(k)!).push(s);
     }
+    const daySales = sales.filter((x) => dayKey(x.t) === day);
+    for (const x of daySales) { const k = srcKey(x.source, x.campaign); if (!by.has(k)) by.set(k, []); }
     for (const [k, ss] of [...by.entries()].sort((a, b) => b[1].length - a[1].length)) {
-      L.push([day, k, ss.length, ss.filter(bounce).length, (ss.reduce((a, s) => a + s.events.length, 0) / ss.length).toFixed(1),
-        ss.filter((s) => has(s, CART)).length, ss.reduce((a, s) => a + buys(s).length, 0)].join(" | "));
+      L.push([day, k, ss.length, ss.filter(bounce).length, ss.length ? (ss.reduce((a, s) => a + s.events.length, 0) / ss.length).toFixed(1) : "-",
+        ss.filter((s) => has(s, CART)).length, daySales.filter((x) => srcKey(x.source, x.campaign) === k).length].join(" | "));
     }
   }
 
@@ -137,6 +147,7 @@ export function buildAnalysisPack(d: PackInput): string {
   const hours = new Set<string>();
   for (const s of human) hours.add(hourKey(s.start));
   for (const p of d.points) hours.add(hourKey(p.t));
+  for (const x of sales) hours.add(hourKey(x.t));
   const hourList = [...hours].sort((a, b) => {
     const [da, ha] = a.split(" "), [db, hb] = b.split(" ");
     const [x1, m1] = da.split(".").map(Number), [x2, m2] = db.split(".").map(Number);
@@ -151,7 +162,7 @@ export function buildAnalysisPack(d: PackInput): string {
       ...[...new Set(pts.flatMap((p) => p.issues))].map((i) => `uyarı: ${i.slice(0, 60)}`),
     ];
     L.push([h + ":00", human.filter((s) => hourKey(s.start) === h).length, evs.filter((e) => e.type === "page_view").length,
-      evs.filter((e) => CART.has(e.type)).length, evs.filter((e) => e.type === "purchase").length,
+      evs.filter((e) => CART.has(e.type)).length, sales.filter((x) => hourKey(x.t) === h).length,
       d.emails.filter((e) => e.status === "sent" && hourKey(e.t) === h).length, d.errors.filter((e) => hourKey(e.t) === h).length,
       `${avg(nums(pts.map((p) => p.cpu))) ?? "-"}/${max(nums(pts.map((p) => p.cpu))) ?? "-"} (${max(nums(pts.map((p) => p.cpu1))) ?? "-"})`,
       `${avg(nums(pts.map((p) => p.mem))) ?? "-"}/${max(nums(pts.map((p) => p.mem))) ?? "-"}`,

@@ -1,3 +1,4 @@
+import { buildSales, type SaleOrder } from "@/lib/order-sales";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
       all((f, t) => sb.from("server_health_runs").select("created_at, status, checks").gte("created_at", since).order("created_at").range(f, t)),
       all((f, t) => sb.from("client_errors").select("created_at, kind, path, message").gte("created_at", since).order("created_at", { ascending: false }).range(f, t)),
       all((f, t) => sb.from("email_queue").select("created_at, sent_at, kind, status").gte("created_at", since).order("created_at").range(f, t)),
-      all((f, t) => sb.from("orders").select("created_at, order_number, channel, status, payment_status, total_amount, user_id").gte("created_at", since).order("created_at").range(f, t)),
+      all((f, t) => sb.from("orders").select("id, created_at, order_number, channel, import_source, status, payment_status, total_amount, refunded_amount, attribution, user_id").gte("created_at", since).order("created_at").range(f, t)),
       all((f, t) => sb.from("bot_blocks").select("created_at, endpoint").gte("created_at", since).order("created_at").range(f, t)).catch(() => []),
     ]);
     // Kampanya izni (2026-12-12): toplam izinli / üye + dönemdeki değişiklikler (kaynağıyla)
@@ -74,6 +75,19 @@ export async function GET(req: NextRequest) {
       };
     });
 
+    // Satış = sipariş (src/lib/order-sales.ts): ziyaret kaydında satın alma adımı varsa o ziyaretin kaynağı, yoksa siparişin reklam kaynağı
+    const boughtIn = new Map<string, { source: string; campaign: string | null }>();
+    for (const s of sessions) for (const e of s.events) if (e.type === "purchase" && typeof e.meta?.order_id === "string" && !s.bot && !s.admin) boughtIn.set(e.meta.order_id, { source: s.source, campaign: s.campaign });
+    const adminBuyers = new Set<string>();
+    {
+      const buyerIds = [...new Set(orders.map((o) => o.user_id).filter(Boolean))] as string[];
+      for (let i = 0; i < buyerIds.length; i += 100) {
+        const { data } = await sb.from("profiles").select("id").in("id", buyerIds.slice(i, i + 100)).eq("role", "admin");
+        for (const p of data || []) adminBuyers.add(p.id);
+      }
+    }
+    const sales = buildSales(orders as SaleOrder[], (id) => boughtIn.get(id), sessionSource, (o) => testIds.has(o.user_id) || adminBuyers.has(String(o.user_id || "")));
+
     const text = buildAnalysisPack({
       from: since, to: to.toISOString(), days, sessions,
       points: runs.map(historyPoint),
@@ -81,6 +95,7 @@ export async function GET(req: NextRequest) {
       emails: mails.map((m) => ({ t: m.sent_at || m.created_at, kind: m.kind || "campaign", status: m.status })),
       orders: orders.filter((o) => !testIds.has(o.user_id)).map((o) => ({ t: o.created_at, number: o.order_number, channel: o.channel, status: o.status, payment: o.payment_status, total: Number(o.total_amount || 0) })),
       botBlocks: blocks.map((b) => ({ t: b.created_at, endpoint: b.endpoint })),
+      sales: sales.map(({ t, total, source, campaign, tracked }) => ({ t, total, source, campaign, tracked })),
       consent: { granted: cg.count ?? 0, members: cm.count ?? 0, log: (clog as any[]).map((r) => ({ t: r.created_at, granted: !!r.granted, source: String(r.source || "") })) },
     });
     return new NextResponse(text, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
