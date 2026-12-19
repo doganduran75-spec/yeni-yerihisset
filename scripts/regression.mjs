@@ -885,7 +885,16 @@ async function main() {
   let trNow = "";
   try { trNow = new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
   catch { trNow = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 16).replace("T", " "); }
+  // Hangi kod denendi (kullanıcı 2026-12-19: "bir sonraki deployun sonucunda bu senin anladığın kodu göstersin, böylece arada
+  // birşey kaçırmayayım"): sunucudaki son commit'in kısa kodu + başlığının başı — Claude'un verdiği kodla karşılaştırılır.
+  let codeLine = "";
+  try {
+    const out = execFileSync("git", ["log", "-1", "--format=%h%x09%s"], { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const [hash, subj = ""] = out.split("\t");
+    if (hash) codeLine = `== KOD: ${hash} · ${subj.length > 70 ? subj.slice(0, 70) + "…" : subj} ==`;
+  } catch { codeLine = "== KOD: okunamadı (git yok) =="; }
   console.log(`\n== SONUÇ: ${f.length ? `✗ ${f.length} HATA` : "✓ PASS"}${w.length ? ` · ${w.length} uyarı` : ""} (${results.length} kontrol) · bitiş ${trNow} (TR) ==`);
+  if (codeLine) console.log(codeLine);
   if (f.length) console.log("HATA var → bu çıktıyı Claude'a ilet.");
 
   try {
