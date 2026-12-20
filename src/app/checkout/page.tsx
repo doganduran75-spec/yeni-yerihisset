@@ -66,6 +66,8 @@ const BANK_DECLINE_TEXT: Record<string, string> = {
   G05: "bankan işlemi onaylamadı (taksit seçtiysen kartın Bonus özellikli olmayabilir — tek çekimle tekrar dene)",
 };
 
+const LAST_INST_KEY = "yh:last-inst"; // son Garanti denemesindeki taksit sayısı (sessionStorage)
+
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
@@ -374,6 +376,7 @@ export default function CheckoutPage() {
   }
 
   async function handlePlaceOrder() {
+    const instNow = installments;
     // ── Eksik alan doğrulaması ─────────────────────────────────────────────
     const e: Record<string, boolean> = deliveryErrors();
 
@@ -464,7 +467,7 @@ export default function CheckoutPage() {
           adContext: getAdContext(), // reklam kaynağı + (onay varsa) Meta Conversions API
           marketingConsent: marketingOptIn || undefined,
           termsAccepted: termsOk,
-          installments: cardProvider === "garanti" && installments > 1 ? installments : undefined,
+          installments: cardProvider === "garanti" && instNow > 1 ? instNow : undefined,
         }),
       });
 
@@ -495,6 +498,8 @@ export default function CheckoutPage() {
       // Garanti: bankanın güvenli ortak ödeme sayfasına git (kart bilgisi orada girilir; dönüş /api/checkout/garanti/callback)
       if (data.garantiForm?.action && data.garantiForm?.fields) {
         setPlacing(true);
+        // Taksit seçildi mi: banka reddederse dönüşte "aynı tutarı peşin öde" düğmesi (kullanıcı 2026-12-20)
+        try { sessionStorage.setItem(LAST_INST_KEY, String(cardProvider === "garanti" && instNow > 1 ? instNow : 1)); } catch { /* gizli sekme */ }
         const f = document.createElement("form");
         f.method = "POST";
         f.action = String(data.garantiForm.action);
@@ -657,6 +662,9 @@ export default function CheckoutPage() {
   // bilinen kodlar sabit metne çevrilir, bilinmeyen kodda ek açıklama yok.
   const failNeden = failQ?.get("neden") || "";
   const failReason = BANK_DECLINE_TEXT[failQ?.get("kod") || ""] || "";
+  // Taksitle denenip banka reddettiyse (Bonus olmayan kart olabilir) → tek tıkla aynı tutarı peşin öde (kullanıcı 2026-12-20:
+  // "bu tecrübe hoş değil" — kart numarası bankanın sayfasında girildiği için Bonus'u önceden anlayamıyoruz)
+  const failedInst = (() => { try { return paymentFailed && failNeden === "banka" ? Number(sessionStorage.getItem(LAST_INST_KEY) || 1) : 1; } catch { return 1; } })();
   const failText =
     failNeden === "banka" ? `Ödeme bankan tarafından onaylanmadı${failReason ? ` (${failReason})` : ""}. Kartından para çekilmedi — başka bir kartla tekrar deneyebilir ya da Havale/EFT seçebilirsin.`
     : failNeden === "teknik" ? "Ödeme sırasında teknik bir sorun oluştu. Kartından tutar çekildiyse merak etme: kontrol edip seninle iletişime geçeceğiz. Tekrar denemeden önce birkaç dakika bekle ya da bize yaz."
@@ -817,6 +825,15 @@ export default function CheckoutPage() {
         {paymentFailed && (
           <div className="max-w-6xl mx-auto mb-6 bg-red-600 text-white px-5 py-3 rounded-2xl font-bold text-sm flex items-start gap-2 animate-in fade-in">
             <X size={16} className="shrink-0 mt-0.5" /> {failText}
+          </div>
+        )}
+        {paymentFailed && failedInst > 1 && (
+          <div className="max-w-6xl mx-auto mb-6 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 space-y-3 animate-in fade-in" data-inst-retry>
+            <p className="text-sm font-bold text-slate-800">Kartın {failedInst} taksite uygun olmayabilir (taksit yalnız Bonus özellikli kredi kartlarında). Aynı tutarı peşin ödeyebilirsin.</p>
+            {step === "odeme" && installments === 1 && paymentMethod === "credit_card"
+              ? <p className="text-sm text-slate-700">Peşin seçildi ✓ Sözleşme kutusunu işaretleyip ödemeyi tamamla.</p>
+              : <Button disabled={placing} onClick={() => { setInstallments(1); setPaymentMethod("credit_card"); goToOdeme(); }}
+                  className="h-11 rounded-xl bg-olive-600 hover:bg-olive-700 text-white font-bold">Aynı tutarı peşin öde</Button>}
           </div>
         )}
         {/* grid-cols-1 = minmax(0,1fr) + min-w-0: tek satırlık (truncate) metin sütunu genişletip telefonda sayfayı yana taşırmasın */}

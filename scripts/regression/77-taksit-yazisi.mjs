@@ -26,8 +26,11 @@ export default {
       const g = rd("src/lib/garanti.ts");
       t.add(/type \+ installment \+ c\.storeKey/.test(g) && /txninstallmentcount: installment/.test(g) ? "ok" : "fail", "Taksit sayısı imzada ve formda");
       const ck = rd("src/app/checkout/page.tsx");
-      t.add(/data-installment-pick/.test(ck) && /cardProvider === "garanti" && installments > 1 \? installments : undefined/.test(ck) && /INSTALLMENT_OPTIONS\.map\(\(k\) => \[k, `Bonus kartımla \$\{k\} taksit — vade farksız`/.test(ck) && /"Peşin \(tek çekim\)"/.test(ck) ? "ok" : "fail", "Ödeme adımı: Peşin / Bonus 2 taksit / Bonus 3 taksit (yalnız Garanti)");
+      t.add(/data-installment-pick/.test(ck) && /cardProvider === "garanti" && instNow > 1 \? instNow : undefined/.test(ck) && /INSTALLMENT_OPTIONS\.map\(\(k\) => \[k, `Bonus kartımla \$\{k\} taksit — vade farksız`/.test(ck) && /"Peşin \(tek çekim\)"/.test(ck) ? "ok" : "fail", "Ödeme adımı: Peşin / Bonus 2 taksit / Bonus 3 taksit (yalnız Garanti)");
       t.add(/useState<number>\(1\)/.test(ck) ? "ok" : "fail", "Varsayılan peşin (müşteri Bonus taksiti kendisi seçer)");
+      // Taksit reddedilince (Bonus olmayan kart) → "Aynı tutarı peşin öde" (kullanıcı 2026-12-20: "bu tecrübe hoş değil")
+      t.add(/sessionStorage\.setItem\(LAST_INST_KEY/.test(ck) && /failNeden === "banka" \? Number\(sessionStorage\.getItem\(LAST_INST_KEY/.test(ck) ? "ok" : "fail", "Bankaya giderken taksit sayısı saklanıyor, yalnız banka reddinde okunuyor");
+      t.add(/data-inst-retry/.test(ck) && /setInstallments\(1\); setPaymentMethod\("credit_card"\); goToOdeme\(\)/.test(ck) && /Aynı tutarı peşin öde/.test(ck) ? "ok" : "fail", "Taksit reddinde “Aynı tutarı peşin öde” düğmesi: peşin seçili ödeme adımına götürür");
     });
     await t.part("Bilgilendirme", async () => {
       const sepet = code(rd("src/app/sepet/page.tsx"));
