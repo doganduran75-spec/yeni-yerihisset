@@ -31,6 +31,8 @@ type Review = {
   images: string[];
   is_approved: boolean;
   admin_note: string | null;
+  store_reply: string | null;                   // mağaza yanıtı (MIG 20261231): sitede yorumun altında görünür
+  store_reply_at: string | null;
   created_at: string;
   orders: {
     order_number: number | null;
@@ -75,6 +77,8 @@ export default function AdminReviewsPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [adminNotes, setAdminNotes] = useState<Record<string, string>>({});
+  const [replies, setReplies] = useState<Record<string, string>>({}); // mağaza yanıtı taslakları
+  const [replySaved, setReplySaved] = useState<string | null>(null);
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
   const [adding, setAdding] = useState(false); // "Yorum ekle" (elle, eski yorumlar)
 
@@ -86,7 +90,7 @@ export default function AdminReviewsPage() {
         .select(`
           id, order_id, user_id, author_name, origin, product_id, products (title),
           rating_shipping, rating_quality, rating_communication, rating_overall, answers, source,
-          comment, images, is_approved, admin_note, created_at,
+          comment, images, is_approved, admin_note, store_reply, store_reply_at, created_at,
           orders (order_number),
           profiles (first_name, last_name, email)
         `)
@@ -141,6 +145,22 @@ export default function AdminReviewsPage() {
       .from("order_reviews")
       .update({ admin_note: note || null, updated_at: new Date().toISOString() })
       .eq("id", id);
+  }
+
+  // Mağaza yanıtı (kullanıcı 2026-12-20: "mağaza yorumu ekle"): onaylı yorumla birlikte sitede yorumun altında görünür
+  async function saveReply(id: string) {
+    const r = reviews.find((x) => x.id === id);
+    const text = (replies[id] ?? r?.store_reply ?? "").trim().slice(0, 1500);
+    if ((r?.store_reply || "") === text) return;
+    const at = text ? new Date().toISOString() : null;
+    const { error } = await (supabase as any)
+      .from("order_reviews")
+      .update({ store_reply: text || null, store_reply_at: at, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) { alert("Yanıt kaydedilemedi: " + error.message); return; }
+    setReviews((prev) => prev.map((x) => (x.id === id ? { ...x, store_reply: text || null, store_reply_at: at } : x)));
+    setReplySaved(id);
+    setTimeout(() => setReplySaved((v) => (v === id ? null : v)), 2500);
   }
 
   const pendingCount = reviews.filter((r) => !r.is_approved && !r.admin_note).length;
@@ -329,6 +349,23 @@ export default function AdminReviewsPage() {
                         <span className="font-medium text-slate-500">Email:</span> {review.profiles?.email ?? "—"}
                       </div>
                     )}
+
+                    {/* Mağaza yanıtı */}
+                    <div className="space-y-2">
+                      <label className="text-xs font-semibold text-slate-500">
+                        Mağaza yanıtı <span className="font-normal text-slate-400">— sitede yorumun altında görünür (yerihisset + dodura.com)</span>
+                        {replySaved === review.id && <span className="ml-2 font-normal text-green-600">Kaydedildi</span>}
+                      </label>
+                      <textarea
+                        rows={3}
+                        maxLength={1500}
+                        placeholder="Ör. Geri bildiriminiz için teşekkürler… (boş bırakılırsa yanıt görünmez)"
+                        value={replies[review.id] ?? (review.store_reply || "")}
+                        onChange={(e) => setReplies((prev) => ({ ...prev, [review.id]: e.target.value }))}
+                        onBlur={() => saveReply(review.id)}
+                        className="w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-olive-400 resize-y bg-white"
+                      />
+                    </div>
 
                     {/* Admin notu */}
                     <div className="space-y-2">

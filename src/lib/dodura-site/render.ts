@@ -228,6 +228,7 @@ function reviewsSection(m: DoduraModel, lang: Lang): string {
     <p class="rcolor">${esc(t.color)}: ${esc(lang === "en" ? r.colorEn : r.colorTr)}</p>
     ${r.comment ? `<p class="rtext">${esc(r.comment)}</p>` : ""}
     ${r.images.length ? `<div class="rimgs">${r.images.slice(0, 4).map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener">${img(src, "", "88px", { max: 256 })}</a>`).join("")}</div>` : ""}
+    ${r.reply ? `<div class="rreply"><b>${esc(t.replyTitle)}</b><p>${esc(r.reply)}</p></div>` : ""}
     ${badge ? `<p class="rbadge">${icon("check")} ${esc(badge)}</p>` : ""}
   </article>`;
   };
@@ -649,6 +650,7 @@ a{color:inherit}img{max-width:100%;display:block}
 .rtext{margin:6px 0 0;font-size:15.5px;line-height:1.55;white-space:pre-line}
 .rimgs{display:flex;gap:8px;margin-top:6px}.rimgs img{width:72px;height:72px;object-fit:cover;border-radius:10px;background:#efe7db}
 .rbadge{margin:auto 0 0;padding-top:10px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--olive)}.rbadge .ic{width:16px;height:16px}
+.rreply{margin-top:8px;padding:10px 12px;border-left:3px solid var(--olive);background:rgba(90,99,60,.07);border-radius:0 10px 10px 0}.rreply b{display:block;font-size:12.5px;color:var(--olive);margin-bottom:3px}.rreply p{margin:0;font-size:14.5px;line-height:1.5;white-space:pre-line}
 /* Nereden alınır */
 .where{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}.where .ty{margin-top:8px}
 .where-sub{margin:0;text-align:center;font-size:13px;color:var(--mut)}

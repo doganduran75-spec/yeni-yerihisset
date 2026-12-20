@@ -77,6 +77,13 @@ export default {
         const r = await D(`/model/${k}`);
         t.add(r.status === 200 && /id="yorumlar"/.test(r.text) && /class="rsum"/.test(r.text) && /"aggregateRating"/.test(r.text) ? "ok" : "fail", `Onaylı yorumlar /model/${k} sayfasında (bölüm + yıldız özeti + Google puanı)`, `HTTP ${r.status}`);
       }
+      // Mağaza yanıtı (kullanıcı 2026-12-20: "mağaza yorumu ekle"): yerihisset ürün sayfası + dodura.com gösterir; üye yazamaz
+      const rv = rd("src/components/products/ProductReviews.tsx"), rdr = rd("src/lib/dodura-site/render.ts");
+      t.add(/store_reply/.test(rv) && /review\.reply/.test(rv) && /class="rreply"/.test(rdr) ? "ok" : "fail", "Mağaza yanıtı yorumun altında (yerihisset + dodura.com)");
+      try {
+        const n = Number(t.one(`select count(*) from pg_policies where tablename = 'order_reviews' and policyname = 'user_insert_own_review' and with_check ilike '%store_reply IS NULL%'`));
+        t.add(n === 1 ? "ok" : "fail", "Üye kendi yorumuna mağaza yanıtı yazamaz (ekleme kuralı)", `kural ${n}`);
+      } catch { /* yerelde veritabanı yok */ }
       const p = await D("/satis-ortakligi");
       t.add(p.status === 200 && /id="pform"/.test(p.text) && /name="website_url"/.test(p.text) && /fetch\('\/pow'/.test(p.text) ? "ok" : "fail", "Satış ortaklığı formu (bal küpü + görünmez doğrulama)");
       const robots = await D("/robots.txt");

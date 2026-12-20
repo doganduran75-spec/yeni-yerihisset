@@ -4,6 +4,9 @@
 -- ("Trendyol müşterisi" etiketi). ONAYSIZ eklenir (is_approved = false) → Panel › Yorumlar'da kontrol edip onayla.
 -- Düzeltme: Hülya T. yorumunda "dobura" → "dodura" (kullanıcı isteği; başka değişiklik yok).
 -- Yalnız yıldız verilen (yorumsuz) Trendyol değerlendirmeleri alınmadı (puanları görünmüyor).
+-- Ek (kullanıcı 2026-12-20: "kahve ekle, mağaza yorumu ekle … beyazı yayınlama"): Koyu Kahve-Natürel ayakkabı 4★ yorumu +
+-- TASLAK mağaza yanıtı (panelde değiştirilebilir). Beyaz-Beyaz 2★ yorum (Haziran 2025) bilerek alınmadı.
+-- ÖNCE migration 20261231000001_review_store_reply.sql çalışmış olmalı (store_reply kolonu).
 -- Tekrar çalıştırmak güvenli: aynı ürün + ad + metin varsa eklemez.
 -- Çalıştırma (sunucu): docker exec -i supabase-db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/trendyol-yorumlari-2026-12-20.sql
 
@@ -17,7 +20,9 @@ WITH src(slug, author, rating, comment, day) AS (VALUES
   ('dodura-barefoot-ayakkabi-premium-deri-siyah-siyah', 'F** Ç**', 5,
    'çok güzel bir ayakkabı, yumuşacık bir derisi var, ben çok beğendim', '2026-01-05'),
   ('dodura-barefoot-babet-premium-deri-koyu-yesil-krep', 'Z** ş**', 5,
-   'ayakkabı cok rahat ve hafif .derisi yumuşak .tam numaranizi alabilirsiniz', '2026-08-19')
+   'ayakkabı cok rahat ve hafif .derisi yumuşak .tam numaranizi alabilirsiniz', '2026-08-19'),
+  ('dodura-barefoot-ayakkabi-premium-deri-koyu-kahve-naturel', 'A** S** A**', 4,
+   'Aynı model yeşil daha önce almıştım, kendi değiştirdiğim daha kalın taban ile çok memnun olduğum için kahverengi almak istedim ancak gelen ayakkabıda renk, görseldekinden çok açık. Koyu değil bayağı açık kahverengi.', '2026-11-18')
 ), ins AS (
   INSERT INTO public.order_reviews (product_id, author_name, origin, rating_overall, comment, images, created_at, is_approved, source)
   SELECT p.id, s.author, 'trendyol', s.rating, s.comment, '{}', (s.day || ' 12:00:00+03')::timestamptz, false, 'manual'
@@ -31,3 +36,11 @@ WITH src(slug, author, rating, comment, day) AS (VALUES
 SELECT (SELECT count(*) FROM ins) AS eklenen,
        (SELECT count(*) FROM src) AS gelen,
        (SELECT string_agg(s.slug, ', ') FROM src s WHERE NOT EXISTS (SELECT 1 FROM public.products p WHERE p.slug = s.slug)) AS bulunamayan_urun;
+
+-- Mağaza yanıtı (taslak; yalnız boşsa yazılır — panelde değiştirdiysen ezilmez)
+UPDATE public.order_reviews r
+SET store_reply = 'Dodura''yı ikinci kez tercih ettiğiniz için çok teşekkür ederiz; yeşil modelden memnun kalmanıza da çok sevindik. Renkle ilgili geri bildiriminiz bizim için değerli: fotoğraflardaki tonun gerçek renge daha yakın görünmesi için çalışıyoruz. Bir sorunuz olursa bize her zaman yazabilirsiniz.',
+    store_reply_at = now()
+FROM public.products p
+WHERE p.id = r.product_id AND p.slug = 'dodura-barefoot-ayakkabi-premium-deri-koyu-kahve-naturel'
+  AND r.author_name = 'A** S** A**' AND r.origin = 'trendyol' AND r.store_reply IS NULL;

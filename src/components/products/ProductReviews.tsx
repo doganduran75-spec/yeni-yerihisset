@@ -15,6 +15,7 @@ interface Review {
   comment: string;
   created_at: string;
   images: string[];
+  reply: string;    // mağaza yanıtı (MIG 20261231; boşsa yok)
 }
 
 export default function ProductReviews({ productId, categoryId }: { productId: string; categoryId?: string | null }) {
@@ -41,7 +42,7 @@ export default function ProductReviews({ productId, categoryId }: { productId: s
     let query = (supabase as any)
       .from("order_reviews")
       .select(
-        "id, user_id, author_name, origin, comment, rating_overall, rating_shipping, rating_quality, rating_communication, images, created_at, products!inner(category_id)"
+        "id, user_id, author_name, origin, comment, store_reply, rating_overall, rating_shipping, rating_quality, rating_communication, images, created_at, products!inner(category_id)"
       )
       .eq("is_approved", true)
       .order("created_at", { ascending: false });
@@ -73,6 +74,7 @@ export default function ProductReviews({ productId, categoryId }: { productId: s
         comment: r.comment || "",
         created_at: r.created_at || new Date().toISOString(),
         images: Array.isArray(r.images) ? r.images : [],
+        reply: (r.store_reply || "").trim(),
       };
     });
 
@@ -172,6 +174,13 @@ export default function ProductReviews({ productId, categoryId }: { productId: s
                         className="w-20 h-20 object-cover rounded-xl border border-slate-100"
                       />
                     ))}
+                  </div>
+                )}
+
+                {review.reply && (
+                  <div className="ml-3 border-l-2 border-olive-300 bg-olive-50/60 rounded-r-xl px-4 py-3">
+                    <p className="text-xs font-semibold text-olive-800 mb-1">YeriHisset yanıtı</p>
+                    <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">{review.reply}</p>
                   </div>
                 )}
               </div>

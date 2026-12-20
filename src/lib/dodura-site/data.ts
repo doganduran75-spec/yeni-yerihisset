@@ -21,7 +21,7 @@ export type DoduraColor = {
 };
 // Fiyat kuralı (kullanıcı 2026-12-20): dodura.com marka sayfası; yerihisset'in indirimli fiyatını değil tavsiye edilen satış
 // fiyatını gösterir (Trendyol ile aynı, bayiyi korur). İngilizce sayfada fiyat YOK (yurt dışı fiyatı henüz belli değil).
-export type DoduraReview = { name: string; origin: string | null; rating: number; comment: string; date: string; images: string[]; colorTr: string; colorEn: string };
+export type DoduraReview = { name: string; origin: string | null; rating: number; comment: string; reply: string; date: string; images: string[]; colorTr: string; colorEn: string };
 export type DoduraModel = { key: ModelKey; colors: DoduraColor[]; cover: string | null; msrp: number; inStock: boolean; sizes: string[]; reviews: DoduraReview[] };
 export type DoduraData = { intro: string; models: DoduraModel[]; sizeChart: SizeChart | null };
 
@@ -89,7 +89,7 @@ async function attachReviews(sb: any, models: DoduraModel[]) {
   const ids = models.flatMap((m) => m.colors.map((c) => c.id));
   if (!ids.length) return;
   const { data, error } = await sb.from("order_reviews")
-    .select("product_id, user_id, author_name, origin, comment, rating_overall, rating_shipping, rating_quality, rating_communication, images, created_at")
+    .select("product_id, user_id, author_name, origin, comment, store_reply, rating_overall, rating_shipping, rating_quality, rating_communication, images, created_at")
     .eq("is_approved", true).in("product_id", ids).order("created_at", { ascending: false });
   if (error || !data?.length) return;
   const userIds = [...new Set((data as any[]).map((r) => r.user_id).filter(Boolean))];
@@ -108,6 +108,7 @@ async function attachReviews(sb: any, models: DoduraModel[]) {
         origin: r.origin ? String(r.origin) : null,
         rating: Math.max(1, Math.min(5, rating)),
         comment: String(r.comment || "").trim(),
+        reply: String(r.store_reply || "").trim(), // mağaza yanıtı (MIG 20261231)
         date: String(r.created_at || ""),
         images: Array.isArray(r.images) ? r.images.filter(Boolean) : [],
         colorTr: byId.get(String(r.product_id))!.colorTr,
