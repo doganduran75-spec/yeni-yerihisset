@@ -17,13 +17,24 @@ const STALE_RE = /Failed to load chunk|ChunkLoadError|Loading chunk [\w-]+ faile
 export function isStaleBuildError(error: { message?: string; name?: string } | null | undefined): boolean {
   return STALE_RE.test(`${error?.name || ""} ${error?.message || ""}`);
 }
+// Son yenileme zamanı: sessionStorage; kapalıysa (bazı uygulama içi tarayıcılar / gizli mod hata fırlatır) window.name —
+// eskiden sessionStorage hata verince hiç yenilenmeden çökme ekranı çıkıyordu.
+const KEY = "yh-stale-reload";
+function lastReload(): number {
+  try { return Number(sessionStorage.getItem(KEY) || 0); } catch { /* kapalı */ }
+  const m = /(?:^|;)yh-stale=(\d+)/.exec(window.name || "");
+  return m ? Number(m[1]) : 0;
+}
+function markReload() {
+  const now = String(Date.now());
+  try { sessionStorage.setItem(KEY, now); return; } catch { /* kapalı */ }
+  try { window.name = `${(window.name || "").replace(/(?:^|;)yh-stale=\d+/, "")};yh-stale=${now}`; } catch { /* yok */ }
+}
 export function reloadIfStaleBuild(error: { message?: string; name?: string } | null | undefined): boolean {
   try {
     if (!isStaleBuildError(error)) return false;
-    const KEY = "yh-stale-reload";
-    const last = Number(sessionStorage.getItem(KEY) || 0);
-    if (Date.now() - last < 60_000) return false; // az önce yenilendi → döngü olmasın, çökme olarak kaydet
-    sessionStorage.setItem(KEY, String(Date.now()));
+    if (Date.now() - lastReload() < 60_000) return false; // az önce yenilendi → döngü olmasın, çökme olarak kaydet
+    markReload();
     window.location.reload();
     return true;
   } catch { return false; }
@@ -31,7 +42,10 @@ export function reloadIfStaleBuild(error: { message?: string; name?: string } | 
 
 export function reportCrash(error: { message?: string; digest?: string } | null | undefined, where: "page" | "root") {
   try {
-    const msg = `${where === "root" ? "Site tamamen çöktü" : "Sayfa çöktü"}: ${String(error?.message || "bilinmeyen hata").replace(/\s+/g, " ").slice(0, 200)}${error?.digest ? ` (iz ${error.digest})` : ""}`;
+    // Parça (chunk) yenilemeye rağmen inmediyse kod hatası değil, çoğunlukla müşterinin bağlantısı (2026-12-19 23:03
+    // attipas-marine: dosya sunucuda vardı) → panoda ayrı adla, gerçek çökmelerle karışmasın
+    const head = isStaleBuildError(error as any) ? "Sayfa yüklenemedi (bağlantı / eski sürüm)" : where === "root" ? "Site tamamen çöktü" : "Sayfa çöktü";
+    const msg = `${head}: ${String(error?.message || "bilinmeyen hata").replace(/\s+/g, " ").slice(0, 200)}${error?.digest ? ` (iz ${error.digest})` : ""}`;
     if (sent.has(msg)) return;
     sent.add(msg);
     void fetch("/api/client-error", {

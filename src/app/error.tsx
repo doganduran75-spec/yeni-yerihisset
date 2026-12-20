@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { RefreshCw, Home, WifiOff, AlertTriangle } from "lucide-react";
-import { reportCrash, reloadIfStaleBuild } from "@/lib/report-crash";
+import { reportCrash, reloadIfStaleBuild, isStaleBuildError } from "@/lib/report-crash";
 
 export default function Error({
   error,
@@ -23,13 +23,17 @@ export default function Error({
 
   // Supabase/ağ kaynaklı "Failed to fetch" hatalarını ayrı ele al
   const msg = (error?.message || "").toLowerCase();
+  // Parça inmedi (yenilemeye rağmen): bağlantı sorunu gibi anlat; "Tekrar dene" sayfayı baştan yükler (yeniden çizmek
+  // aynı eksik parçayı tekrar ister, işe yaramıyordu)
+  const isStale = isStaleBuildError(error);
   const isConnectionError =
+    isStale ||
     msg.includes("fetch") ||
     msg.includes("network") ||
     msg.includes("timeout") ||
     msg.includes("supabase");
 
-  const retry = () => (unstable_retry ?? reset)?.();
+  const retry = () => (isStale ? window.location.reload() : (unstable_retry ?? reset)?.());
 
   return (
     <main className="min-h-screen flex flex-col items-center justify-center gap-6 px-6 text-center bg-background">
@@ -47,7 +51,9 @@ export default function Error({
 
       <p className="text-muted-foreground max-w-md">
         {isConnectionError
-          ? "Sunucuya şu an ulaşılamıyor. Bu genellikle geçicidir — birkaç saniye sonra tekrar deneyin."
+          ? isStale
+            ? "Sayfa tam yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin."
+            : "Sunucuya şu an ulaşılamıyor. Bu genellikle geçicidir — birkaç saniye sonra tekrar deneyin."
           : "Beklenmeyen bir hata oluştu. Tekrar deneyebilir veya ana sayfaya dönebilirsiniz."}
       </p>
 

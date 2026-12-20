@@ -1,7 +1,7 @@
 "use client"; // Hata sınırları Client Component olmalı
 
 import { useEffect } from "react";
-import { reportCrash, reloadIfStaleBuild } from "@/lib/report-crash";
+import { reportCrash, reloadIfStaleBuild, isStaleBuildError } from "@/lib/report-crash";
 
 /**
  * Kök layout dahil her şey çökerse bu sayfa devreye girer.
@@ -17,7 +17,8 @@ export default function GlobalError({
   unstable_retry?: () => void;
   reset?: () => void;
 }) {
-  const retry = () => (unstable_retry ?? reset)?.();
+  const isStale = isStaleBuildError(error); // parça inmedi → baştan yükle (yeniden çizmek işe yaramaz)
+  const retry = () => (isStale ? window.location.reload() : (unstable_retry ?? reset)?.());
   useEffect(() => { if (!reloadIfStaleBuild(error)) reportCrash(error, "root"); }, [error]); // eski sekme → yenile; değilse pano + Telegram "Site hatası"
 
   return (

@@ -40,6 +40,11 @@ export default {
       const rc = rd("src/lib/report-crash.ts"), re = /const STALE_RE = (\/.*\/i);/.exec(rc);
       let stale = false; try { const R = eval(re[1]); stale = R.test("(0 , G.needsSizeUp) is not a function") && !R.test("x.map is not a function"); } catch { /* */ }
       t.add(stale ? "ok" : "fail", "Eski / yeni sürüm parçası karışımı (\"(0, X.y) is not a function\") sayfayı bir kez yeniler, çökme sayılmaz");
+      // 2026-12-19 23:03 attipas-marine "Failed to load chunk" (dosya sunucuda vardı, müşterinin bağlantısı): sessionStorage kapalıyken
+      // de bir kez yenilenir; yenilemeye rağmen inmezse ekranda "Tekrar dene" sayfayı baştan yükler, panoda ayrı adla görünür
+      const er = rd("src/app/error.tsx"), ge = rd("src/app/global-error.tsx");
+      t.add(/window\.name/.test(rc) && /Sayfa yüklenemedi \(bağlantı/.test(rc) && /isStale \? window\.location\.reload\(\)/.test(er) && /isStale \? window\.location\.reload\(\)/.test(ge) ? "ok" : "fail",
+        "Parça inmedi: depolama kapalıyken de bir kez yenilenir, \"Tekrar dene\" sayfayı baştan yükler, panoda \"Sayfa yüklenemedi\"");
     });
   },
 };
