@@ -5,7 +5,10 @@
 import { safeHtml, isPlainText, plainToHtml } from "../safe-html";
 import { rowMatches, sortedRows, type SizeChart } from "../size-chart";
 import type { DoduraColor, DoduraData, DoduraModel, ModelKey } from "./data";
-import { MODEL_SLUG, MODEL_TEXT, PATHS, POINTS, SPECS, T, type Lang, type Texts } from "./i18n";
+import { MODEL_SLUG, MODEL_TEXT, PATHS, POINTS, SPECS, T, TRENDYOL_URL, type Lang, type Texts } from "./i18n";
+
+// Fiyat yalnız Türkçede (kullanıcı 2026-12-20: İngilizcede ne fiyat yazılacağı belli değil → fiyat yok)
+const showPrice = (lang: Lang) => lang === "tr";
 
 export const DODURA_URL = (process.env.DODURA_SITE_URL || "https://dodura.com").replace(/\/$/, "");
 export const SHOP_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://yerihisset.com").replace(/\/$/, "");
@@ -163,7 +166,7 @@ function modelCard(m: DoduraModel, lang: Lang, eager = false): string {
   <div class="mcard-img">${img(m.cover, `Dodura ${mt.name}`, "(max-width: 720px) 100vw, 33vw", { max: 828, eager })}</div>
   <div class="mcard-body">
     <p class="mcard-name">${esc(mt.name)}</p>
-    <p class="mcard-meta">${esc(t.colors(m.colors.length))}${m.price > 0 ? ` · ${esc(t.from(money(m.price, lang)))}` : ""}</p>
+    <p class="mcard-meta">${esc(t.colors(m.colors.length))}${showPrice(lang) && m.msrp > 0 ? ` · ${esc(t.from(money(m.msrp, lang)))}` : ""}</p>
     <div class="mcard-dots" aria-hidden="true">${dots}${m.colors.length > 6 ? `<span>+${m.colors.length - 6}</span>` : ""}</div>
     <span class="mcard-go">${icon("arrow")}</span>
   </div>
@@ -191,6 +194,31 @@ const orgJson = (company: Company) => ({
   brand: { "@type": "Brand", name: "Dodura" },
   parentOrganization: { "@type": "Organization", name: "YeriHisset", url: SHOP_URL, legalName: company.title },
 });
+
+// "Nereden alınır?" — yerihisset (resmî satış noktası, numara seçili açılır) + Trendyol (marka sayfası / arama) + rozet
+const tyLogo = icon("store"); // Trendyol logosu kullanılmaz (marka taklidi olmasın) — nötr mağaza simgesi
+const trendyolBtn = (lang: Lang) => {
+  const t = T[lang];
+  return `<a class="btn btn-ghost btn-full ty" href="${esc(TRENDYOL_URL)}" target="_blank" rel="noopener">${tyLogo} ${esc(t.tyBtn)}</a>
+    <p class="where-sub">${esc(t.tySub)}</p>`;
+};
+function whereSection(lang: Lang): string {
+  const t = T[lang];
+  return `<section class="sec sec-where"><div class="wrap">
+  <h2 class="h2">${esc(t.whereTitle)}</h2>
+  <p class="sub">${esc(t.whereHomeSub)}</p>
+  <div class="where-grid">
+    <a class="wcard wcard-main" href="${esc(storeBuy("nereden-alinir", lang))}">
+      <span class="badge">${icon("check")} ${esc(t.badgeYh)}</span>
+      <b>yerihisset.com</b><span>${esc(t.yhCard)}</span><i>${icon("arrow")}</i>
+    </a>
+    <a class="wcard" href="${esc(TRENDYOL_URL)}" target="_blank" rel="noopener">
+      <span class="badge badge-ty">${tyLogo} ${esc(t.badgeTy)}</span>
+      <b>Trendyol</b><span>${esc(t.tyCard)}</span><i>${icon("arrow")}</i>
+    </a>
+  </div>
+</div></section>`;
+}
 
 // ── Sayfalar ──
 export function homePage(d: DoduraData, company: Company, lang: Lang): string {
@@ -222,6 +250,8 @@ export function homePage(d: DoduraData, company: Company, lang: Lang): string {
     <div class="mgrid">${d.models.map((m) => modelCard(m, lang)).join("")}</div>
   </div>
 </section>
+
+${whereSection(lang)}
 
 <section class="sec sec-alt">
   <div class="wrap">
@@ -268,9 +298,15 @@ function colorDetail(c: DoduraColor, chart: SizeChart | null, lang: Lang, select
   }).join("");
   return `<div class="pd-detail" data-c="${esc(c.slug)}"${selected ? "" : " hidden"}>
   <p class="lbl">${esc(t.color)}: <b>${esc(label)}</b>${c.inStock ? "" : ` <em class="out">${esc(t.allSoldOut)}</em>`}</p>
-  ${c.price > 0 ? `<p class="price">${c.compareAt ? `<s>${money(c.compareAt, lang)}</s>` : ""}<b>${money(c.price, lang)}</b><small>${esc(t.priceNote)}</small></p>` : ""}
+  ${showPrice(lang) && c.msrp > 0 ? `<p class="price"><b>${money(c.msrp, lang)}</b><small>${esc(t.priceNote)}</small></p>` : ""}
+  <ul class="badges"><li>${icon("check")} ${esc(t.badgeYh)}</li><li>${tyLogo} ${esc(t.badgeTy)}</li></ul>
   ${c.variants.length ? `<p class="lbl lbl-s">${esc(t.sizes)}${chart ? ` <small>${esc(t.footCm)}</small>` : ""}</p><div class="pd-sizes" role="group" aria-label="${esc(t.pickSize)}">${chips}</div>` : ""}
-  <a class="btn btn-buy btn-lg btn-full buy" href="${esc(base)}" data-t0="${esc(c.inStock ? t.buyBtn : t.seeBtn)}" data-t1="${esc(t.buyBtnSize)}">${icon("bag")} <span>${esc(c.inStock ? t.buyBtn : t.seeBtn)}</span></a>
+  <p class="lbl">${esc(t.whereTitle)}</p>
+  <div class="where">
+    <a class="btn btn-buy btn-lg btn-full buy" href="${esc(base)}" data-t0="${esc(c.inStock ? t.buyBtn : t.seeBtn)}" data-t1="${esc(t.buyBtnSize)}">${icon("bag")} <span>${esc(c.inStock ? t.buyBtn : t.seeBtn)}</span></a>
+    <p class="where-sub">${esc(t.yhSub)}</p>
+    ${trendyolBtn(lang)}
+  </div>
 </div>`;
 }
 
@@ -552,6 +588,17 @@ a{color:inherit}img{max-width:100%;display:block}
 /* Zengin metin */
 .rich{font-size:17px}.rich p{margin:0 0 14px}.rich h2{font-size:24px;margin:28px 0 10px}.rich ul,.rich ol{padding-left:22px}.rich a{color:var(--tan-d);font-weight:600}
 .noimg{background:#efe7db;width:100%;height:100%}
+/* Nereden alınır */
+.where{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}.where .ty{margin-top:8px}
+.where-sub{margin:0;text-align:center;font-size:13px;color:var(--mut)}
+.badges{list-style:none;margin:0 0 18px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.badges li{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 11px 5px 7px}.badges .ic{width:18px;height:18px;color:var(--olive)}
+.where-grid{display:grid;gap:16px}@media(min-width:720px){.where-grid{grid-template-columns:1fr 1fr;gap:20px}}
+.wcard{position:relative;display:flex;flex-direction:column;gap:6px;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 64px 22px 22px;transition:border-color .2s,box-shadow .2s}
+.wcard:hover{border-color:var(--ink);box-shadow:var(--shadow)}.wcard b{font-family:Epilogue,sans-serif;font-size:24px;letter-spacing:-.02em}.wcard>span:not(.badge){color:var(--mut);font-size:15px}
+.wcard i{position:absolute;right:20px;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;color:var(--tan)}
+.wcard-main{border-color:var(--tan)}.wcard-main i{background:var(--tan);color:#fff}
+.badge{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--olive);background:var(--bg);border-radius:999px;padding:4px 10px 4px 6px}.badge .ic{width:16px;height:16px}.badge-ty{color:var(--tan-d)}
 /* Alt bilgi */
 .foot{background:#17130f;color:#d9cfc3;padding:46px 0 24px}
 .foot .logo{color:#f3ebe0}

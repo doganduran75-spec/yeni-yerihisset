@@ -15,9 +15,12 @@ export type DoduraColor = {
   variants: DoduraVariant[];
   price: number;
   compareAt: number | null;
+  msrp: number;        // tavsiye edilen satış fiyatı = yerihisset "Site PSF" (üstü çizili fiyat); yoksa satış fiyatı
   inStock: boolean;
 };
-export type DoduraModel = { key: ModelKey; colors: DoduraColor[]; cover: string | null; price: number; inStock: boolean; sizes: string[] };
+// Fiyat kuralı (kullanıcı 2026-12-20): dodura.com marka sayfası; yerihisset'in indirimli fiyatını değil tavsiye edilen satış
+// fiyatını gösterir (Trendyol ile aynı, bayiyi korur). İngilizce sayfada fiyat YOK (yurt dışı fiyatı henüz belli değil).
+export type DoduraModel = { key: ModelKey; colors: DoduraColor[]; cover: string | null; msrp: number; inStock: boolean; sizes: string[] };
 export type DoduraData = { intro: string; models: DoduraModel[]; sizeChart: SizeChart | null };
 
 export const MODEL_ORDER: ModelKey[] = ["ayakkabi", "bot", "babet"];
@@ -73,7 +76,8 @@ function toColor(p: any): DoduraColor {
   const compareAt = cheapest?.compareAt && cheapest.compareAt > price ? cheapest.compareAt : null;
   const images = (Array.isArray(p.images) && p.images.length ? p.images : p.image_url ? [p.image_url] : []).filter(Boolean);
   const inStock = variants.length ? variants.some((v) => v.stock > 0 && v.price > 0) : num(p.stock) > 0;
-  return { slug: p.slug, colorTr: tr, colorEn: en, images, variants, price, compareAt, inStock };
+  const msrp = Math.max(0, ...variants.map((v) => Math.max(v.compareAt || 0, v.price)), priced.length ? 0 : price);
+  return { slug: p.slug, colorTr: tr, colorEn: en, images, variants, price, compareAt, msrp, inStock };
 }
 
 let cache: { at: number; data: DoduraData } | null = null;
@@ -106,9 +110,9 @@ export async function getDoduraData(): Promise<DoduraData> {
   }
   const models: DoduraModel[] = MODEL_ORDER.filter((k) => byModel.has(k)).map((key) => {
     const colors = [...byModel.get(key)!].sort((a, b) => Number(b.inStock) - Number(a.inStock)); // stoktaki renk önce
-    const prices = colors.map((c) => c.price).filter((x) => x > 0);
+    const prices = colors.map((c) => c.msrp).filter((x) => x > 0);
     const sizes = [...new Set(colors.flatMap((c) => c.variants.map((v) => v.size)))].sort((a, b) => sizeKey(a) - sizeKey(b));
-    return { key, colors, cover: colors[0]?.images[0] ?? null, price: prices.length ? Math.min(...prices) : 0, inStock: colors.some((c) => c.inStock), sizes };
+    return { key, colors, cover: colors[0]?.images[0] ?? null, msrp: prices.length ? Math.min(...prices) : 0, inStock: colors.some((c) => c.inStock), sizes };
   });
 
   const data: DoduraData = {

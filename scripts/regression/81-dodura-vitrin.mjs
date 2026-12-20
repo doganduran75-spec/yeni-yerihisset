@@ -58,6 +58,11 @@ export default {
         const sizes = /class="pd-sizes"[\s\S]*?data-v="[0-9a-f-]{36}"/.test(m.text);
         t.add(m.status === 200 && sw && buy && sizes ? "ok" : (m.status === 404 ? "warn" : "fail"), `Model /model/${k}: renkler + numaralar + Satın al (yerihisset ürün sayfası)`, m.status === 200 ? "" : `HTTP ${m.status}`);
       }
+      // Fiyat kuralı (kullanıcı 2026-12-20): marka sayfası yerihisset'in indirimli fiyatını değil tavsiye edilen satış fiyatını
+      // gösterir; "Nereden alınır?" → yerihisset (numara seçili) + Trendyol + rozet
+      const bot = await D("/model/bot");
+      t.add(/Tavsiye edilen satış fiyatı/.test(bot.text) && !/<s>[^<]*₺<\/s>/.test(bot.text) && !/yerihisset\.com fiyatı/.test(bot.text) ? "ok" : "fail", "Model sayfası tavsiye edilen satış fiyatını gösterir (indirimli yerihisset fiyatı yok)");
+      t.add(/Nereden alınır\?/.test(bot.text) && /class="btn btn-ghost btn-full ty" href="https:\/\/www\.trendyol\.com\//.test(bot.text) && /Trendyol(&#39;|')da da satıyoruz/.test(bot.text) ? "ok" : "fail", "Nereden alınır: yerihisset + Trendyol düğmesi + rozet");
       const p = await D("/satis-ortakligi");
       t.add(p.status === 200 && /id="pform"/.test(p.text) && /name="website_url"/.test(p.text) && /fetch\('\/pow'/.test(p.text) ? "ok" : "fail", "Satış ortaklığı formu (bal küpü + görünmez doğrulama)");
       const robots = await D("/robots.txt");
@@ -73,8 +78,26 @@ export default {
       t.add(home.status === 200 && /<html lang="en">/.test(home.text) && /utm_campaign=vitrin-en/.test(home.text) ? "ok" : "fail", "English home", `HTTP ${home.status}`);
       const m = await D("/en/model/ballet-flat");
       t.add(m.status === 200 && /Ballet Flat/.test(m.text) && /Sizes \(EU\)/.test(m.text) ? "ok" : (m.status === 404 ? "warn" : "fail"), "English model page", `HTTP ${m.status}`);
+      const boot = await D("/en/model/boot");
+      t.add(boot.status === 200 && !/₺/.test(boot.text) && !/Recommended retail price/.test(boot.text) ? "ok" : "fail", "İngilizcede fiyat yok (kullanıcı 2026-12-20: yurt dışı fiyatı henüz belli değil)");
       const p = await D("/en/become-a-retailer");
       t.add(p.status === 200 && /Would you like to sell our products\?/.test(p.text) ? "ok" : "fail", "English retailer form", `HTTP ${p.status}`);
+    });
+
+    // HEPSİBURADA HATIRLATICISI (kullanıcı 2026-12-20: "hepsiburada'da ürünleri satışa açmadım henüz; açılınca bunu yapmak için
+    // bir tür kontrol ekle kendine"). Dodura varyantı Hepsiburada ilanlarında görünürse deploy çıktısında uyarı çıkar →
+    // dodura.com "Nereden alınır?"a Hepsiburada düğmesi eklenmeli (render.ts trendyolBtn / whereSection yanına).
+    await t.part("Hepsiburada hatırlatıcısı", async () => {
+      let n = null;
+      try {
+        n = Number(t.one(`select count(*) from product_variants v join products p on p.id = v.product_id join brands b on b.id = p.brand_id
+          where b.slug = 'dodura' and p.is_active and exists (select 1 from marketplace_listings l where l.channel = 'hepsiburada'
+            and l.listing_key = upper(btrim(public.marketplace_listing_key('hepsiburada', v.barcode, v.sku))))
+          and not exists (select 1 from marketplace_closed_listings c where c.channel = 'hepsiburada' and c.variant_id = v.id)`)); // Fiyatlar'da "Kapalı" = satışta değil
+      } catch { t.add("warn", "Hepsiburada ilanları okunamadı (yerelde veritabanı yok)"); return; }
+      const hasBtn = /hepsiburada/i.test(rd("src/lib/dodura-site/render.ts").replace(/\/\/.*$/gm, ""));
+      if (!n) t.add("ok", "Dodura henüz Hepsiburada'da satışta değil — dodura.com'da Hepsiburada düğmesi gerekmez");
+      else t.add(hasBtn ? "ok" : "warn", hasBtn ? `Dodura Hepsiburada'da (${n} varyant) ve dodura.com'da düğmesi var` : `Dodura Hepsiburada'da satışa açıldı (${n} varyant) → Claude: dodura.com "Nereden alınır?"a Hepsiburada düğmesi ekle`);
     });
 
     await t.part("Form bot korumaları + ana site", async () => {
