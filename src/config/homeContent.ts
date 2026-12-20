@@ -41,10 +41,12 @@ export const homeContent = {
 
   // ── Güven barı (icon anahtarları: foot | leaf | truck | card) ─────────────
   trust: [
+    // Bonus taksit (kullanıcı 2026-12-20: "bonus özellikli kartlara vade farksız 3 taksit bilgilendirmesi … hem anasayfada hem de
+    // ödeme sayfasında") — başta: telefonda ilk trustMobileCount çip görünür. Vade farkı bize ait (src/lib/installments.ts).
+    { icon: "card", label: "Bonus'a Vade Farksız 3 Taksit" },
     { icon: "foot", label: "Doğal Ayak Sağlığı" },
     { icon: "leaf", label: "%100 Doğal Deri" },
     { icon: "truck", label: "Hızlı & Güvenli Kargo" },
-    { icon: "card", label: "Güvenli Ödeme" }, // "Vade Farksız 3 Taksit" kaldırıldı (2026-12-19: kartta taksit yok)
   ] as { icon: "foot" | "leaf" | "truck" | "card"; label: string }[],
   // Mobilde daha az yer var; ilk kaç çip gösterilsin
   trustMobileCount: 3,
@@ -63,12 +65,12 @@ export const homeContent = {
   },
 
   // ── Reklam bandı ─────────────────────────────────────────────────────────
-  // 2026-12-19: "Vade Farksız 3 Taksit" bandı kapatıldı — kartla ödemede taksit yok (Garanti peşin), yazı yanıltıcıydı.
-  // Taksit açılınca panelden (Ayarlar › Ana Sayfa) yeniden açılabilir.
+  // 2026-12-19 kapatılmıştı (taksit yoktu); 2026-12-20 Garanti'de taksit açık: yalnız Bonus özellikli kredi kartları, 3 taksit,
+  // vade farkı bize ait → bant yeniden açık, Bonus diye açıkça yazıyor.
   promo: {
-    enabled: false, // false yaparsan bant tamamen gizlenir
-    title: "KOLAY İADE & DEĞİŞİM",
-    subtitle: "Numaran olmazsa değiştir, beğenmezsen iade et",
+    enabled: true, // false yaparsan bant tamamen gizlenir
+    title: "BONUS KARTLARA VADE FARKSIZ 3 TAKSİT",
+    subtitle: "Bonus özellikli kredi kartınla peşin fiyatına 3 taksit — ödeme adımında seç",
     cta: "Alışverişe Başla",
     href: "/magaza",
   },

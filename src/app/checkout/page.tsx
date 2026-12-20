@@ -1,6 +1,7 @@
 "use client";
 
 import { normalizeTrPhone, isTrPhone, formatTrPhone } from "@/lib/phone";
+import { BONUS_INSTALLMENTS, monthlyAmount } from "@/lib/installments";
 import { useBotTrap } from "@/components/BotTrap";
 import { useEffect, useState, useRef } from "react";
 import { useCartStore } from "@/store/useCartStore";
@@ -62,7 +63,7 @@ const BANK_DECLINE_TEXT: Record<string, string> = {
   G14: "kart numarası geçersiz",
   G57: "kartın bu işleme kapalı",
   G58: "kartın internetten alışverişe kapalı",
-  G05: "bankan işlemi onaylamadı",
+  G05: "bankan işlemi onaylamadı (taksit seçtiysen kartın Bonus özellikli olmayabilir — tek çekimle tekrar dene)",
 };
 
 function getCookie(name: string): string | null {
@@ -129,6 +130,9 @@ export default function CheckoutPage() {
   const leavingRef = useRef(false);
   // Ödeme yöntemi
   const [paymentMethod, setPaymentMethod] = useState<"credit_card" | "bank_transfer">("credit_card");
+  // Bonus kartlara vade farksız 3 taksit (kullanıcı 2026-12-20: "3 taksit olsun ama vade farkı bana ait olsun … bonus kartı var
+  // ise kullanmayı seçsin"). Yalnız Garanti; taksit sayısını banka değil biz göndeririz (src/lib/installments.ts).
+  const [installments, setInstallments] = useState<1 | 3>(1);
   const [bankTransferEnabled, setBankTransferEnabled] = useState(false);
   const [cardEnabled, setCardEnabled] = useState(false); // Ayarlar › Ödeme › Kredi / Banka Kartı
   const [cardProvider, setCardProvider] = useState<"iyzico" | "garanti">("iyzico"); // kartın sağlayıcısı (yalnız yazı; karar sunucuda)
@@ -460,6 +464,7 @@ export default function CheckoutPage() {
           adContext: getAdContext(), // reklam kaynağı + (onay varsa) Meta Conversions API
           marketingConsent: marketingOptIn || undefined,
           termsAccepted: termsOk,
+          installments: cardProvider === "garanti" && installments === 3 ? 3 : undefined,
         }),
       });
 
@@ -1272,6 +1277,17 @@ export default function CheckoutPage() {
 
 
                {/* Banka bilgileri — Havale seçilince göster */}
+               {paymentMethod === "credit_card" && cardProvider === "garanti" && (
+                 <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2" data-installment-pick>
+                   <p className="text-sm font-bold text-slate-800">Nasıl ödemek istersin?</p>
+                   {([[1, "Tek çekim", "Bütün kartlarla."], [3, `Bonus kartımla ${BONUS_INSTALLMENTS} taksit — vade farksız`, `Aylık yaklaşık ₺${monthlyAmount(finalTotal).toLocaleString("tr-TR", { minimumFractionDigits: 2 })}. Yalnız Bonus özellikli kredi kartlarında; kartın Bonus değilse ödeme onaylanmaz, tek çekim seçip tekrar dene.`]] as const).map(([n, t, d]) => (
+                     <label key={n} className={cn("flex gap-3 rounded-xl border p-3 cursor-pointer", installments === n ? "border-olive-500 bg-olive-50" : "border-slate-200")}>
+                       <input type="radio" name="installments" checked={installments === n} onChange={() => setInstallments(n)} className="mt-1 accent-olive-600" />
+                       <span><span className="block text-sm font-bold text-slate-800">{t}</span><span className="block text-xs text-slate-500 mt-0.5">{d}</span></span>
+                     </label>
+                   ))}
+                 </div>
+               )}
                {paymentMethod === "bank_transfer" && bankTransferInfo && (
                  <div className="bento-card bg-amber-50 border-amber-200 !p-6 space-y-3 animate-in fade-in slide-in-from-top-4">
                    <p className="text-[10px] font-black text-amber-700 uppercase tracking-widest flex items-center gap-2">

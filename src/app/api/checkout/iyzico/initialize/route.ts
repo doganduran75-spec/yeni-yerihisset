@@ -15,6 +15,7 @@ import { readAdContext } from "@/lib/meta-capi";
 import { setMarketingConsent } from "@/lib/marketing-consent";
 import { termsAccepted, recordTermsAcceptance, TERMS_REQUIRED_ERROR } from "@/lib/terms-acceptance";
 import { shippingSnapshot } from "@/lib/address-note";
+import { garantiInstallment } from "@/lib/installments";
 
 type CartItem = {
   product_id: string;
@@ -348,7 +349,10 @@ export async function POST(req: NextRequest) {
       console.error("[garanti/initialize] sipariş no yazılamadı:", gErr.message);
       return NextResponse.json({ error: "Ödeme başlatılamadı, lütfen tekrar dene." }, { status: 500 });
     }
-    const form = buildOosForm(garanti, { orderId: gid, amount: totalAmount, email: profile?.email || "", ip: clientIp(req), successUrl: back, errorUrl: back });
+    // Bonus kartlara vade farksız 3 taksit (müşteri seçtiyse; tutar değişmez — komisyon bize ait). src/lib/installments.ts
+    const inst = garantiInstallment(body?.installments);
+    if (inst) await (supabase as any).from("order_events").insert({ order_id: order.id, type: "note", note: `Ödeme: Bonus kartla ${inst} taksit seçildi (vade farksız)` });
+    const form = buildOosForm(garanti, { orderId: gid, amount: totalAmount, email: profile?.email || "", ip: clientIp(req), successUrl: back, errorUrl: back, installments: inst });
     return NextResponse.json({ ok: true, orderId: order.id, garantiForm: form });
   }
 

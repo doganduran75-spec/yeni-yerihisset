@@ -61,7 +61,7 @@ export default function DesktopHome({ tiles = [] }: { tiles?: CategoryTile[] }) 
         </div>
       </section>
 
-      {/* ── Reklam bandı (Ayarlar › Ana Sayfa; taksit bandı 2026-12-19 kapatıldı) ── */}
+      {/* ── Reklam bandı (Ayarlar › Ana Sayfa; 2026-12-20: Bonus kartlara vade farksız 3 taksit) ── */}
       {HC.promo.enabled && (
         <section style={{ background: C.clay }}>
           <div className="container mx-auto px-8 py-8 max-w-6xl flex items-center justify-between gap-6">
