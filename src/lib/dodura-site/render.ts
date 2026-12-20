@@ -595,7 +595,7 @@ a{color:inherit}img{max-width:100%;display:block}
 .crumbs{display:flex;flex-wrap:wrap;gap:6px;font-size:14px;color:var(--mut)}.crumbs a{text-decoration:none}.crumbs a:hover{color:var(--tan)}.crumbs i{font-style:normal;opacity:.45}
 /* Model sayfası */
 .pd{display:grid;gap:26px;margin-top:14px}@media(min-width:900px){.pd{grid-template-columns:1.15fr 1fr;gap:52px;align-items:start}.pd-gal{position:sticky;top:84px}}
-.gal-wrap[hidden],.pd-detail[hidden]{display:none}
+[hidden]{display:none!important} /* gizli öğe her zaman gizli: .pform{display:…} "Teşekkürler" kutusunu form gönderilmeden gösteriyordu (kullanıcı 2026-12-20) */
 .gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;background:#efe7db;scrollbar-width:none;margin:0 -18px}.gal::-webkit-scrollbar{display:none}
 @media(min-width:640px){.gal{margin:0;border-radius:22px}}
 .gal figure{flex:0 0 100%;margin:0;scroll-snap-align:center;aspect-ratio:1}.gal img{width:100%;height:100%;object-fit:cover}

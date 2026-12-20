@@ -84,6 +84,8 @@ export default {
         const n = Number(t.one(`select count(*) from pg_policies where tablename = 'order_reviews' and policyname = 'user_insert_own_review' and with_check ilike '%store_reply IS NULL%'`));
         t.add(n === 1 ? "ok" : "fail", "Üye kendi yorumuna mağaza yanıtı yazamaz (ekleme kuralı)", `kural ${n}`);
       } catch { /* yerelde veritabanı yok */ }
+      // "Teşekkürler" kutusu form gönderilmeden görünüyordu (kullanıcı 2026-12-20 ekran görüntüsü): .pform{display} [hidden]'ı eziyordu
+      t.add(/\[hidden\]\{display:none!important\}/.test(rdr) && /id="pdone" hidden/.test(rdr) ? "ok" : "fail", "Başvuru formunda \"Teşekkürler\" yalnız gönderince görünür");
       const p = await D("/satis-ortakligi");
       t.add(p.status === 200 && /id="pform"/.test(p.text) && /name="website_url"/.test(p.text) && /fetch\('\/pow'/.test(p.text) ? "ok" : "fail", "Satış ortaklığı formu (bal küpü + görünmez doğrulama)");
       const robots = await D("/robots.txt");

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, PackageX, Bell, ShoppingBag, ChevronDown, X } from "lucide-react";
+import { Search, PackageX, Bell, ShoppingBag, ChevronDown, X, Star } from "lucide-react";
 import { formatPriceDisplay, getMinPrice } from "@/lib/product-price";
 import { compareVariantValues } from "@/lib/variant-sort";
 import StockNotifyModal from "@/components/products/StockNotifyModal";
@@ -131,6 +131,19 @@ function ProductCard({ product, categoryName, size, outOfStock, onNotify, canQui
           <p data-card-color title={dotTitle} className="flex items-center gap-1.5 text-xs md:text-sm text-slate-600">
             {dots.map((c, i) => { const h = colorHex(c); return h ? <span key={i} aria-hidden className="w-3 h-3 rounded-full border border-slate-300 shrink-0" style={{ background: h }} /> : null; })}
             <span>{tp.color}</span>
+          </p>
+        )}
+        {product.rating?.count > 0 && (
+          // Model puanı (mağaza sayfası attachRatings: aynı modelin bütün renkleri)
+          <p data-card-rating className="flex items-center gap-1 text-xs md:text-sm text-slate-600" title={`${product.rating.count} değerlendirme`}>
+            <span className="flex" aria-hidden>
+              {[1, 2, 3, 4, 5].map((i) => (
+                <Star key={i} size={13} className={i <= Math.round(product.rating.avg) ? "fill-amber-400 text-amber-400" : "fill-slate-200 text-slate-200"} />
+              ))}
+            </span>
+            <span className="font-bold text-slate-800">{product.rating.avg.toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
+            <span className="text-slate-500">({product.rating.count})</span>
+            <span className="sr-only">{product.rating.count} değerlendirme</span>
           </p>
         )}
         <p className="font-black text-lg md:text-2xl text-olive-600 italic tracking-tighter">{priceText}</p>

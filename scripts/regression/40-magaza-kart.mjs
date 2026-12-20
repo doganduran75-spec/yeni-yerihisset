@@ -53,5 +53,23 @@ export default {
       const pp = rd("src/app/products/[slug]/ProductPageClient.tsx");
       t.add(/data-benefits/.test(pp) && /text-sm leading-tight font-bold text-slate-900 uppercase whitespace-nowrap/.test(pp) ? "ok" : "fail", "Ürün sayfası: Sepete Ekle altı kutu yazıları büyük ve aynı punto");
     });
+
+    // Kart yıldızı (kullanıcı 2026-12-20: "ürünlere bağlı müşteri değerlendirmesi ya da alınan yıldız bilgisini göstersek güzel olur"):
+    // model bazında (aynı marka + modelin bütün renkleri), onaylı yorumlardan; yorumsuz modelde yıldız yok
+    await t.part("Kart yıldızı", async () => {
+      const g = rd("src/components/SizeFilterGrid.tsx"), pg = rd("src/app/magaza/[segment]/page.tsx");
+      t.add(/function attachRatings/.test(pg) && /from\("order_reviews"\)[^;]*\.eq\("is_approved", true\)/.test(pg) && /data-card-rating/.test(g) && /product\.rating\?\.count > 0/.test(g) ? "ok" : "fail",
+        "Mağaza kartında model puanı (yalnız onaylı yorumlar; yorumsuzda gizli)");
+      let n = null;
+      try {
+        n = Number(t.one(`select count(*) from order_reviews r join products p on p.id = r.product_id join categories c on c.id = p.category_id
+          where r.is_approved and p.is_active and c.segment = 'yetiskin'`));
+      } catch { /* yerelde veritabanı yok */ }
+      if (n === null || !t.APP) return;
+      let html = "", status = 0;
+      try { const r = await fetch(new URL("/magaza/yetiskin", t.APP)); status = r.status; html = await r.text(); } catch (e) { html = String(e?.message || e); }
+      if (n === 0) t.add(/data-card-rating/.test(html) ? "fail" : "ok", "Yetişkin mağazasında onaylı yorum yok → kartta yıldız yok");
+      else t.add(status === 200 && /data-card-rating/.test(html) ? "ok" : "fail", `Yetişkin mağazası kartlarında yıldız (${n} onaylı yorum)`, `HTTP ${status}`);
+    });
   },
 };

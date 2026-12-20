@@ -12,6 +12,7 @@ import { getMinPrice } from "@/lib/product-price";
 import TrustStrip from "@/components/TrustStrip";
 import { SEGMENTS, isSegment, otherSegment, type Segment } from "@/config/segments";
 import { resolveStoreAlias, brandSegments, type StoreTarget } from "@/lib/store-alias";
+import { splitTitle } from "@/lib/product-title";
 
 // SEGMENT MAĞAZASI: /magaza/yetiskin, /magaza/ilkadim (kullanıcı kararları 2026-10-18). Önce numara, sonra kategori;
 // marka süzgeci yalnız segmentte iki marka varsa görünür. Kategori → segment: categories.segment (Ayarlar › Kategoriler).
@@ -45,6 +46,29 @@ export async function generateMetadata({ params }: { params: Promise<{ segment: 
   return { title: S.title, description: S.intro, alternates: { canonical: `${SITE}${S.path}` }, ...(alias ? { robots: { index: false, follow: true } } : {}) };
 }
 
+// Yıldız MODEL bazında: aynı marka + model adının bütün renkleri (ör. Dodura Barefoot Bot siyah / kahve / yeşil) aynı puanı
+// paylaşır — dodura.com ile aynı gruplama; tek renkteki yorum modelin bütün kartlarında görünür. Yalnız puanlı (yorumsuz)
+// değerlendirme de ortalamaya girer. Yorumu olmayan modelde yıldız gösterilmez.
+function attachRatings(list: any[], reviews: any[]) {
+  const key = (p: any) => `${p.brands?.slug || ""}|${splitTitle(p.title, p.brands?.name).model.toLocaleLowerCase("tr-TR")}`;
+  const keyById = new Map(list.map((p) => [p.id, key(p)]));
+  const agg = new Map<string, { sum: number; n: number }>();
+  for (const r of reviews) {
+    const k = keyById.get(r.product_id);
+    if (!k) continue;
+    const parts = [r.rating_shipping, r.rating_quality, r.rating_communication].filter((x) => typeof x === "number") as number[];
+    const v = typeof r.rating_overall === "number" ? r.rating_overall : parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : null;
+    if (v == null) continue;
+    const a = agg.get(k) || { sum: 0, n: 0 };
+    a.sum += Math.min(5, Math.max(1, v)); a.n += 1;
+    agg.set(k, a);
+  }
+  for (const p of list) {
+    const a = agg.get(keyById.get(p.id)!);
+    if (a?.n) p.rating = { avg: a.sum / a.n, count: a.n };
+  }
+}
+
 export default async function SegmentPage({ params }: { params: Promise<{ segment: string }> }) {
   const { segment } = await params;
   const target = await storeTarget(segment);
@@ -53,7 +77,7 @@ export default async function SegmentPage({ params }: { params: Promise<{ segmen
   const S = SEGMENTS[seg];
   const other = SEGMENTS[otherSegment(seg)];
   const sb = anonServerClient();
-  const [freeOver, { data: products }] = await Promise.all([
+  const [freeOver, { data: products }, { data: reviews }] = await Promise.all([
     getFreeShippingOver(),
     (sb as any).from("products")
       .select(`
@@ -66,8 +90,11 @@ export default async function SegmentPage({ params }: { params: Promise<{ segmen
       .eq("is_active", true)
       .eq("categories.segment", seg)
       .order("created_at", { ascending: false }),
+    // Kart yıldızları (kullanıcı 2026-12-20: "ürünlere bağlı müşteri değerlendirmesi ya da alınan yıldız bilgisini göstersek")
+    (sb as any).from("order_reviews").select("product_id, rating_overall, rating_shipping, rating_quality, rating_communication").eq("is_approved", true),
   ]);
   const list = ((products ?? []) as any[]).filter((p) => p.categories?.id);
+  attachRatings(list, (reviews ?? []) as any[]);
   // Güven şeridi (kullanıcı 2026-12-01): her ürün ücretsiz kargolu ise kartlardaki etiket kalkar, şeritte "Ücretsiz Kargo";
   // değilse şerit eşiği söyler, kart etiketleri kalır (hangi ürünün ücretsiz olduğu görünsün)
   const allFree = list.length > 0 && list.every((p) => qualifiesFreeShipping(getMinPrice(p), freeOver));
