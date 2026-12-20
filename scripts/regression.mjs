@@ -774,7 +774,7 @@ async function main() {
     const stale = ["Failed to load chunk /_next/static/chunks/1fzslc3-pdfdj.js from module 64893", "ChunkLoadError: Loading chunk 123 failed.", "Failed to fetch dynamically imported module: https://x/y.js"];
     const real = ["Cannot read properties of undefined (reading 'map')", "Failed to fetch"];
     const okRe = !!re && stale.every((s) => re.test(s)) && real.every((s) => !re.test(s));
-    const okUse = (er.match(/reloadIfStaleBuild\(error\)/g) || []).length >= 2 && /Date\.now\(\) - last < 60_000/.test(rc);
+    const okUse = (er.match(/reloadIfStaleBuild\(error\)/g) || []).length >= 2 && /Date\.now\(\) - last(?:Reload\(\))? < 60_000/.test(rc); // 6c6cc60: lastReload() (sessionStorage kapalıysa window.name)
     okRe && okUse ? add("ok", "Eski sürüm parçası hatası çökme sayılmıyor, sayfa bir kez yenileniyor (döngü yok)")
       : add("fail", "Eski sürüm parçası hatası", !re ? "STALE_RE bulunamadı" : !okRe ? "desen gerçek hatayı yakalıyor ya da chunk hatasını kaçırıyor" : "error.tsx / global-error.tsx reloadIfStaleBuild kullanmıyor ya da döngü koruması yok");
   }
