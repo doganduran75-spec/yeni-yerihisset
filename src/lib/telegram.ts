@@ -270,6 +270,15 @@ export async function notifyFitOk(sb: SB, orderId: string): Promise<boolean> {
   try { return await sendDirect(sb, cfg, "after_sale_request", text, `fit_ok:${orderId}`); } catch (e: any) { console.error("[telegram/fit_ok]", e?.message || e); return false; }
 }
 
+/** dodura.com "Ürünlerimizi satmak ister misiniz?" başvurusu (kullanıcı 2026-12-20). Konu: customer_message (müşteri mesajı
+ *  ile aynı aç-kapa). Başvuru feedback tablosuna da yazılır (Talepler sayfası); bu yalnız haber verir. */
+export async function notifyPartnerRequest(sb: SB, fields: [string, string][]): Promise<boolean> {
+  const cfg = await getTelegramConfig(sb);
+  if (!on(cfg, "customer_message")) return false;
+  const text = ["🤝 <b>Satış ortaklığı başvurusu</b> (dodura.com)", ...fields.filter(([, v]) => v).map(([k, v]) => `${esc(k)}: <b>${short(v, 400)}</b>`), "", `<a href="${STORE_URL()}/admin/feedback">Taleplerde aç</a>`].join("\n");
+  try { return await sendDirect(sb, cfg, "customer_message", text); } catch (e: any) { console.error("[telegram/partner]", e?.message || e); return false; }
+}
+
 /** Sunucu sağlığı uyarısı (src/lib/server-health-alerts.ts — e-postayla aynı an). Gönderildiyse true. */
 export async function notifyServerAlert(sb: SB, subject: string, problems: { key: string; label: string; status: string; value: string; hint: string }[], fresh: string[] = []): Promise<boolean> {
   const cfg = await getTelegramConfig(sb);

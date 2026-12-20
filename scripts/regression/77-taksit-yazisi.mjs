@@ -9,14 +9,15 @@ const rd = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").r
 const code = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\{\/\*|\*)/.test(l)).join("\n").replace(/\/\/.*$/gm, "");
 
 export default {
-  name: "Taksit: yalnız Bonus kartlara vade farksız 3 taksit",
+  name: "Taksit: yalnız Bonus kartlara vade farksız 2 / 3 taksit",
   async run(t) {
     await t.part("Kural", async () => {
       let m;
       try { m = await import(new URL("../../src/lib/installments.ts", import.meta.url).href); }
       catch (e) { t.add("warn", "installments.ts denenemedi — Node TS yükleyemedi", String(e?.message || e).slice(0, 160)); return; }
       t.add(m.BONUS_INSTALLMENTS === 3 && m.garantiInstallment(3) === "3" && m.garantiInstallment("3") === "3" ? "ok" : "fail", "3 taksit seçilince bankaya “3” gider");
-      t.add(m.garantiInstallment(6) === "" && m.garantiInstallment(undefined) === "" && m.garantiInstallment(1) === "" ? "ok" : "fail", "Başka sayı / boş → tek çekim (yalnız izin verilen sayı geçer)");
+      t.add(m.garantiInstallment(2) === "2" && m.garantiInstallment(6) === "" && m.garantiInstallment(undefined) === "" && m.garantiInstallment(1) === "" ? "ok" : "fail", "2 ve 3 geçer; başka sayı / boş → tek çekim (kullanıcı 2026-12-20: peşin, 2 taksit, 3 taksit)");
+      t.add(m.monthlyAmount(1000, 2) === 500 ? "ok" : "fail", "2 taksitte aylık tutar", String(m.monthlyAmount(1000, 2)));
       t.add(m.monthlyAmount(1000) === 333.34 ? "ok" : "fail", "Aylık tutar yukarı yuvarlanır", String(m.monthlyAmount(1000)));
     });
     await t.part("Ödeme", async () => {
@@ -25,8 +26,8 @@ export default {
       const g = rd("src/lib/garanti.ts");
       t.add(/type \+ installment \+ c\.storeKey/.test(g) && /txninstallmentcount: installment/.test(g) ? "ok" : "fail", "Taksit sayısı imzada ve formda");
       const ck = rd("src/app/checkout/page.tsx");
-      t.add(/data-installment-pick/.test(ck) && /cardProvider === "garanti" && installments === 3 \? 3 : undefined/.test(ck) && /Bonus kartımla \$\{BONUS_INSTALLMENTS\} taksit — vade farksız/.test(ck) ? "ok" : "fail", "Ödeme adımı: Tek çekim / Bonus kartımla 3 taksit seçimi (yalnız Garanti)");
-      t.add(/useState<1 \| 3>\(1\)/.test(ck) ? "ok" : "fail", "Varsayılan tek çekim (müşteri Bonus'u kendisi seçer)");
+      t.add(/data-installment-pick/.test(ck) && /cardProvider === "garanti" && installments > 1 \? installments : undefined/.test(ck) && /INSTALLMENT_OPTIONS\.map\(\(k\) => \[k, `Bonus kartımla \$\{k\} taksit — vade farksız`/.test(ck) && /"Peşin \(tek çekim\)"/.test(ck) ? "ok" : "fail", "Ödeme adımı: Peşin / Bonus 2 taksit / Bonus 3 taksit (yalnız Garanti)");
+      t.add(/useState<number>\(1\)/.test(ck) ? "ok" : "fail", "Varsayılan peşin (müşteri Bonus taksiti kendisi seçer)");
     });
     await t.part("Bilgilendirme", async () => {
       const sepet = code(rd("src/app/sepet/page.tsx"));

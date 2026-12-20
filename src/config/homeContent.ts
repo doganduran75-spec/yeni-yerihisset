@@ -70,7 +70,7 @@ export const homeContent = {
   promo: {
     enabled: true, // false yaparsan bant tamamen gizlenir
     title: "BONUS KARTLARA VADE FARKSIZ 3 TAKSİT",
-    subtitle: "Bonus özellikli kredi kartınla peşin fiyatına 3 taksit — ödeme adımında seç",
+    subtitle: "Bonus özellikli kredi kartınla peşin fiyatına 2 ya da 3 taksit — ödeme adımında seç",
     cta: "Alışverişe Başla",
     href: "/magaza",
   },
