@@ -722,8 +722,15 @@ export default {
         // ── Değişim döngüsü ──
         const B = await delivered();
         const itB = row(`SELECT id FROM public.order_items WHERE order_id = ${lit(B)} AND unit_price > 0`);
-        const ex = await cust(B, { action: "exchange", reason: "small", items: [{ order_item_id: itB.id, variant_id: F.var2 }] });
-        ok(ex.status === 200 && caseOf(B)?.status === "requested" && ord(B).fit_status === "exchange", "Değişim talebi açıldı", `${why(ex)} → ${caseOf(B)?.status}`);
+        // 2026-12-20 (değişimde insan katmanı): müşteri numara seçmez — "Olmadı" (sorun + iletişim yolu) → yönetici konuşup
+        // "Değişim başlat" (op start). Numara seçerek değişim müşteri bağlantısında reddedilir (yalnız "müşteri adına").
+        const exOld = await cust(B, { action: "exchange", reason: "small", items: [{ order_item_id: itB.id, variant_id: F.var2 }] });
+        const tk = await cust(B, { action: "talk", item: itB.id, reason: "small", contact: "whatsapp", note: "regresyon" });
+        ok(exOld.status === 400 && tk.status === 200 && caseOf(B)?.status === "talk" && caseOf(B)?.contact_pref === "whatsapp" && ord(B).fit_status === "exchange",
+          "Müşteri “Olmadı” dedi → talep “müşteriyle konuş” (numara seçerek değişim reddedildi)", `${why(exOld)} / ${why(tk)} → ${caseOf(B)?.status}`);
+        const stM = await api("/api/admin/orders/case", { token: F.member.token, body: { orderId: B, op: "start", item: itB.id, variant_id: F.var2 } });
+        const ex = await adminCase(B, { op: "start", item: itB.id, variant_id: F.var2 });
+        ok(stM.status === 403 && ex.status === 200 && caseOf(B)?.status === "requested" && caseOf(B)?.items?.[0]?.want_variant_id === F.var2, "Yönetici “Değişim başlat” → talep gönderilecek (üye yapamıyor)", `${why(stM)} / ${why(ex)} → ${caseOf(B)?.status}`);
         const ex2 = await cust(B, { action: "return", items: [itB.id], method: "surat" });
         ok(ex2.status === 400, "Açık talep varken ikinci talep açılamıyor", why(ex2));
         const mem = await api("/api/admin/orders/case", { token: F.member.token, body: { orderId: B, op: "fit_ok" } });
@@ -734,7 +741,7 @@ export default {
         ok(sh.status === 200 && caseOf(B)?.status === "alt_shipped" && !!altItem && stock2() === s2 - 1, "Alternatif gönderildi (siparişe eklendi, stoğu düştü)", `${why(sh)} → ${caseOf(B)?.status}, stok ${s2} → ${stock2()}`);
         ok(altItem && eq(altItem.unit_price, 1000) && eq(ord(B).total_amount, 1000 + S1000), "Alternatif ek ücret yaratmıyor (tutar aynı)", `kalem ${altItem?.unit_price}, tutar ${ord(B).total_amount}`);
         const ad = await adminCase(B, { op: "alt_delivered" });
-        ok(ad.status === 200 && caseOf(B)?.status === "alt_delivered", "Alternatif teslim edildi → müşteriye 'hangisi oldu?'", why(ad));
+        ok(ad.status === 200 && caseOf(B)?.status === "alt_delivered", "Alternatif teslim edildi (ertesi gün “müşteriye ulaş” işi; otomatik e-posta yok)", why(ad));
         const kp = await cust(B, { action: "keep", keep_item_id: altItem?.id, method: "surat" });
         ok(kp.status === 200 && caseOf(B)?.status === "keep_chosen" && caseOf(B)?.keep_item_id === altItem?.id, "Müşteri tuttuğunu seçti", `${why(kp)} → ${caseOf(B)?.status}`);
         const lb = await adminCase(B, { op: "send_label", method: "surat", code: "RGT123" });
@@ -754,7 +761,8 @@ export default {
         const V3 = insert("product_variants", { product_id: P2, price: 1000, stock: 3, is_active: true });
         const E = await delivered();
         const itE = row(`SELECT id FROM public.order_items WHERE order_id = ${lit(E)} AND unit_price > 0`);
-        await cust(E, { action: "exchange", reason: "big", items: [{ order_item_id: itE.id, variant_id: F.var2 }] });
+        await cust(E, { action: "talk", item: itE.id, reason: "big", contact: "phone" });
+        await adminCase(E, { op: "start", item: itE.id, variant_id: F.var2 });
         const opE = await adminCase(E, { op: "options", item: itE.id });
         ok(opE.status === 200 && Array.isArray(opE.json?.colors) && Array.isArray(opE.json?.same), "Değişim seçenekleri yöneticiye geliyor (numaralar + aynı modelin renkleri)", why(opE));
         const opM = await api("/api/admin/orders/case", { token: F.member.token, body: { orderId: E, op: "options", item: itE.id } });
@@ -771,7 +779,8 @@ export default {
         //    eklenir; müşteri üçünden birini seçer, olmayan ikisi gelince değişim tamam (para iadesi yok). ──
         const G = await delivered();
         const itG = row(`SELECT id FROM public.order_items WHERE order_id = ${lit(G)} AND unit_price > 0`);
-        await cust(G, { action: "exchange", reason: "small", items: [{ order_item_id: itG.id, variant_id: F.var2 }] });
+        await cust(G, { action: "talk", item: itG.id, reason: "small", contact: "phone" });
+        await adminCase(G, { op: "start", item: itG.id, variant_id: F.var2 });
         await adminCase(G, { op: "ship_alt", tracking: "RGT-TAKIP-G1" });
         await adminCase(G, { op: "alt_delivered" });
         const noneG = await cust(G, { action: "none", note: "ikisi de küçük" });
