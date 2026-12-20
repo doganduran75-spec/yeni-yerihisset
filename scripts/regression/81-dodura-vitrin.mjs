@@ -63,6 +63,20 @@ export default {
       const bot = await D("/model/bot");
       t.add(/Tavsiye edilen satış fiyatı/.test(bot.text) && !/<s>[^<]*₺<\/s>/.test(bot.text) && !/yerihisset\.com fiyatı/.test(bot.text) ? "ok" : "fail", "Model sayfası tavsiye edilen satış fiyatını gösterir (indirimli yerihisset fiyatı yok)");
       t.add(/Nereden alınır\?/.test(bot.text) && /class="btn btn-ghost btn-full ty" href="https:\/\/www\.trendyol\.com\//.test(bot.text) && /Trendyol(&#39;|')da da satıyoruz/.test(bot.text) ? "ok" : "fail", "Nereden alınır: yerihisset + Trendyol düğmesi + rozet");
+      // Yorumlar (kullanıcı 2026-12-20: "ürün yorumları benim için çok kritik"): onaylı yorumu olan modelde yorum bölümü + kaynak etiketi
+      let withReviews = null;
+      try {
+        withReviews = String(t.one(`select string_agg(distinct case when p.title ~* '\\mbot\\M' then 'bot' when p.title ~* 'babet' then 'babet' else 'ayakkabi' end, ' ')
+          from order_reviews r join products p on p.id = r.product_id join brands b on b.id = p.brand_id
+          where b.slug = 'dodura' and p.is_active and r.is_approved`) || "").split(" ").filter(Boolean);
+      } catch { /* yerelde veritabanı yok */ }
+      if (withReviews === null) t.add(/reviewsSection\(m, lang\)/.test(rd("src/lib/dodura-site/render.ts")) ? "ok" : "fail", "Model sayfasında yorum bölümü (kod)");
+      else if (!withReviews.length) t.add("ok", "Dodura'da henüz onaylı yorum yok — yorum bölümü gizli");
+      else {
+        const k = withReviews[0];
+        const r = await D(`/model/${k}`);
+        t.add(r.status === 200 && /id="yorumlar"/.test(r.text) && /class="rsum"/.test(r.text) && /"aggregateRating"/.test(r.text) ? "ok" : "fail", `Onaylı yorumlar /model/${k} sayfasında (bölüm + yıldız özeti + Google puanı)`, `HTTP ${r.status}`);
+      }
       const p = await D("/satis-ortakligi");
       t.add(p.status === 200 && /id="pform"/.test(p.text) && /name="website_url"/.test(p.text) && /fetch\('\/pow'/.test(p.text) ? "ok" : "fail", "Satış ortaklığı formu (bal küpü + görünmez doğrulama)");
       const robots = await D("/robots.txt");

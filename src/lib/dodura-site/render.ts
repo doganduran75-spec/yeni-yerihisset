@@ -4,7 +4,8 @@
 // numara seçilirse o numara seçili açılır (?variant=). Sepet / ödeme / üyelik burada yok.
 import { safeHtml, isPlainText, plainToHtml } from "../safe-html";
 import { rowMatches, sortedRows, type SizeChart } from "../size-chart";
-import type { DoduraColor, DoduraData, DoduraModel, ModelKey } from "./data";
+import type { DoduraColor, DoduraData, DoduraModel, DoduraReview, ModelKey } from "./data";
+import { reviewOriginBadge } from "../../config/review-origins";
 import { MODEL_SLUG, MODEL_TEXT, PATHS, POINTS, SPECS, T, TRENDYOL_URL, type Lang, type Texts } from "./i18n";
 
 // Fiyat yalnız Türkçede (kullanıcı 2026-12-20: İngilizcede ne fiyat yazılacağı belli değil → fiyat yok)
@@ -166,6 +167,7 @@ function modelCard(m: DoduraModel, lang: Lang, eager = false): string {
   <div class="mcard-img">${img(m.cover, `Dodura ${mt.name}`, "(max-width: 720px) 100vw, 33vw", { max: 828, eager })}</div>
   <div class="mcard-body">
     <p class="mcard-name">${esc(mt.name)}</p>
+    ${reviewSummary(m, lang, false)}
     <p class="mcard-meta">${esc(t.colors(m.colors.length))}${showPrice(lang) && m.msrp > 0 ? ` · ${esc(t.from(money(m.msrp, lang)))}` : ""}</p>
     <div class="mcard-dots" aria-hidden="true">${dots}${m.colors.length > 6 ? `<span>+${m.colors.length - 6}</span>` : ""}</div>
     <span class="mcard-go">${icon("arrow")}</span>
@@ -194,6 +196,50 @@ const orgJson = (company: Company) => ({
   brand: { "@type": "Brand", name: "Dodura" },
   parentOrganization: { "@type": "Organization", name: "YeriHisset", url: SHOP_URL, legalName: company.title },
 });
+
+// ── Yorumlar ──
+const STAR = '<path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/>';
+const stars = (r: number, cls = "stars") =>
+  `<span class="${cls}" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<svg viewBox="0 0 24 24" class="${i <= Math.round(r) ? "on" : ""}">${STAR}</svg>`).join("")}</span>`;
+const avgOf = (rs: DoduraReview[]) => (rs.length ? rs.reduce((a, r) => a + r.rating, 0) / rs.length : 0);
+const fmt1 = (n: number, lang: Lang) => n.toLocaleString(lang === "en" ? "en-US" : "tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const ORIGIN_EN: Record<string, string> = { trendyol: "Trendyol customer", hepsiburada: "Hepsiburada customer", amazon: "Amazon customer", instagram: "via Instagram", whatsapp: "via WhatsApp", eski_site: "yerihisset.com" };
+// Kaynak etiketi: elle eklenende origin (Trendyol müşterisi…; "diger" etiketsiz), siparişten gelende yerihisset.com müşterisi
+function originBadge(r: DoduraReview, lang: Lang): string {
+  if (!r.origin) return T[lang].reviewSiteBadge;
+  return lang === "en" ? ORIGIN_EN[r.origin] || "" : reviewOriginBadge(r.origin);
+}
+function reviewSummary(m: DoduraModel, lang: Lang, link = true): string {
+  if (!m.reviews.length) return "";
+  const t = T[lang], a = avgOf(m.reviews);
+  const inner = `${stars(a)}<b>${fmt1(a, lang)}</b><span>${esc(t.ratings(m.reviews.length))}</span>`;
+  return link ? `<a class="rsum" href="#yorumlar">${inner}</a>` : `<span class="rsum">${inner}</span>`;
+}
+function reviewsSection(m: DoduraModel, lang: Lang): string {
+  if (!m.reviews.length) return "";
+  const t = T[lang], a = avgOf(m.reviews);
+  const withText = m.reviews.filter((r) => r.comment || r.images.length);
+  const date = (d: string) => { const x = new Date(d); return isNaN(+x) ? "" : x.toLocaleDateString(lang === "en" ? "en-GB" : "tr-TR", { day: "numeric", month: "long", year: "numeric" }); };
+  const card = (r: DoduraReview) => {
+    const badge = originBadge(r, lang);
+    return `<article class="rcard">
+    ${stars(r.rating)}
+    <p class="rmeta"><b>${esc(r.name || t.reviewAnon)}</b>${date(r.date) ? ` · ${esc(date(r.date))}` : ""}</p>
+    <p class="rcolor">${esc(t.color)}: ${esc(lang === "en" ? r.colorEn : r.colorTr)}</p>
+    ${r.comment ? `<p class="rtext">${esc(r.comment)}</p>` : ""}
+    ${r.images.length ? `<div class="rimgs">${r.images.slice(0, 4).map((src) => `<a href="${esc(src)}" target="_blank" rel="noopener">${img(src, "", "88px", { max: 256 })}</a>`).join("")}</div>` : ""}
+    ${badge ? `<p class="rbadge">${icon("check")} ${esc(badge)}</p>` : ""}
+  </article>`;
+  };
+  return `<section class="sec" id="yorumlar"><div class="wrap">
+  <div class="rhead">
+    <h2 class="h2">${esc(t.reviewsTitle)}</h2>
+    <p class="rbig">${stars(a, "stars stars-lg")}<b>${fmt1(a, lang)}</b><span>${esc(t.ratings(m.reviews.length))}${withText.length ? ` · ${esc(t.comments(withText.length))}` : ""}</span></p>
+    ${t.reviewsNote ? `<p class="note">${esc(t.reviewsNote)}</p>` : ""}
+  </div>
+  ${withText.length ? `<div class="rgrid">${withText.map(card).join("")}</div>` : ""}
+</div></section>`;
+}
 
 // "Nereden alınır?" — yerihisset (resmî satış noktası, numara seçili açılır) + Trendyol (marka sayfası / arama) + rozet
 const tyLogo = icon("store"); // Trendyol logosu kullanılmaz (marka taklidi olmasın) — nötr mağaza simgesi
@@ -332,6 +378,7 @@ export function modelPage(d: DoduraData, m: DoduraModel, company: Company, lang:
     <div class="pd-info">
       <p class="eyebrow">Dodura · ${esc(t.colors(m.colors.length))}</p>
       <h1>${esc(mt.name)}</h1>
+      ${reviewSummary(m, lang)}
       <p class="pd-lead">${esc(mt.lead)}</p>
       <p class="lbl">${esc(t.color)}</p>
       <div class="sw" role="list">${swatches}</div>
@@ -341,6 +388,7 @@ export function modelPage(d: DoduraData, m: DoduraModel, company: Company, lang:
     </div>
   </div>
 </div></section>
+${reviewsSection(m, lang)}
 <section class="sec sec-alt"><div class="wrap two">
   <div>
     <h2 class="h2">${esc(t.specsTitle)}</h2>
@@ -371,7 +419,9 @@ document.querySelectorAll('.gal-wrap').forEach(function(w){var g=w.querySelector
     image: m.cover, body, active: self, models: d.models,
     jsonld: [{
       "@context": "https://schema.org", "@type": "ProductGroup", name, brand: { "@type": "Brand", name: "Dodura" },
-      url: `${DODURA_URL}${self}`, image: m.cover ? [m.cover] : undefined, variesBy: ["https://schema.org/color", "https://schema.org/size"],
+      url: `${DODURA_URL}${self}`, image: m.cover ? [m.cover] : undefined,
+      // Yorum puanı (kullanıcı 2026-12-20: Trendyol kaynaklı yorumlar da puana dahil; Google pürüz çıkarırsa bakılır)
+      aggregateRating: m.reviews.length ? { "@type": "AggregateRating", ratingValue: Number(avgOf(m.reviews).toFixed(1)), reviewCount: m.reviews.length, bestRating: 5, worstRating: 1 } : undefined, variesBy: ["https://schema.org/color", "https://schema.org/size"],
       hasVariant: m.colors.map((c) => ({ "@type": "Product", name: `${name} ${lang === "en" ? c.colorEn : c.colorTr}`, color: lang === "en" ? c.colorEn : c.colorTr, image: c.images[0], url: `${SHOP_URL}/products/${c.slug}` })),
     }],
   }, company);
@@ -588,6 +638,17 @@ a{color:inherit}img{max-width:100%;display:block}
 /* Zengin metin */
 .rich{font-size:17px}.rich p{margin:0 0 14px}.rich h2{font-size:24px;margin:28px 0 10px}.rich ul,.rich ol{padding-left:22px}.rich a{color:var(--tan-d);font-weight:600}
 .noimg{background:#efe7db;width:100%;height:100%}
+/* Yorumlar */
+.stars{display:inline-flex;gap:2px;vertical-align:middle}.stars svg{width:16px;height:16px;fill:#e2d8c9}.stars svg.on{fill:#d99a2b}.stars-lg svg{width:24px;height:24px}
+.rsum{display:inline-flex;align-items:center;gap:8px;text-decoration:none;margin:0 0 14px;font-size:14.5px}.rsum b{font-weight:700}.rsum span{color:var(--mut)}a.rsum:hover span{text-decoration:underline}
+.mcard .rsum{margin:6px 0 0;font-size:13.5px}.mcard .rsum .stars svg{width:14px;height:14px}
+.rhead{margin-bottom:22px}.rbig{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:6px 0 4px}.rbig b{font-family:Epilogue,sans-serif;font-size:30px;letter-spacing:-.02em}.rbig span{color:var(--mut)}
+.rgrid{display:grid;gap:14px}@media(min-width:760px){.rgrid{grid-template-columns:1fr 1fr;gap:18px}}@media(min-width:1100px){.rgrid{grid-template-columns:repeat(3,1fr)}}
+.rcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:6px}
+.rmeta{margin:4px 0 0;font-size:14px;color:var(--mut)}.rmeta b{color:var(--ink)}.rcolor{margin:0;font-size:13px;color:var(--mut)}
+.rtext{margin:6px 0 0;font-size:15.5px;line-height:1.55;white-space:pre-line}
+.rimgs{display:flex;gap:8px;margin-top:6px}.rimgs img{width:72px;height:72px;object-fit:cover;border-radius:10px;background:#efe7db}
+.rbadge{margin:auto 0 0;padding-top:10px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--olive)}.rbadge .ic{width:16px;height:16px}
 /* Nereden alınır */
 .where{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}.where .ty{margin-top:8px}
 .where-sub{margin:0;text-align:center;font-size:13px;color:var(--mut)}

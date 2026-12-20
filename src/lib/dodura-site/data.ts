@@ -8,6 +8,7 @@ import type { SizeChart } from "../size-chart";
 export type ModelKey = "ayakkabi" | "bot" | "babet";
 export type DoduraVariant = { id: string; size: string; stock: number; price: number; compareAt: number | null };
 export type DoduraColor = {
+  id: string;          // yerihisset ürün id'si (yorumlar için)
   slug: string;        // yerihisset ürün slug'ı
   colorTr: string;     // "Beyaz-Turuncu" (+ " · Mat" mat deride)
   colorEn: string;
@@ -20,7 +21,8 @@ export type DoduraColor = {
 };
 // Fiyat kuralı (kullanıcı 2026-12-20): dodura.com marka sayfası; yerihisset'in indirimli fiyatını değil tavsiye edilen satış
 // fiyatını gösterir (Trendyol ile aynı, bayiyi korur). İngilizce sayfada fiyat YOK (yurt dışı fiyatı henüz belli değil).
-export type DoduraModel = { key: ModelKey; colors: DoduraColor[]; cover: string | null; msrp: number; inStock: boolean; sizes: string[] };
+export type DoduraReview = { name: string; origin: string | null; rating: number; comment: string; date: string; images: string[]; colorTr: string; colorEn: string };
+export type DoduraModel = { key: ModelKey; colors: DoduraColor[]; cover: string | null; msrp: number; inStock: boolean; sizes: string[]; reviews: DoduraReview[] };
 export type DoduraData = { intro: string; models: DoduraModel[]; sizeChart: SizeChart | null };
 
 export const MODEL_ORDER: ModelKey[] = ["ayakkabi", "bot", "babet"];
@@ -77,7 +79,42 @@ function toColor(p: any): DoduraColor {
   const images = (Array.isArray(p.images) && p.images.length ? p.images : p.image_url ? [p.image_url] : []).filter(Boolean);
   const inStock = variants.length ? variants.some((v) => v.stock > 0 && v.price > 0) : num(p.stock) > 0;
   const msrp = Math.max(0, ...variants.map((v) => Math.max(v.compareAt || 0, v.price)), priced.length ? 0 : price);
-  return { slug: p.slug, colorTr: tr, colorEn: en, images, variants, price, compareAt, msrp, inStock };
+  return { id: String(p.id), slug: p.slug, colorTr: tr, colorEn: en, images, variants, price, compareAt, msrp, inStock };
+}
+
+// YORUMLAR (kullanıcı 2026-12-20: "ürün yorumları benim için çok kritik"). Onaylı order_reviews: sitede satın alanların
+// yorumları + panelden elle eklenenler (Trendyol müşterisi vb., origin etiketiyle). Model sayfasında o modelin bütün renklerinin
+// yorumları birlikte (yerihisset'te de bot yorumu bütün botlarda görünür). Ad: elle eklenende author_name, üyede "Ad S." (RPC).
+async function attachReviews(sb: any, models: DoduraModel[]) {
+  const ids = models.flatMap((m) => m.colors.map((c) => c.id));
+  if (!ids.length) return;
+  const { data, error } = await sb.from("order_reviews")
+    .select("product_id, user_id, author_name, origin, comment, rating_overall, rating_shipping, rating_quality, rating_communication, images, created_at")
+    .eq("is_approved", true).in("product_id", ids).order("created_at", { ascending: false });
+  if (error || !data?.length) return;
+  const userIds = [...new Set((data as any[]).map((r) => r.user_id).filter(Boolean))];
+  const nameById = new Map<string, string>();
+  if (userIds.length) {
+    const { data: names } = await sb.rpc("review_author_names", { p_user_ids: userIds });
+    for (const n of (names as any[]) ?? []) if (n.display_name) nameById.set(n.user_id, String(n.display_name));
+  }
+  for (const m of models) {
+    const byId = new Map(m.colors.map((c) => [c.id, c]));
+    m.reviews = (data as any[]).filter((r) => byId.has(String(r.product_id))).map((r) => {
+      const nums = [r.rating_shipping, r.rating_quality, r.rating_communication].filter((x) => typeof x === "number") as number[];
+      const rating = typeof r.rating_overall === "number" ? r.rating_overall : nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : 5;
+      return {
+        name: String(r.author_name || nameById.get(r.user_id) || "").trim(),
+        origin: r.origin ? String(r.origin) : null,
+        rating: Math.max(1, Math.min(5, rating)),
+        comment: String(r.comment || "").trim(),
+        date: String(r.created_at || ""),
+        images: Array.isArray(r.images) ? r.images.filter(Boolean) : [],
+        colorTr: byId.get(String(r.product_id))!.colorTr,
+        colorEn: byId.get(String(r.product_id))!.colorEn,
+      };
+    }); // yalnız puan verilen (yorumsuz) değerlendirme de ortalamaya girer; kart olarak gösterilmez
+  }
 }
 
 let cache: { at: number; data: DoduraData } | null = null;
@@ -94,7 +131,7 @@ export async function getDoduraData(): Promise<DoduraData> {
   }
   const [{ data: rows }, { data: chart }] = await Promise.all([
     sb.from("products")
-      .select("title, slug, price, stock, images, image_url, created_at, product_variants(id, is_active, stock, price, compare_at_price, variant_options(value))")
+      .select("id, title, slug, price, stock, images, image_url, created_at, product_variants(id, is_active, stock, price, compare_at_price, variant_options(value))")
       .eq("brand_id", brand.id)
       .eq("is_active", true)
       .order("created_at", { ascending: true }),
@@ -112,8 +149,10 @@ export async function getDoduraData(): Promise<DoduraData> {
     const colors = [...byModel.get(key)!].sort((a, b) => Number(b.inStock) - Number(a.inStock)); // stoktaki renk önce
     const prices = colors.map((c) => c.msrp).filter((x) => x > 0);
     const sizes = [...new Set(colors.flatMap((c) => c.variants.map((v) => v.size)))].sort((a, b) => sizeKey(a) - sizeKey(b));
-    return { key, colors, cover: colors[0]?.images[0] ?? null, msrp: prices.length ? Math.min(...prices) : 0, inStock: colors.some((c) => c.inStock), sizes };
+    return { key, colors, cover: colors[0]?.images[0] ?? null, msrp: prices.length ? Math.min(...prices) : 0, inStock: colors.some((c) => c.inStock), sizes, reviews: [] as DoduraReview[] };
   });
+
+  await attachReviews(sb, models);
 
   const data: DoduraData = {
     intro: String(brand.intro || ""),
