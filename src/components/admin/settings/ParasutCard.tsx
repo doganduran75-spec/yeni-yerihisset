@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { siteAlert, siteConfirm } from "@/components/ui/site-dialog";
-import { Receipt, Loader2, ExternalLink, CheckCircle2, Link2, Plus, AlertCircle } from "lucide-react";
+import { Receipt, Loader2, CheckCircle2, Link2, Plus, AlertCircle } from "lucide-react";
 
 async function authHeaders(): Promise<Record<string, string>> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -41,10 +41,9 @@ type Ch = { channel: string; account_id: string | null; account_name: string | n
 type Carrier = { name: string; vkn: string | null };
 
 export default function ParasutCard() {
-  const [f, setF] = useState({ parasut_enabled: false, parasut_client_id: "", parasut_client_secret: "", parasut_v2_client_id: "", parasut_v2_client_secret: "", parasut_company_id: "", parasut_shipment_included: true, parasut_shipping_product_id: "" });
+  const [f, setF] = useState({ parasut_enabled: false, parasut_v2_client_id: "", parasut_v2_client_secret: "", parasut_company_id: "", parasut_shipment_included: true, parasut_shipping_product_id: "" });
   const [pps, setPps] = useState<{ parasut_id: string; name: string | null; code: string | null; vat_rate: number | null }[]>([]);
   const [st, setSt] = useState<any>(null);
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [chs, setChs] = useState<Ch[]>([]);
   const [accounts, setAccounts] = useState<{ id: string; name: string; type: string | null }[]>([]);
@@ -56,7 +55,7 @@ export default function ParasutCard() {
     const r = await fetch("/api/admin/settings", { headers: await authHeaders(), cache: "no-store" });
     const d = (await r.json().catch(() => ({})))?.settings || {};
     setF({
-      parasut_enabled: !!d.parasut_enabled, parasut_client_id: d.parasut_client_id ?? "", parasut_client_secret: d.parasut_client_secret ?? "",
+      parasut_enabled: !!d.parasut_enabled,
       parasut_v2_client_id: d.parasut_v2_client_id ?? "", parasut_v2_client_secret: d.parasut_v2_client_secret ?? "",
       parasut_company_id: d.parasut_company_id ?? "", parasut_shipment_included: d.parasut_shipment_included !== false,
       parasut_shipping_product_id: d.parasut_shipping_product_id ?? "",
@@ -87,7 +86,7 @@ export default function ParasutCard() {
     try {
       const r = await fetch("/api/admin/settings", {
         method: "POST", headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({ settings: { ...next, parasut_client_id: next.parasut_client_id.trim(), parasut_client_secret: next.parasut_client_secret.trim(),
+        body: JSON.stringify({ settings: { ...next,
           parasut_v2_client_id: next.parasut_v2_client_id.trim(), parasut_v2_client_secret: next.parasut_v2_client_secret.trim(), parasut_company_id: next.parasut_company_id.trim() } }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Kaydedilemedi");
@@ -143,10 +142,6 @@ export default function ParasutCard() {
           <p className="text-[11px] text-muted-foreground">devhub.parasut.com → “Paraşüt Kullanıcısıyım”. Dönüş adresleri (Redirect URI): <span className="font-mono">https://dev.yerihisset.com/admin/parasut/baglan</span> · <span className="font-mono">https://www.yerihisset.com/admin/parasut/baglan</span> · <span className="font-mono">https://yerihisset.com/admin/parasut/baglan</span>. Paraşüt’te kullanıcına “Uygulama Entegrasyonları” yetkisi açık olmalı.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <label className="space-y-1"><span className={lbl}>Eski Client ID (10 Aralık’ta kapanır)</span>
-            <Input value={f.parasut_client_id} onChange={(e) => setF({ ...f, parasut_client_id: e.target.value })} autoComplete="off" /></label>
-          <label className="space-y-1"><span className={lbl}>Eski Client Secret</span>
-            <Input type="password" value={f.parasut_client_secret} onChange={(e) => setF({ ...f, parasut_client_secret: e.target.value })} autoComplete="off" /></label>
           <label className="space-y-1"><span className={lbl}>Firma no</span>
             <Input value={f.parasut_company_id} onChange={(e) => setF({ ...f, parasut_company_id: e.target.value })} placeholder="uygulama.parasut.com/123456 → 123456" /></label>
         </div>
@@ -161,7 +156,7 @@ export default function ParasutCard() {
         <div className="rounded-lg border p-3 space-y-2">
           {st?.connected && !st.newAuth && (
             <div className="rounded-md bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900 flex flex-wrap items-center gap-2">
-              Bu bağlantı eski altyapıda — <b>10 Aralık 2026’da kapanır</b>. {st.hasNewApp ? "Yeni altyapıya geçmek için:" : "Önce yukarıya yeni (DevHub) Client ID ve Secret’ı gir ve kaydet."}
+              Bu bağlantı eski altyapıda ve artık çalışmaz. {st.hasNewApp ? "Yeni altyapıya geçmek için:" : "Önce yukarıya yeni (DevHub) Client ID ve Secret’ı gir ve kaydet."}
               {st.hasNewApp && <Button size="sm" disabled={!!busy} onClick={() => run("auth", connectNew)}>{busy === "auth" ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} Paraşüt ile yeniden bağlan</Button>}
             </div>
           )}
@@ -190,19 +185,8 @@ export default function ParasutCard() {
             </div>
           ) : st?.connected ? null : st?.hasNewApp ? (
             <Button size="sm" disabled={!!busy} onClick={() => run("auth", connectNew)}>{busy === "auth" ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} Paraşüt ile bağlan</Button>
-          ) : st?.authorizeUrl ? (
-            <div className="space-y-2">
-              <p className="text-xs">1) <a href={st.authorizeUrl} target="_blank" rel="noopener noreferrer" className="underline font-semibold inline-flex items-center gap-1">Paraşüt’te izin ver <ExternalLink size={12} /></a> — giriş yap, “izin ver” de, ekranda çıkan kodu kopyala. 2) Kodu buraya yapıştır:</p>
-              <div className="flex gap-2">
-                <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paraşüt’ün verdiği kod" className="font-mono" />
-                <Button size="sm" disabled={!code.trim() || !!busy} onClick={() => run("conn", async () => {
-                  const s = await api({ op: "connect", code }); setSt(s); setCode("");
-                  setAccounts((await api({ op: "accounts" })).accounts || []);
-                })}>{busy === "conn" ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} Bağlan</Button>
-              </div>
-            </div>
           ) : (
-            <p className="text-xs text-muted-foreground">Bağlanmak için önce Client ID ve Secret’ı kaydet.</p>
+            <p className="text-xs text-muted-foreground">Bağlanmak için önce yeni Client ID ve Secret’ı kaydet.</p>
           )}
           {st?.error && <p className="text-xs text-red-600">{st.error}</p>}
         </div>

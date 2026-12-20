@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { getAuthUserFromRequest } from "@/lib/auth-from-request";
 import {
-  ParasutError, connectionStatus, connectWithCode, connectWithOidc, markOfflineDenied, startAuthorize, disconnect, listAccounts, listInvoiceCategories, syncProducts, matchProducts, pushCodesToParasut,
+  ParasutError, connectionStatus, connectWithOidc, markOfflineDenied, startAuthorize, disconnect, listAccounts, listInvoiceCategories, syncProducts, matchProducts, pushCodesToParasut,
 } from "@/lib/parasut";
 import { invoiceOrder, checkInvoice, invoicePdfUrl, refundInvoiceOrder, redoInvoiceOrder } from "@/lib/parasut-invoice";
 import { pushInvoiceToMarketplace, MarketplaceInvoiceError } from "@/lib/marketplace-invoice";
@@ -25,10 +25,6 @@ export async function POST(req: NextRequest) {
   try {
     switch (body.op) {
       case "status": return NextResponse.json({ ok: true, ...(await connectionStatus(sb)) });
-      case "connect":
-        if (!String(body.code || "").trim()) return NextResponse.json({ error: "Kodu yapıştır" }, { status: 400 });
-        await connectWithCode(sb, String(body.code));
-        return NextResponse.json({ ok: true, ...(await connectionStatus(sb)) });
       // Yeni altyapı (id.parasut.com, PKCE): giriş adresi → Paraşüt onayı → /admin/parasut/baglan → connect_oidc
       case "authorize": return NextResponse.json({ ok: true, url: await startAuthorize(sb, String(body.origin || "")) });
       case "connect_oidc":

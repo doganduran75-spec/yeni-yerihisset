@@ -4,8 +4,8 @@
 //   • YENİ: id.parasut.com (OpenID Connect) — Authorization Code + PKCE + state. DevHub client'ı (parasut_v2_*).
 //     Panelde "Paraşüt ile bağlan" → Paraşüt girişi + onay → /admin/parasut/baglan'a döner (kod yapıştırma yok).
 //     refresh_token ~30 gün; kullanılmazsa düşer → parasutKeepAlive birkaç günde bir yeniler.
-//   • ESKİ: api.parasut.com/oauth, kod yapıştırma (redirect urn:ietf:wg:oauth:2.0:oob). Geçiş paralel: yeniden
-//     bağlanılana kadar çalışır (parasut_auth.issuer boş = eski).
+//   • ESKİ yol (api.parasut.com/oauth, kod yapıştırma) 2026-12-20'de koddan kaldırıldı (yeni bağlantı doğrulandı; kullanıcı
+//     onayı). settings.parasut_client_id / _secret kolonları DB'de duruyor, kullanılmıyor.
 //   Paraşüt şifresi sunucuya hiç yazılmaz. access_token 2 saat; refresh_token yenilemede değişebilir → parasut_auth.
 //   Hız sınırı: 10 saniyede 10 istek → süreç içinde sıraya alınır, 429'da bekleyip bir kez daha denenir.
 //   Uç: https://api.parasut.com/v4/{firma_no}/…
@@ -15,7 +15,6 @@ import type { createAdminClient } from "@/lib/supabase-admin";
 type Sb = ReturnType<typeof createAdminClient>;
 
 const BASE = "https://api.parasut.com";
-export const PARASUT_REDIRECT = "urn:ietf:wg:oauth:2.0:oob";
 // Yeni kimlik altyapısı (DevHub OAuth rehberi)
 const ID_BASE = "https://id.parasut.com/realms/parasut/protocol/openid-connect";
 export const PARASUT_CALLBACK = "/admin/parasut/baglan";
@@ -45,12 +44,10 @@ export function isParasutUnavailable(e: unknown): boolean {
 
 export async function parasutConfig(sb: Sb) {
   const { data } = await (sb as any).from("settings")
-    .select("parasut_enabled, parasut_client_id, parasut_client_secret, parasut_v2_client_id, parasut_v2_client_secret, parasut_company_id, parasut_shipment_included")
+    .select("parasut_enabled, parasut_v2_client_id, parasut_v2_client_secret, parasut_company_id, parasut_shipment_included")
     .order("id").limit(1).maybeSingle();
   return {
     enabled: !!data?.parasut_enabled,
-    clientId: String(data?.parasut_client_id || "").trim(),
-    clientSecret: String(data?.parasut_client_secret || "").trim(),
     v2ClientId: String(data?.parasut_v2_client_id || "").trim(),
     v2ClientSecret: String(data?.parasut_v2_client_secret || "").trim(),
     companyId: String(data?.parasut_company_id || "").trim(),
@@ -59,23 +56,16 @@ export async function parasutConfig(sb: Sb) {
 }
 export type ParasutConfig = Awaited<ReturnType<typeof parasutConfig>>;
 
-export const authorizeUrl = (clientId: string) =>
-  `${BASE}/oauth/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: PARASUT_REDIRECT, response_type: "code" })}`;
-
 // ── Oturum ──────────────────────────────────────────────────────────────────
 
 type Tokens = { access_token: string; refresh_token?: string; expires_in: number; refresh_expires_in?: number; scope?: string };
 
-/** issuer "id" = id.parasut.com (form-urlencoded); diğeri eski api.parasut.com/oauth */
-async function tokenRequest(form: Record<string, string>, issuer: string | null = null): Promise<Tokens> {
-  const id = issuer === "id";
+/** id.parasut.com token ucu (form-urlencoded) */
+async function tokenRequest(form: Record<string, string>): Promise<Tokens> {
   let res: Response;
   try {
-    res = id
-      ? await fetch(`${ID_BASE}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-          body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(20000), cache: "no-store" })
-      : await fetch(`${BASE}/oauth/token`, { method: "POST", body: (() => { const f = new FormData(); for (const [k, v] of Object.entries(form)) f.append(k, v); return f; })(),
-          signal: AbortSignal.timeout(20000), cache: "no-store" });
+    res = await fetch(`${ID_BASE}/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(20000), cache: "no-store" });
   } catch (e: any) { throw new ParasutError(0, `Paraşüt'e bağlanılamadı: ${e?.message || e}`); }
   const j: any = await res.json().catch(() => null);
   if (!res.ok || !j?.access_token) {
@@ -144,7 +134,7 @@ export async function connectWithOidc(sb: Sb, code: string, state: string) {
   let t: Tokens;
   try {
     t = await tokenRequest({ grant_type: "authorization_code", client_id: c.v2ClientId, client_secret: c.v2ClientSecret,
-      code: code.trim(), redirect_uri: a.pending_redirect, code_verifier: a.pending_verifier }, "id");
+      code: code.trim(), redirect_uri: a.pending_redirect, code_verifier: a.pending_verifier });
   } catch (e: any) {
     // Paraşüt süresiz oturuma izin vermiyorsa ("Offline tokens not allowed …") bir dahaki bağlanma normal oturumla
     if (/offline/i.test(String(e?.message))) { await markOfflineDenied(sb); throw new ParasutError(400, "Paraşüt süresiz oturuma izin vermedi — bir kez daha “Paraşüt ile bağlan”a bas (normal oturumla bağlanır)."); }
@@ -167,18 +157,6 @@ export async function markOfflineDenied(sb: Sb) {
   await (sb as any).from("parasut_auth").upsert({ id: 1, offline_denied: true });
 }
 
-/** Paraşüt'ün verdiği tek kullanımlık kodla bağlan */
-export async function connectWithCode(sb: Sb, code: string) {
-  const c = await parasutConfig(sb);
-  if (!c.clientId || !c.clientSecret) throw new ParasutError(400, "Önce Client ID ve Client Secret'ı kaydet.");
-  const t = await tokenRequest({ grant_type: "authorization_code", client_id: c.clientId, client_secret: c.clientSecret, code: code.trim(), redirect_uri: PARASUT_REDIRECT });
-  await saveTokens(sb, t, { connected_at: new Date().toISOString(), issuer: null });
-  try {
-    const me = await rawCall(t.access_token, "GET", "/v4/me");
-    await (sb as any).from("parasut_auth").update({ user_email: me?.data?.attributes?.email ?? null }).eq("id", 1);
-  } catch { /* bilgi amaçlı */ }
-}
-
 export async function disconnect(sb: Sb) {
   await (sb as any).from("parasut_auth").delete().eq("id", 1);
 }
@@ -189,9 +167,9 @@ async function accessToken(sb: Sb, c: ParasutConfig, force = false): Promise<str
   const { data: a } = await (sb as any).from("parasut_auth").select("*").eq("id", 1).maybeSingle();
   if (!a?.refresh_token) throw new ParasutError(401, "Paraşüt bağlı değil (Ayarlar › Entegrasyonlar › Paraşüt › Bağlan).");
   if (!force && a.access_token && a.expires_at && new Date(a.expires_at).getTime() > Date.now() + 5 * 60_000) return a.access_token;
-  // Bağlantının türüne göre: yeni (id.parasut.com, DevHub client) ya da eski (api.parasut.com, eski client)
-  const id = a.issuer === "id";
-  const [cid, csec] = id ? [c.v2ClientId, c.v2ClientSecret] : [c.clientId, c.clientSecret];
+  // Eski altyapı (api.parasut.com) bağlantısı artık yenilenemez → yeniden bağlan
+  if (a.issuer !== "id") throw new ParasutError(401, RECONNECT);
+  const [cid, csec] = [c.v2ClientId, c.v2ClientSecret];
   refreshing ??= (async () => {
     // SÜREÇLER ARASI KİLİT (2026-11-08): site pm2 cluster'da 4 işlem. refresh_token tek kullanımlık — iki işlem (ör. dakikalık
     // iş + paneldeki "Faturayı kes") aynı anda aynı token'la yenilerse Paraşüt (id.parasut.com) bunu çalıntı sayıp OTURUMU
@@ -216,7 +194,7 @@ async function accessToken(sb: Sb, c: ParasutConfig, force = false): Promise<str
         throw new ParasutError(503, "Paraşüt oturumu şu an yenileniyor — birkaç saniye sonra tekrar dene.");
       }
       try {
-        const t = await tokenRequest({ grant_type: "refresh_token", client_id: cid, client_secret: csec, refresh_token: a.refresh_token }, a.issuer);
+        const t = await tokenRequest({ grant_type: "refresh_token", client_id: cid, client_secret: csec, refresh_token: a.refresh_token });
         await saveTokens(sb, t, { refresh_lock_until: null }, a.refresh_token);
         return t.access_token;
       } catch (e: any) {
@@ -317,12 +295,11 @@ export async function connectionStatus(sb: Sb) {
   const { data: a } = await (sb as any).from("parasut_auth").select("connected_at, user_email, expires_at, issuer, refresh_token, refresh_expires_at, last_error, offline, last_drop_error, last_drop_at").eq("id", 1).maybeSingle();
   const connected = !!(a?.connected_at && a?.refresh_token);
   return {
-    enabled: c.enabled, hasApp: !!(c.clientId && c.clientSecret), hasNewApp: !!(c.v2ClientId && c.v2ClientSecret), companyId: c.companyId,
+    enabled: c.enabled, hasNewApp: !!(c.v2ClientId && c.v2ClientSecret), companyId: c.companyId,
     connected, connectedAt: a?.connected_at ?? null, userEmail: a?.user_email ?? null,
     // Yeni altyapı mı (id.parasut.com)? Eski bağlantı 10 Aralık 2026'da kapanır → "yeniden bağlan" gerekir
     newAuth: connected && a?.issuer === "id", refreshExpiresAt: a?.refresh_expires_at ?? null, lastError: a?.last_error ?? null,
     offline: !!a?.offline || (a?.issuer === "id" && isOfflineToken({ refresh_token: a?.refresh_token })), lastDropError: a?.last_drop_error ?? null, lastDropAt: a?.last_drop_at ?? null,
-    authorizeUrl: c.clientId ? authorizeUrl(c.clientId) : null,
   };
 }
 
