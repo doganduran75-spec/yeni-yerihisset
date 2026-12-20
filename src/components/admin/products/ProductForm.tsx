@@ -41,6 +41,7 @@ export default function ProductForm({ productId, initialData }: ProductFormProps
     short_description: "",
     description: "",
     images: [] as string[],
+    google_image: "", // Google Alışveriş / Meta kataloğunda ana görsel (boş = kapak)
     tags: [] as string[],
     has_variants: false,
     selected_group_id: "",
@@ -66,6 +67,7 @@ export default function ProductForm({ productId, initialData }: ProductFormProps
         model_id: initialData.model_id || "",
         brand_id: initialData.brand_id || "",
         short_description: initialData.short_description || "",
+        google_image: initialData.google_image || "",
         tags: initialData.tags || [],
         variants: sortByVariantValue(
           initialData.product_variants?.map((v: any) => ({
@@ -366,6 +368,7 @@ export default function ProductForm({ productId, initialData }: ProductFormProps
         short_description: formData.short_description,
         description: formData.description,
         images: formData.images,
+        google_image: formData.google_image && formData.images.includes(formData.google_image) ? formData.google_image : null,
         tags: formData.tags,
         is_active: formData.is_active,
         has_variants: formData.has_variants,
@@ -884,7 +887,7 @@ export default function ProductForm({ productId, initialData }: ProductFormProps
               <span className="w-1.5 h-6 bg-blue-600 rounded-full" />
               Görseller
             </h3>
-            <p className="text-[11px] text-slate-400">Sürükle-bırak ile sıralayın. İlk görsel kapak fotoğrafı olur.</p>
+            <p className="text-[11px] text-slate-400">Sürükle-bırak ile sıralayın. İlk görsel kapak fotoğrafı olur. Resmin üstündeki “G” düğmesi: Google Alışveriş ve Instagram kataloğunda ana görsel o olur (sitedeki sıra değişmez; seçilmezse kapak gider).</p>
             <div className="grid grid-cols-2 gap-3">
               {/* Yükleme butonu */}
               <div className="relative aspect-square border-2 border-dashed rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer group">
@@ -916,6 +919,20 @@ export default function ProductForm({ productId, initialData }: ProductFormProps
                       KAPAK
                     </span>
                   )}
+
+                  {/* Google görseli: Google Alışveriş / Meta kataloğunda ana görsel (data-google-image) */}
+                  {(formData.google_image ? formData.google_image === url : idx === 0) && (
+                    <span className="absolute bottom-1.5 right-1.5 text-[9px] font-black bg-emerald-600 text-white px-1.5 py-0.5 rounded-full shadow" data-google-image>
+                      GOOGLE
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    title={formData.google_image === url ? "Google seçimini kaldır (kapak gider)" : "Google'da bu görsel görünsün"}
+                    onClick={() => setFormData((p) => ({ ...p, google_image: p.google_image === url ? "" : url }))}
+                    className={cn("absolute top-1.5 right-14 w-5 h-5 rounded-full text-[10px] font-black shadow transition-all",
+                      formData.google_image === url ? "bg-emerald-600 text-white" : "bg-white/90 text-slate-700 opacity-0 group-hover:opacity-100")}
+                  >G</button>
 
                   {/* Sıra numarası */}
                   <span className="absolute top-1.5 left-1.5 text-[9px] font-black bg-black/40 text-white w-4 h-4 rounded-full flex items-center justify-center">

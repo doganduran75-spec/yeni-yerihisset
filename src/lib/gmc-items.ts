@@ -83,7 +83,7 @@ export async function buildGmcItems(sb: Sb, opts: { productIds?: string[]; setti
   let q = (sb as any)
     .from("products")
     .select(`
-      id, title, description, short_description, slug, price, stock, images, image_url, has_variants, tags,
+      id, title, description, short_description, slug, price, stock, images, image_url, google_image, has_variants, tags,
       brands (name),
       categories (name),
       product_variants (
@@ -103,8 +103,12 @@ export async function buildGmcItems(sb: Sb, opts: { productIds?: string[]; setti
   const items: GmcItem[] = [];
   for (const product of (products as any[]) ?? []) {
     const productUrl = `${storeUrl}/products/${product.slug}`;
-    const primaryImage = (product.images as string[] | null)?.[0] ?? product.image_url ?? "";
-    const additionalImages = ((product.images as string[] | null) ?? []).slice(1);
+    // Google görseli (panel › ürün › Görseller › "Google"): seçili ve hâlâ ürünün resimlerindeyse ana görsel o; boşsa kapak
+    // (kullanıcı 2026-12-20: Babet Koyu Yeşil-Krep çok bakılıyor ama Google'da tıklanmıyor → görseli değiştir)
+    const imgs = (product.images as string[] | null) ?? [];
+    const gImg = product.google_image && imgs.includes(product.google_image) ? (product.google_image as string) : null;
+    const primaryImage = gImg ?? imgs[0] ?? product.image_url ?? "";
+    const additionalImages = imgs.filter((u) => u !== primaryImage);
     const brandName = product.brands?.name || defaultBrand;
     const categoryName = product.categories?.name || "";
     const description = plain(product.description) || plain(product.short_description) || product.title;

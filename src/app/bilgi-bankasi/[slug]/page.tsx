@@ -195,6 +195,10 @@ export default async function ArticlePage({
         .kb-content img { width: auto; height: auto; max-width: 100%; border-radius: 0.75rem; margin: 1.25em auto; display: block; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
         .kb-content img[src*="/icon-instagram"], .kb-content img[src*="/icon-youtube"] { display: none; }
         .kb-content blockquote { border-left: 3px solid #879b60; padding-left: 1rem; margin: 1em 0; color: #64748b; font-style: italic; }
+        .kb-content table { width: 100%; border-collapse: collapse; margin: 1em 0; font-size: 0.95rem; display: block; overflow-x: auto; }
+        .kb-content th, .kb-content td { border: 1px solid #e2e8f0; padding: 0.5em 0.75em; text-align: left; color: #475569; white-space: nowrap; }
+        .kb-content th { background: #f4efe6; color: #1e293b; font-weight: 700; }
+        .kb-content tr:nth-child(even) td { background: #fafaf7; }
         .kb-content code { background: #f1f5f9; padding: 0.15em 0.4em; border-radius: 0.25rem; font-size: 0.875em; color: #536430; }
       `}</style>
     </div>

@@ -1763,6 +1763,7 @@ export type Database = {
           description: string | null
           has_variants: boolean | null
           id: string
+          google_image: string | null
           image_url: string | null
           images: string[] | null
           in_production: number
@@ -1786,6 +1787,7 @@ export type Database = {
           description?: string | null
           has_variants?: boolean | null
           id?: string
+          google_image?: string | null
           image_url?: string | null
           images?: string[] | null
           in_production?: number
@@ -1809,6 +1811,7 @@ export type Database = {
           description?: string | null
           has_variants?: boolean | null
           id?: string
+          google_image?: string | null
           image_url?: string | null
           images?: string[] | null
           in_production?: number
