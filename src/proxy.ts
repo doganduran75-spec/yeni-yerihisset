@@ -58,8 +58,32 @@ function attipas(request: NextRequest): NextResponse | null {
   return NextResponse.rewrite(url, { request: { headers } });
 }
 
+// DODURA VİTRİN SİTESİ (kullanıcı 2026-12-20): dodura.com aynı uygulamadan, Türkçe / İngilizce portfolyo. Attipas ile aynı yol:
+// alan adına gelen istek içeride /dodura-site/... adresine çevrilir (src/app/dodura-site), iç yönlendirme işareti + http kuralı
+// aynı (yukarıdaki notlar). yerihisset.com'da /dodura-site kapalı. www.dodura.com → dodura.com. Yerel deneme: http://dodura.localhost:3000
+const DODURA_APEX = "dodura.com";
+const DODURA_HOSTS = new Set(
+  (process.env.DODURA_HOSTS || `${DODURA_APEX},www.${DODURA_APEX},dodura.localhost`).split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
+);
+
+function dodura(request: NextRequest): NextResponse | null {
+  const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+  const { pathname, search } = request.nextUrl;
+  const isSitePath = pathname === "/dodura-site" || pathname.startsWith("/dodura-site/");
+  if (isSitePath && request.headers.get(ATTIPAS_MARK) === ATTIPAS_TOKEN) return NextResponse.next(); // ikinci geçiş (iç yönlendirme)
+  if (!DODURA_HOSTS.has(host)) return isSitePath ? new NextResponse("Not found", { status: 404 }) : null;
+  if (host === `www.${DODURA_APEX}`) return NextResponse.redirect(`https://${DODURA_APEX}${pathname}${search}`, 301);
+  if (ATTIPAS_PASS.test(pathname)) return NextResponse.next();
+  const url = request.nextUrl.clone();
+  url.pathname = `/dodura-site${pathname === "/" ? "" : pathname}`;
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname)) url.protocol = "http:";
+  const headers = new Headers(request.headers);
+  headers.set(ATTIPAS_MARK, ATTIPAS_TOKEN);
+  return NextResponse.rewrite(url, { request: { headers } });
+}
+
 export function proxy(request: NextRequest) {
-  const site = attipas(request);
+  const site = attipas(request) || dodura(request);
   if (site) return site;
   if (!MAINTENANCE) return NextResponse.next();
 

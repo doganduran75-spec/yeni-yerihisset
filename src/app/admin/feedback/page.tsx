@@ -10,7 +10,10 @@ import NoResultSearches from "@/components/admin/NoResultSearches";
 import { siteAlert, siteConfirm } from "@/components/ui/site-dialog";
 import { Loader2, Check, CalendarClock, Undo2, Mail, MessageSquare, Inbox, Plus, Search, Trash2 } from "lucide-react";
 
-const SOURCE: Record<string, string> = { search: "sonuçsuz aramadan", admin: "elle eklendi" };
+const SOURCE: Record<string, string> = {
+  search: "sonuçsuz aramadan", admin: "elle eklendi",
+  "dodura-partner": "dodura.com satış ortaklığı başvurusu", "dodura-partner-en": "dodura.com satış ortaklığı başvurusu (İngilizce)",
+};
 
 type Feedback = {
   id: string;
