@@ -71,7 +71,7 @@ export default {
       const good = a?.src === "/t.jpg" && /object-cover/.test(a.className) && a.style?.objectPosition === "50% 30%"
         && b2?.src === "/y.svg" && /object-contain/.test(b2.className) && c?.style?.objectPosition === "50% 100%";
       t.add(good ? "ok" : "fail", "Kartta dik görsel kartı dolduruyor, seçilen kısım görünüyor; dik görsel yoksa yatay görsel eskisi gibi", good ? "" : JSON.stringify({ a, b2, c }).slice(0, 200));
-      const ok2 = /<CardImg it=\{it\} \/>/.test(pc) && (pc.match(/<CardImg it=\{it\} \/>/g) || []).length >= 2 && /it\.image \|\| it\.imageTall/.test(ps)
+      const ok2 = /<CardImg it=\{it\} \/>/.test(pc) && (pc.match(/<CardImg it=\{it\}(?: first=\{i === 0\})? \/>/g) || []).length >= 2 && /it\.image \|\| it\.imageTall/.test(ps)
         && /function PrincipleCrop/.test(tab) && /"4 \/ 3"/.test(tab) && /type="range"/.test(tab);
       t.add(ok2 ? "ok" : "fail", "Masaüstü ve telefon kartı aynı kırpmayı kullanıyor; panelde önizlemeli kaydırma çubuğu var", ok2 ? "" : "PrincipleCarousel / PrincipleStories / HomeContentTab satırları eksik");
       // 2026-11-19: telefon kartında görsel alanı sabit oran (paneldeki önizlemeyle aynı, 10:7 — sabit kart yüksekliği yok);

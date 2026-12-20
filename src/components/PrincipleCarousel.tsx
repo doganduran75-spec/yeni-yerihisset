@@ -18,9 +18,13 @@ const EPI = "var(--font-epilogue), 'Epilogue', system-ui, sans-serif";
 // kartı doldurur (object-cover), görünen kısım panelde "Kartlarda görünen kısım" (focusY: 0 üst, 100 alt). Dik görsel
 // yoksa eski davranış: yatay görsel (image) kırpılmadan sığdırılır.
 // Kural ortak dosyada (Hakkımızda sayfası da kullanır): src/lib/principle-image.ts
-function CardImg({ it }: { it: PItem }) {
+// AÇILIŞ HIZI (iş listesi c-lcp-dogrula, 2026-12-20 Lighthouse mobil: LCP 4,9–5,2 sn): telefonda ilk ekrandaki en büyük şey
+// ilk kartın görseli; "lazy" olduğu için tarayıcı onu geç istiyordu (~1,9 sn bekleme). İlk kart hemen + yüksek öncelikle,
+// diğerleri lazy. Reklamdan / tekrar gelen ziyaretçi hikâyeyi görmez → onlar için LCP bu görsel.
+function CardImg({ it, first = false }: { it: PItem; first?: boolean }) {
   const c = principleCardImage(it);
-  return c ? <img src={c.src} srcSet={c.srcSet} sizes={c.sizes} alt={it.title} className={c.className} style={c.style} loading="lazy" /> : null;
+  return c ? <img src={c.src} srcSet={c.srcSet} sizes={c.sizes} alt={it.title} className={c.className} style={c.style}
+    loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} /> : null;
 }
 
 export default function PrincipleCarousel({ variant }: { variant: "mobile" | "desktop" }) {
@@ -75,13 +79,13 @@ export default function PrincipleCarousel({ variant }: { variant: "mobile" | "de
         )}
       </div>
       <div ref={strip} onScroll={onScroll} className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-5" style={{ scrollbarWidth: "none", scrollPaddingInline: 20 }}>
-        {items.map((it) => (
+        {items.map((it, i) => (
           <div key={it.title} className="snap-start shrink-0 w-[82%] rounded-2xl overflow-hidden bg-white flex flex-col"
             style={{ border: "1px solid #E8E4DC" }}>
             {/* Görsel alanı paneldeki "Telefon: kaydırmalı kart" önizlemesiyle aynı oranda (kullanıcı 2026-11-19: sabit kart
                 yüksekliğinde görsel basık kalıp alttaki ölçü yazıları kesiliyordu) */}
             <div className="shrink-0 bg-[#F4EFE6] overflow-hidden" style={{ aspectRatio: PRINCIPLE_CARD_RATIO.mobile }}>
-              <CardImg it={it} />
+              <CardImg it={it} first={i === 0} />
             </div>
             <div className="px-4 py-3">
               <p style={{ fontFamily: EPI, fontWeight: 700, fontSize: 17, color: "#1C1C19", lineHeight: 1.2 }}>{it.title}</p>

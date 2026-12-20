@@ -13,6 +13,9 @@ export default {
   async run(t) {
     await t.part("Kod", async () => {
       const sp = rd("src/lib/story-preload.ts"), ps = rd("src/components/PrincipleStories.tsx"), pg = rd("src/app/page.tsx");
+      // İlk prensip kartı görseli lazy değil (c-lcp-dogrula 2026-12-20: Lighthouse mobil LCP 5 sn, görsel ~1,9 sn geç isteniyordu)
+      const pcar = rd("src/components/PrincipleCarousel.tsx");
+      t.add(/loading=\{first \? "eager" : "lazy"\} fetchPriority=\{first \? "high" : undefined\}/.test(pcar) && /<CardImg it=\{it\} first=\{i === 0\} \/>/.test(pcar) ? "ok" : "fail", "Telefonda ilk prensip kartı görseli hemen ve yüksek öncelikle iner (açılış hızı)");
       t.add(/storyPreloadScript\(content\.principles\)/.test(pg) && /data-story-preload/.test(pg)
         && /STORIES_SEEN_KEY, STORY_AD_PARAMS/.test(ps) && /const SEEN_KEY = STORIES_SEEN_KEY/.test(ps)
         && /innerWidth>=768/.test(sp) && /utm_/.test(sp) && /prefers-reduced-motion/.test(sp) && /optimizedImg\(src, "100vw"\)/.test(sp)
