@@ -111,8 +111,16 @@ export async function GET(req: NextRequest) {
   // Kanal adları (sales_channels: YeriHisset, Attipas, Trendyol, Hepsiburada…)
   const { data: chRows } = await (supabase as any).from("sales_channels").select("code, label").order("sort_order");
 
+  // Kişiler › haftalık yeni katılan (kullanıcı 2026-12-23): son 6 hafta, eskiden yeniye; Pazartesi başlar, Türkiye saati (people_tiers.weeks ile aynı)
+  const trToday = new Date(Date.now() + 3 * 3600_000);
+  const monday = Date.UTC(trToday.getUTCFullYear(), trToday.getUTCMonth(), trToday.getUTCDate() - ((trToday.getUTCDay() + 6) % 7));
+  const dm = (ms: number) => new Date(ms).toLocaleDateString("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" });
+  const weeks = Array.from({ length: 6 }, (_, i) => monday - (5 - i) * 7 * 86400_000)
+    .map((ms, i) => ({ label: i === 5 ? "Bu hafta" : dm(ms), range: `${dm(ms)} – ${dm(ms + 6 * 86400_000)}` }));
+
   return NextResponse.json({
     ok: true,
+    weeks,
     channels: (chRows as any[]) ?? [],
     labels: {
       year: String(y),
@@ -127,7 +135,7 @@ export async function GET(req: NextRequest) {
       const { data, error } = await (supabase as any).rpc("people_tiers");
       if (error) return null; // migration uygulanmadıysa eski görünüm
       const NAME: Record<string, string> = { yonetici: "Yönetici", guru: "Barefoot Gurusu", affiliate: "Satış Ortağı", mudavim: "Barefoot Tutkunu", musteri: "Barefoot Meraklısı", uye: "Üye", kisi: "Kişi" };
-      return ((data as any[]) || []).map((t) => ({ slug: t.tier, name: NAME[t.tier] || t.tier, total: Number(t.total) || 0, new30: Number(t.new30) || 0 }));
+      return ((data as any[]) || []).map((t) => ({ slug: t.tier, name: NAME[t.tier] || t.tier, total: Number(t.total) || 0, new30: Number(t.new30) || 0, weeks: ((t.weeks as any[]) || []).map(Number) }));
     })(),
   });
 }

@@ -1,9 +1,9 @@
 "use client";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// Dashboard üst özeti: satış (bu yıl / bu ay / geçen ay) + rollere göre kişi
-// sayıları (toplam + son 30 gün). Veri: /api/admin/dashboard-summary.
-// Geniş ekranda tek satır: Satış %50 · Kişiler %25 · children (%25, ör. Yedekleme).
+// Dashboard üst özeti: satış (bu yıl / bu ay / geçen ay) + rollere göre kişi sayıları (toplam + son 6 hafta yeni katılan).
+// Veri: /api/admin/dashboard-summary. Geniş ekranda solda Satış, altında aynı genişlikte Kişiler (kullanıcı 2026-12-23);
+// sağda children (Bugünün işleri).
 import { useEffect, useState, type ReactNode } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/lib/supabase";
@@ -33,8 +33,8 @@ export default function DashboardSummary({ children }: { children?: ReactNode })
 
   if (err || !d) {
     return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 items-start">
-        <div className="lg:col-span-3 text-sm py-4">
+      <div className="grid gap-3 lg:grid-cols-2 items-start">
+        <div className="text-sm py-4">
           {err
             ? <p className="text-red-600">Özet yüklenemedi: {err}</p>
             : <p className="flex items-center gap-2 text-muted-foreground"><Loader2 size={16} className="animate-spin" /> Özet yükleniyor…</p>}
@@ -80,10 +80,13 @@ export default function DashboardSummary({ children }: { children?: ReactNode })
     // "Sipariş" / "Satılan adet" satırları kaldırıldı (kullanıcı 2026-10-31) — veri API'de duruyor, gerekirse geri eklenir
   ];
 
+  const weeks: { label: string; range: string }[] = d.weeks || [];
+
   return (
-    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 items-stretch">
+    <div className="grid gap-3 lg:grid-cols-2 items-start">
+      <div className="space-y-3 min-w-0">
       {/* Satış özeti */}
-      <Card className="md:col-span-2 shadow-sm border-l-4 border-l-olive-600 gap-1 py-3">
+      <Card className="shadow-sm border-l-4 border-l-olive-600 gap-1 py-3">
         <CardHeader className="pb-0">
           <CardTitle className="flex items-center gap-2 text-base">
             <BarChart3 size={18} className="text-olive-600" /> Satış Özeti
@@ -116,20 +119,22 @@ export default function DashboardSummary({ children }: { children?: ReactNode })
         </CardContent>
       </Card>
 
-      {/* Rollere göre kişi */}
+      {/* Rollere göre kişi: toplam + son 6 hafta yeni katılan (soldan sağa, en sağda bu hafta) */}
       <Card className="shadow-sm border-l-4 border-l-teal-600 gap-1 py-3">
         <CardHeader className="pb-0">
           <CardTitle className="flex items-center gap-2 text-base">
             <Users size={18} className="text-teal-600" /> Kişiler
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <table className="w-full text-sm">
+        <CardContent className="overflow-x-auto">
+          <table className="w-full text-sm" data-people-weekly>
             <thead>
               <tr className="text-left text-[11px] uppercase tracking-wider text-slate-400 border-b">
                 <th className="py-1 pr-2 font-bold">Rol</th>
                 <th className="py-1 px-2 text-right font-bold">Toplam</th>
-                <th className="py-1 pl-2 text-right font-bold whitespace-nowrap">Son 30 gün</th>
+                {weeks.map((w, i) => (
+                  <th key={w.range} title={w.range} className={`py-1 px-2 text-right font-bold whitespace-nowrap ${i === weeks.length - 1 ? "text-teal-700" : ""}`}>{w.label}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -137,18 +142,23 @@ export default function DashboardSummary({ children }: { children?: ReactNode })
               {/* Satıra tıklayınca Üyeler aynı grupla açılır — sayılar birebir (kullanıcı 2026-12-01) */}
               {(d.tiers || d.roles).map((r: any) => (
                 <tr key={r.slug} className="border-b last:border-0">
-                  <td className="py-1 pr-2 font-bold text-slate-600">
+                  <td className="py-1 pr-2 font-bold text-slate-600 whitespace-nowrap">
                     {d.tiers ? <a href={`/admin/members?grup=${r.slug}`} data-tier-link className="hover:text-olive-700 hover:underline">{r.name}</a> : r.name}
                   </td>
-                  <td className="py-1 px-2 text-right font-bold text-slate-800">{num(r.total)}</td>
-                  <td className="py-1 pl-2 text-right font-bold text-teal-700">+{num(r.new30)}</td>
+                  <td className="py-1 px-2 text-right font-bold text-slate-900">{num(r.total)}</td>
+                  {weeks.map((w, i) => {
+                    const n = r.weeks?.[i];
+                    return <td key={w.range} className={`py-1 px-2 text-right ${n ? "font-bold text-teal-700" : "text-slate-300"}`}>{n == null ? "—" : n ? `+${num(n)}` : "0"}</td>;
+                  })}
                 </tr>
               ))}
             </tbody>
           </table>
-          {d.tiers && <p className="text-[10px] text-slate-400 mt-1">Her kişi tek grupta: en üstteki geçerli olan · Kişi = üye olmamış (stok bildirimi / kampanya), şifre belirleyip doğrulayınca Üye</p>}
+          <p className="text-[10px] text-slate-400 mt-1">Haftalar Pazartesi başlar, sayılar o hafta gruba yeni katılanlar; bu hafta henüz bitmedi.</p>
+          {d.tiers && <p className="text-[10px] text-slate-400">Her kişi tek grupta: en üstteki geçerli olan · Kişi = üye olmamış (stok bildirimi / kampanya), şifre belirleyip doğrulayınca Üye</p>}
         </CardContent>
       </Card>
+      </div>
 
       {children}
     </div>

@@ -219,6 +219,7 @@ async function main() {
     ["20261218 Trendyol iadesi: Trendyol'da reddettim (mp_claim_items.rejected_at)", "SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'mp_claim_items' AND column_name = 'rejected_at')"],
     ["20261225 Değişim e-postası kurye alınca (order_cases.alt_mail_pending)", "SELECT count(*) = 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'order_cases' AND column_name = 'alt_mail_pending'"],
     ["20261224 E-posta tekrar gönder beklemesi (mail_cooldown_ok, 60 sn)", "SELECT to_regprocedure('public.mail_cooldown_ok(text, integer)') IS NOT NULL AND to_regclass('public.mail_cooldown') IS NOT NULL"],
+    ["20261231000004 Pano › Kişiler haftalık: 7 grup, 6 hafta, hiçbir grupta haftalar toplamı geçmiyor", "SELECT count(*) = 7 AND bool_and(cardinality(weeks) = 6 AND (SELECT sum(w) FROM unnest(weeks) w) <= total) FROM public.people_tiers()"],
     ["20261223 Adres tarifi / kuryeye not (user_addresses.delivery_note)", "SELECT has_column_privilege('authenticated', 'public.user_addresses', 'delivery_note', 'INSERT')"],
     ["20261222 Sezon tablosu: ziyaretçi yalnız okur (yazma yetkisi kaldırıldı)", "SELECT NOT has_table_privilege('anon', 'public.season_pages', 'UPDATE') AND has_table_privilege('anon', 'public.season_pages', 'SELECT')"],
     ["20261221 Sezon sayfası (/sezon — reklamlar mevsime uygun gruba)", "SELECT to_regclass('public.season_pages') IS NOT NULL AND EXISTS(SELECT 1 FROM public.season_pages WHERE is_active)"],
