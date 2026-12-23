@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { siteAlert } from "@/components/ui/site-dialog";
 import { ADDRESS_NOTE_MAX } from "@/lib/address-note";
+import { useOrderBusy } from "@/components/admin/order-lock";
 
 type O = { id: string; shipping_address?: any; kargonomi_confirmed_at?: string | null; kargonomi_tracking_code?: string | null };
 
@@ -21,21 +22,25 @@ const parse = (v: unknown): any => {
 export default function OrderAddressBox({ order, editable, onChange }: { order: O; editable: boolean; onChange: (fields: Record<string, any>) => void }) {
   const a = parse(order.shipping_address);
   const [edit, setEdit] = useState<{ address: string; note: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useOrderBusy(order.id, "Adres kaydediliyor");
   const locked = !!(order.kargonomi_confirmed_at || order.kargonomi_tracking_code);
 
   async function save() {
     if (!edit) return;
     setBusy(true);
-    const { data: { session } } = await supabase.auth.getSession();
-    const res = await fetch("/api/kargonomi/ship", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-      body: JSON.stringify({ op: "set_address", order_id: order.id, address: edit.address, note: edit.note }),
-    });
-    const d: any = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) return siteAlert({ title: "Adres kaydedilemedi", message: d.error || `HTTP ${res.status}`, tone: "danger" });
+    let d: any = {};
+    let err = "";
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch("/api/kargonomi/ship", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        body: JSON.stringify({ op: "set_address", order_id: order.id, address: edit.address, note: edit.note }),
+      });
+      d = await res.json().catch(() => ({}));
+      if (!res.ok) err = d.error || `HTTP ${res.status}`;
+    } catch (e: any) { err = e?.message || "Bağlantı hatası"; } finally { setBusy(false); }
+    if (err) return siteAlert({ title: "Adres kaydedilemedi", message: err, tone: "danger" });
     onChange({ shipping_address: d.shipping_address, kargonomi_shipment_id: null });
     setEdit(null);
   }

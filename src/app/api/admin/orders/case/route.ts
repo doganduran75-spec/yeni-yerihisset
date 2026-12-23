@@ -196,6 +196,8 @@ export async function POST(req: NextRequest) {
       if (!RETURN_METHOD_LABEL[method]) return NextResponse.json({ error: "Kargo yöntemini seç" }, { status: 400 });
       await sb.from("order_cases").update({ status: "label_sent", return_code: code, return_method: method, label_sent_at: now, updated_at: now }).eq("id", c.id);
       const r = await sendReturnLabelEmail(orderId, method, code, c.kind === "exchange").catch((e) => ({ status: "failed", error: e?.message }));
+      // E-posta gitmediyse "gönderildi" sayılmaz: ekranda düğme "Kodu müşteriye gönder" kalır + uyarı (kullanıcı 2026-12-23)
+      if (r.status !== "sent") await sb.from("order_cases").update({ label_sent_at: null }).eq("id", c.id);
       await note(`${c.kind === "exchange" ? "Değişim" : "İade"} kargo kodu: ${code} (${RETURN_METHOD_LABEL[method]}) — e-posta ${r.status === "sent" ? "gönderildi" : "gönderilemedi"}`);
       return NextResponse.json({ ok: true, email: r.status });
     }

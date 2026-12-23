@@ -14,6 +14,7 @@ import { siteAlert } from "@/components/ui/site-dialog";
 import { printShippingLabels, labelOutdated, labelCode } from "@/lib/shipping-label";
 import { printBasitLabel } from "@/lib/basit-label-print";
 import { orderAddressNote } from "@/lib/address-note";
+import { useOrderBusy } from "@/components/admin/order-lock";
 
 type O = {
   id: string; channel?: string | null; status?: string | null;
@@ -25,7 +26,7 @@ export default function ShippingLabelBox({ order, onChange }: { order: O; onChan
   const code = labelCode(order); // etiketteki kod (entegrasyonda KSUR… — firmanın takip kodu ayrı gösterilir)
   const carrierCode = order.kargonomi_tracking_code && order.cargo_tracking_number && order.cargo_tracking_number !== order.kargonomi_tracking_code ? order.cargo_tracking_number : null;
   const isSite = !order.channel || order.channel === "site";
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useOrderBusy(order.id, "Kargo etiketi hazırlanıyor");
   const [edit, setEdit] = useState(false);
   const [carriers, setCarriers] = useState<string[]>([]);
   const [carrier, setCarrier] = useState(order.cargo_provider || "");
@@ -44,8 +45,7 @@ export default function ShippingLabelBox({ order, onChange }: { order: O; onChan
 
   async function print() {
     setBusy(true);
-    const r = await printShippingLabels([order.id], { [order.id]: note.trim() }); // boşsa not basılmaz
-    setBusy(false);
+    const r = await printShippingLabels([order.id], { [order.id]: note.trim() }).finally(() => setBusy(false)); // boşsa not basılmaz
     if (r.error) return siteAlert({ title: "Etiket yazdırılamadı", message: r.error, tone: "danger" });
     if (r.printed) onChange({ label_printed_code: code, label_printed_at: new Date().toISOString() });
     else if (r.skipped.length) siteAlert({ message: `Etiket basılmadı: ${r.skipped[0].reason}.`, tone: "danger" });
@@ -53,8 +53,7 @@ export default function ShippingLabelBox({ order, onChange }: { order: O; onChan
 
   async function printOfficial() {
     setBusy(true);
-    const r = await printBasitLabel(order.id, order.kargonomi_tracking_code || null);
-    setBusy(false);
+    const r = await printBasitLabel(order.id, order.kargonomi_tracking_code || null).finally(() => setBusy(false));
     if (!r.ok) return siteAlert({ title: "Basit Kargo etiketi alınamadı", message: r.error || "Hata", tone: "danger" });
     if (order.kargonomi_tracking_code) onChange({ label_printed_code: order.kargonomi_tracking_code, label_printed_at: r.printedAt });
   }
@@ -63,10 +62,11 @@ export default function ShippingLabelBox({ order, onChange }: { order: O; onChan
   async function saveManual() {
     const t = track.trim().replace(/\s+/g, "");
     if (!carrier.trim() || !t) return siteAlert({ message: "Kargo firması ve takip kodu gerekli.", tone: "danger" });
-    setBusy(true);
+    setBusy(true, "Kargo kodu kaydediliyor");
     const fields = { cargo_provider: carrier.trim(), cargo_tracking_number: t };
-    const { error } = await (supabase as any).from("orders").update(fields).eq("id", order.id);
-    setBusy(false);
+    let error: any = null;
+    try { ({ error } = await (supabase as any).from("orders").update(fields).eq("id", order.id)); }
+    catch (e) { error = e; } finally { setBusy(false); }
     if (error) return siteAlert({ title: "Kaydedilemedi", message: error.message, tone: "danger" });
     onChange(fields);
     setEdit(false);

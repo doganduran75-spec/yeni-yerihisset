@@ -2,7 +2,7 @@
 
 import { orderLabel } from "@/lib/order-label";
 import { microExportOf, deliveryTermFor } from "@/lib/micro-export";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { orderNextStep, isReturnInvoiceDue, isRefundDue, isGeneralOrderTodo, isExchangeMyStep, isUninvoicedShipped, paidReturnedUnits, type NextActionKey, UNINVOICED_SINCE, INVOICE_DAYS, caseReasonLabel, contactPrefLabel, todoKind, TODO_KINDS, type TodoKind } from "@/lib/order-next-step";
 import { returnRefundSuggestion, exchangeReturnDefaults, refundSplit } from "@/lib/exchange-return";
 import { commissionPeriod, periodLabel } from "@/lib/affiliate-commission";
@@ -15,6 +15,7 @@ import ReturnExpectedDialog from "@/components/admin/ReturnExpectedDialog";
 import ExchangeStockPanel from "@/components/admin/ExchangeStockPanel";
 import OrderAddressBox from "@/components/admin/OrderAddressBox";
 import ShippingLabelBox from "@/components/admin/ShippingLabelBox";
+import { OrderLockBanner, OrderLockContext, useOrderBusy, useOrderLock } from "@/components/admin/order-lock";
 import { printShippingLabels, printExchangeLabel, labelOutdated, labelCode } from "@/lib/shipping-label";
 import { CANCEL_REASONS, cancelReason } from "@/lib/cancel-reasons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -311,10 +312,14 @@ export default function OrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  // Sipariş başına tek işlem: sürerken detaydaki her düğme pasif + şeritte ne yapıldığı (src/components/admin/order-lock.tsx)
+  const lock = useOrderLock();
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  // Şu an açık olan detay: uzun işlem bitince kapatılmış pencere yeniden açılmasın / başka siparişin yerine geçmesin
+  const openDetailId = useRef<string | null>(null);
+  useEffect(() => { openDetailId.current = isDetailsOpen ? selectedOrder?.id ?? null : null; }, [isDetailsOpen, selectedOrder?.id]);
   const [itemsLoading, setItemsLoading] = useState(false);
 
   // SKU inline edit state: { [itemId]: { sku, title, saving, error } }
@@ -472,7 +477,7 @@ export default function OrdersPage() {
   // ─── Durum güncelleme yardımcıları ────────────────────────────────────────
 
   async function updateField(orderId: string, fields: Record<string, string>) {
-    setUpdatingId(orderId);
+    if (!lock.start(orderId, "Durum kaydediliyor")) return;
     try {
       const { error } = await (supabase.from("orders").update(fields as any).eq("id", orderId) as any);
       if (error) throw error;
@@ -525,7 +530,7 @@ export default function OrdersPage() {
       console.error(e);
       alert(String((e as any)?.message || "").includes("PAYMENT_REQUIRED_TO_SHIP") ? "Ödemesi alınmamış sipariş hazırlanamaz / kargoya verilemez — önce “Ödeme alındı”." : "Güncelleme başarısız.");
     } finally {
-      setUpdatingId(null);
+      lock.stop(orderId);
     }
   }
 
@@ -800,6 +805,7 @@ export default function OrdersPage() {
       "Gerçek bir siparişi silme — iptal et.",
     ];
     if (!(await siteConfirm({ title: "Sipariş kalıcı olarak silinsin mi?", message: lines.join("\n"), confirmText: "Kalıcı olarak sil", tone: "danger" }))) return;
+    if (!lock.start(o.id, "Sipariş siliniyor")) return;
     setDeletingOrder(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -817,6 +823,7 @@ export default function OrdersPage() {
     } catch (e: any) {
       siteAlert({ title: "Silinemedi", message: e?.message || "Silinemedi", tone: "danger" });
     } finally {
+      lock.stop(o.id);
       setDeletingOrder(false);
     }
   }
@@ -854,7 +861,7 @@ export default function OrdersPage() {
         .select("id, quantity, unit_price, product_id, variant_id, sku, variant_name, title, barcode, external_status, stock_applied_at, stock_restored_at, returned_qty, restocked_qty, exchange_of, products(title)")
         .eq("order_id", order.id);
       const items = (data as any[]) ?? [];
-      setSelectedOrder(prev => prev ? { ...prev, order_items: items } : null);
+      setSelectedOrder(prev => prev && prev.id === order.id ? { ...prev, order_items: items } : prev);
       loadUsedCoupons(order);
 
       // SKU edit state'ini başlat
@@ -883,17 +890,25 @@ export default function OrdersPage() {
     // Kod aynı ve satır zaten bir ürüne bağlıysa iş yok; pazaryeri satırı kodla gelip eşleşmediyse (ürünsüz) aynı kodla da ara
     if (prevItem && String(prevItem.sku ?? "").trim() === trimmed && (prevItem.variant_id || prevItem.product_id)) return;
     if (!trimmed) return;
+    // Kod kaydedilirken fatura / paket başlamasın (eski ürünle fatura kesilir)
+    const lockId = selectedOrder?.id || "";
+    if (!lock.start(lockId, "Ürün kodu kaydediliyor")) return;
     setSkuEdits(prev => ({ ...prev, [itemId]: { ...prev[itemId], sku: trimmed, error: "", saving: true } }));
 
     // Sunucuda kaydet (order_items'a tarayıcıdan yazma izni yok — eskiden sessizce kaydolmuyordu)
-    const { data: { session } } = await supabase.auth.getSession();
-    const r = await fetch("/api/admin/orders/item-sku", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-      body: JSON.stringify({ itemId, code: trimmed }),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok) {
+    let ok = false;
+    let d: any = {};
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const r = await fetch("/api/admin/orders/item-sku", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        body: JSON.stringify({ itemId, code: trimmed }),
+      });
+      d = await r.json().catch(() => ({}));
+      ok = r.ok && !!d.ok;
+    } catch { /* bağlantı hatası → aşağıda "Kaydedilemedi" */ } finally { lock.stop(lockId); }
+    if (!ok) {
       setSkuEdits(prev => ({ ...prev, [itemId]: { ...prev[itemId], saving: false, error: d.error || "Kaydedilemedi" } }));
       return;
     }
@@ -959,16 +974,27 @@ export default function OrdersPage() {
 
   // Satış sonrası (değişim / iade) yönetici işlemleri → /api/admin/orders/case
   async function caseOp(o: Order, payload: Record<string, unknown>, refresh = true): Promise<any> {
-    const { data: { session } } = await supabase.auth.getSession();
-    const r = await fetch("/api/admin/orders/case", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-      body: JSON.stringify({ orderId: o.id, ...payload }),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) { siteAlert({ message: d.error || "İşlem yapılamadı", tone: "danger" }); return null; }
-    if (refresh) await refreshOrder(o.id);
-    return d;
+    if (!lock.start(o.id, refresh ? "Talep kaydediliyor" : "Bağlantı hazırlanıyor")) return null;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const r = await fetch("/api/admin/orders/case", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        body: JSON.stringify({ orderId: o.id, ...payload }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { siteAlert({ message: d.error || "İşlem yapılamadı", tone: "danger" }); return null; }
+      if (refresh) await refreshOrder(o.id);
+      return d;
+    } catch (e: any) {
+      siteAlert({ message: String(e?.message || e), tone: "danger" });
+      return null;
+    } finally { lock.stop(o.id); }
+  }
+
+  // İşlem bitti: önce siparişin yeni hâlini oku, SONRA kilidi aç (arada eski düğmeler basılabilir kalmasın)
+  async function finishOrder(id: string) {
+    try { await refreshOrder(id); } catch (e) { console.error(e); } finally { lock.stop(id); }
   }
 
   // Tek siparişi (talepleriyle) yeniden oku → liste + detay güncellenir
@@ -978,7 +1004,7 @@ export default function OrdersPage() {
       .eq("id", id).maybeSingle();
     if (!data) return;
     setOrders((prev) => prev.map((x) => (x.id === id ? { ...x, ...data } : x)));
-    if (selectedOrder?.id === id) await handleViewDetails({ ...(selectedOrder as any), ...data });
+    if (openDetailId.current === id) await handleViewDetails({ ...(selectedOrder?.id === id ? (selectedOrder as any) : {}), ...data });
     setTimelineTick((t) => t + 1);
   }
 
@@ -997,34 +1023,32 @@ export default function OrdersPage() {
     const busy = (o as any).parasut_status && !["error", "done", "retry"].includes((o as any).parasut_status);
     if (!busy && !acceptDiff && !carrier && microExportOf(o.external_raw) && !(await siteConfirm({ title: `Mikro ihracat · ${microExportOf(o.external_raw)!.country}`, message: "Yurtdışı siparişi: fatura e-Arşiv, %0 KDV, 301 istisna koduyla kesilecek. Yurtdışı faturası sonradan düzeltilemez — ürün, adet ve tutarı kontrol ettiysen devam et.", confirmText: "Kontrol ettim, devam" }))) return;
     if (!busy && !acceptDiff && !carrier && !(await siteConfirm({ title: "Fatura Paraşüt'te kesilsin mi?", message: "Müşteri, satış faturası, tahsilat (kanal ayarındaki hesap) ve e-Arşiv / e-Fatura oluşturulur. e-Belge resmîleşince geri alınamaz.", confirmText: "Faturayı kes" }))) return;
-    setUpdatingId(o.id);
+    if (!lock.start(o.id, busy && !carrier ? "Paraşüt'teki fatura kontrol ediliyor" : "Paraşüt'te fatura kesiliyor")) return;
     try {
       const r = await parasutApi({ op: busy && !carrier ? "check_invoice" : "invoice", order_id: o.id, ...(acceptDiff ? { accept_diff: true } : {}), ...(carrier ? { carrier } : {}) });
       siteAlert({ title: "Paraşüt", message: r.status === "done" ? `Fatura kesildi${r.invoiceNo ? `: ${r.invoiceNo}` : ""}. Sipariş “Faturalandı”.` : "e-Belge hazırlanıyor; 10 dakikada bir kontrol edilir, bitince sipariş “Faturalandı” olur.", tone: "success" });
     } catch (e: any) {
       const msg = String(e?.message || e);
-      if (/Tutarı onayla/.test(msg) && (await siteConfirm({ title: "Tutar farkı", message: msg, confirmText: "Tutarı onayla ve devam et" }))) { setUpdatingId(null); return invoiceParasut(o, true, carrier); }
+      if (/Tutarı onayla/.test(msg) && (await siteConfirm({ title: "Tutar farkı", message: msg, confirmText: "Tutarı onayla ve devam et" }))) { lock.stop(o.id); return await invoiceParasut(o, true, carrier); }
       // Kargo entegrasyonu dışı gönderim: firmayı listeden seçtir → siparişe kaydedip faturayı kes
       if (/Kargo firması belli değil/.test(msg) && !carrier) { setCarrierFor({ o, acceptDiff }); return; }
       siteAlert({ title: "Paraşüt faturası kesilemedi", message: msg, tone: "danger" });
     } finally {
-      setUpdatingId(null);
-      refreshOrder(o.id);
+      await finishOrder(o.id);
     }
   }
 
   // İade faturası — Paraşüt (src/lib/parasut-invoice.ts refundInvoiceOrder): iade gelen kalemler satış faturasındaki fiyatla
   async function refundParasut(o: Order) {
     if (!(await siteConfirm({ title: "İade faturası Paraşüt'te kesilsin mi?", message: "İade gelen ürünler satış faturasındaki fiyat ve KDV ile “İade Faturası” olarak girilir, stok girişi yapılır, kanal hesabından ödendi sayılır. Sipariş “İade faturası kesildi” olur.", confirmText: "İade faturasını kes" }))) return;
-    setUpdatingId(o.id);
+    if (!lock.start(o.id, "Paraşüt'te iade faturası kesiliyor")) return;
     try {
       await parasutApi({ op: "refund_invoice", order_id: o.id });
       siteAlert({ title: "Paraşüt", message: "İade faturası kesildi. Sipariş “İade faturası kesildi”.", tone: "success" });
     } catch (e: any) {
       siteAlert({ title: "İade faturası kesilemedi", message: String(e?.message || e), tone: "danger" });
     } finally {
-      setUpdatingId(null);
-      refreshOrder(o.id);
+      await finishOrder(o.id);
     }
   }
 
@@ -1037,7 +1061,7 @@ export default function OrdersPage() {
     const code = o.cargo_tracking_number || o.kargonomi_tracking_code;
     if (site && !code && !(await siteConfirm({ title: "Kargo kodu yok", message: "Bu siparişin kargo kodu (etiketi) yok. Yine de “Paket hazır” denilsin mi?", confirmText: "Paket hazır" }))) return;
     if (site && code && !o.label_printed_at && !(await siteConfirm({ title: "Etiket basılmadı", message: "Bu siparişin kargo etiketi henüz yazdırılmadı. Yine de “Paket hazır” denilsin mi?", confirmText: "Paket hazır" }))) return;
-    setUpdatingId(o.id);
+    if (!lock.start(o.id, `${o.channel === "hepsiburada" ? "Hepsiburada'da paketleniyor" : "Paket hazır işaretleniyor"}${parasutOn ? ", Paraşüt'te fatura kesiliyor" : ""}`)) return;
     try {
       const r = await shipFlowApi({ op: "packed", orderId: o.id });
       const inv = r.invoice as { status?: string; error?: string } | null;
@@ -1045,7 +1069,7 @@ export default function OrdersPage() {
       if (hb?.error) siteAlert({ title: "Hepsiburada paketlenemedi", message: `${hb.error}\n\nSiparişte “Hepsiburada — paketle” ile tekrar dene.`, tone: "danger" });
       else if (inv?.status === "error") {
         // Tutar farkı / kargo firması gibi onay isteyen durumlar eski fatura akışından devam eder
-        if (/Tutarı onayla|Kargo firması belli değil/.test(inv.error || "")) { setUpdatingId(null); return invoiceParasut(o); }
+        if (/Tutarı onayla|Kargo firması belli değil/.test(inv.error || "")) { lock.stop(o.id); return await invoiceParasut(o); }
         siteAlert({ title: "Paket hazır — fatura kesilemedi", message: `${inv.error}
 
 Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" });
@@ -1054,13 +1078,14 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
     } catch (e: any) {
       siteAlert({ title: "Paket hazır denilemedi", message: String(e?.message || e), tone: "danger" });
     } finally {
-      setUpdatingId(null);
-      refreshOrder(o.id);
+      await finishOrder(o.id);
     }
   }
 
   // Kurye aldı (site): Kargoda + kargo e-postası
-  async function pickedUp(ids: string[]) {
+  async function pickedUp(all: string[]) {
+    const ids = all.filter((id) => lock.start(id, "Kargoda yapılıyor, müşteriye kargo e-postası gidiyor")); // işlemi süren sipariş atlanır
+    if (!ids.length) return;
     try {
       const r = await shipFlowApi({ op: "picked_up", ids });
       const shipped: string[] = r.shipped || [];
@@ -1069,11 +1094,11 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
       siteAlert({ message: `${shipped.length} sipariş kargoda — müşterilere kargo e-postası gitti.${r.skipped?.length ? ` ${r.skipped.length} sipariş atlandı.` : ""}`, tone: shipped.length ? "success" : undefined });
     } catch (e: any) {
       siteAlert({ title: "Kurye aldı işaretlenemedi", message: String(e?.message || e), tone: "danger" });
-    }
+    } finally { ids.forEach((id) => lock.stop(id)); }
   }
 
   async function pushTrendyolInvoice(o: Order) {
-    setUpdatingId(o.id);
+    if (!lock.start(o.id, "Fatura pazaryerine yükleniyor")) return;
     try {
       const r = await parasutApi({ op: "push_marketplace_invoice", order_id: o.id, ...(hbPkg[o.id]?.trim() ? { package_number: hbPkg[o.id].trim() } : {}) });
       const mp = o.channel === "hepsiburada" ? "Hepsiburada" : "Trendyol";
@@ -1081,8 +1106,7 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
     } catch (e: any) {
       siteAlert({ title: "Pazaryerine yüklenemedi", message: String(e?.message || e), tone: "danger" });
     } finally {
-      setUpdatingId(null);
-      refreshOrder(o.id);
+      await finishOrder(o.id);
     }
   }
 
@@ -1108,28 +1132,28 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
       case "mp_invoice_push": return pushTrendyolInvoice(o);
       case "hand_delivered":
         if (!(await siteConfirm({ title: "Elden teslim edildi mi?", message: "Sipariş “Teslim edildi” ve “oldu” olur; kargo / teslim e-postası GİTMEZ. Fatura kesilir, PDF müşteriye e-postayla gider. Yorum isteme 15 gün sonra.", confirmText: "Elden teslim edildi" }))) return;
-        setUpdatingId(o.id);
+        if (!lock.start(o.id, "Elden teslim işleniyor, fatura kesiliyor")) return;
         try {
           const r = await shipFlowApi({ op: "hand_delivered", orderId: o.id });
           const st = r.invoice?.status;
           siteAlert({ message: `Elden teslim işlendi.${st === "error" || st === "retry" ? ` Fatura kesilemedi: ${r.invoice?.error || "notlara bak"} — siparişte “Faturayı kes”.` : st === "off" ? " Paraşüt kapalı — faturayı elle kes." : " Fatura e-postası PDF hazır olunca müşteriye gider."}`, tone: st === "error" || st === "retry" ? "danger" : "success" });
         } catch (e: any) { siteAlert({ title: "Elden teslim", message: String(e?.message || e), tone: "danger" }); }
-        finally { setUpdatingId(null); refreshOrder(o.id); }
+        finally { await finishOrder(o.id); }
         return;
       case "picked_up":
         if (await siteConfirm({ title: "Kurye aldı mı?", message: "Sipariş “Kargoda” olur ve müşteriye takip numaralı kargo e-postası gider.", confirmText: "Kurye aldı" })) await pickedUp([o.id]);
         return;
       case "hb_package":
-        setUpdatingId(o.id);
+        if (!lock.start(o.id, "Hepsiburada'da paketleniyor")) return;
         try { const r = await shipFlowApi({ op: "hb_package", orderId: o.id }); siteAlert({ message: `Hepsiburada'da paketlendi${r.packageNumber ? ` (paket no ${r.packageNumber})` : ""}.${r.tracking ? "" : " Kargo kodu birkaç dakika içinde gelir."}`, tone: "success" }); }
         catch (e: any) { siteAlert({ title: "Hepsiburada", message: String(e?.message || e), tone: "danger" }); }
-        finally { setUpdatingId(null); refreshOrder(o.id); }
+        finally { await finishOrder(o.id); }
         return;
       case "mp_picking":
-        setUpdatingId(o.id);
+        if (!lock.start(o.id, "Trendyol'da “İşleme al” yapılıyor")) return;
         try { await shipFlowApi({ op: "mp_picking", orderId: o.id }); siteAlert({ message: "Trendyol'da paket “İşleme al” yapıldı.", tone: "success" }); }
         catch (e: any) { siteAlert({ title: "Trendyol", message: String(e?.message || e), tone: "danger" }); }
-        finally { setUpdatingId(null); refreshOrder(o.id); }
+        finally { await finishOrder(o.id); }
         return;
       case "invoice":
         if (await siteConfirm({ title: "Fatura kesildi mi?", message: "Faturayı kestiysen işaretle.", confirmText: "Fatura kesildi" })) updateField(o.id, { invoice_status: "invoiced" });
@@ -1167,16 +1191,19 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
         // Hepsiburada / Amazon: iade bilgisi otomatik gelmiyor → elle; stok ayrıca sorulur (elle eklendiyse iki kez artmasın)
         if (!(await siteConfirm({ title: "İade geldi mi?", message: "Sipariş “İade geldi” ve ödeme “İade edildi” olur (parayı pazaryeri iade eder); satış cirodan düşer.", confirmText: "İade geldi" }))) return;
         const restock = await siteConfirm({ title: "Ürün stoğa eklensin mi?", message: "Ürün satılabilir durumdaysa ve stoğa henüz elle eklemediysen “Stoğa ekle”. Elle eklediysen ya da ürün satılamazsa “Ekleme”.", confirmText: "Stoğa ekle", cancelText: "Ekleme" });
-        const { data: { session } } = await supabase.auth.getSession();
-        const r = await fetch("/api/admin/orders/marketplace-restock", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-          body: JSON.stringify({ orderId: o.id, restock }),
-        });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) { siteAlert({ message: d.error || "İşaretlenemedi", tone: "danger" }); return; }
-        siteAlert({ message: restock ? `İade işlendi; ${d.restored ?? 0} adet stoğa eklendi.` : "İade işlendi; stoğa eklenmedi.", tone: "success" });
-        refreshOrder(o.id);
+        if (!lock.start(o.id, "İade işleniyor")) return;
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          const r = await fetch("/api/admin/orders/marketplace-restock", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+            body: JSON.stringify({ orderId: o.id, restock }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) { siteAlert({ message: d.error || "İşaretlenemedi", tone: "danger" }); return; }
+          siteAlert({ message: restock ? `İade işlendi; ${d.restored ?? 0} adet stoğa eklendi.` : "İade işlendi; stoğa eklenmedi.", tone: "success" });
+        } catch (e: any) { siteAlert({ message: String(e?.message || e), tone: "danger" }); }
+        finally { await finishOrder(o.id); }
         return;
       }
       case "mp_claim": {
@@ -1184,39 +1211,43 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
         const st = o.mp_claim_state;
         if (!(await siteConfirm({ title: st === "arrived" ? "İade onaylansın mı?" : "İade işlensin mi?", message: `${o.mp_claim_note ? `${o.mp_claim_note}. ` : ""}${st === "arrived" ? "Trendyol'a onay gider (parayı müşteriye Trendyol iade eder); " : ""}iade gelen ürün cirodan düşer.`, confirmText: st === "arrived" ? "Onayla" : "İşle" }))) return;
         const restock = await siteConfirm({ title: "Ürün stoğa eklensin mi?", message: "Ürün satılabilir durumdaysa ve stoğa henüz elle eklemediysen “Stoğa ekle”. Elle eklediysen ya da ürün satılamazsa “Ekleme”.", confirmText: "Stoğa ekle", cancelText: "Ekleme" });
-        setUpdatingId(o.id);
+        if (!lock.start(o.id, "İade işleniyor")) return;
         try {
           const r = await shipFlowApi({ op: "mp_claim", orderId: o.id, restock });
           siteAlert({ message: `İade işlendi${r.approved ? " ve Trendyol'da onaylandı" : ""}: ${r.items} ürün${r.amount ? `, ${Number(r.amount).toLocaleString("tr-TR")} TL cirodan düştü` : ""}${restock ? `, ${r.restocked} adet stoğa eklendi` : ", stoğa eklenmedi"}.`, tone: "success" });
         } catch (e: any) { siteAlert({ title: "Trendyol iadesi", message: String(e?.message || e), tone: "danger" }); }
-        finally { setUpdatingId(null); refreshOrder(o.id); }
+        finally { await finishOrder(o.id); }
         return;
       }
       case "mp_claim_reject": {
         // Trendyol panelinden reddedilen iade (kullanıcı 2026-12-02: müşteri hatalı paket gönderdi)
         if (!(await siteConfirm({ title: "İadeyi Trendyol'da reddettin mi?", message: "Önce Trendyol'daki güncel durum alınır; iade burada kapanır, sıradaki adımdan ve panodan düşer. Trendyol sonradan onaylarsa yeniden “İade onaylandı — işle” olarak gelir.", confirmText: "Reddettim" }))) return;
-        setUpdatingId(o.id);
+        if (!lock.start(o.id, "İade kapatılıyor")) return;
         try {
           const r = await shipFlowApi({ op: "mp_claim_reject", orderId: o.id });
           siteAlert({ message: r.rejected ? "İade sitede de reddedildi olarak kapandı." : "Trendyol'da iade zaten kapanmış; liste güncellendi.", tone: "success" });
         } catch (e: any) { siteAlert({ title: "Trendyol iadesi", message: String(e?.message || e), tone: "danger" }); }
-        finally { setUpdatingId(null); refreshOrder(o.id); }
+        finally { await finishOrder(o.id); }
         return;
       }
       case "mp_restock": {
         if (!(await siteConfirm({ title: "İade geldi mi?", message: "Ürünler depoya döndüyse ve satılabilir durumdaysa stoğa eklenir; yeni stok tüm pazaryerlerine gönderilir.", confirmText: "Stoğa ekle" }))) return;
-        const { data: { session } } = await supabase.auth.getSession();
-        const r = await fetch("/api/admin/orders/marketplace-restock", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-          body: JSON.stringify({ orderId: o.id }),
-        });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) { siteAlert({ message: d.error || "Stoğa eklenemedi", tone: "danger" }); return; }
-        const patch = { mp_restocked_at: new Date().toISOString(), shipment_status: "returned" } as Partial<Order>;
-        setOrders((prev) => prev.map((x) => (x.id === o.id ? { ...x, ...patch } : x)));
-        setSelectedOrder((prev) => (prev ? { ...prev, ...patch } : prev));
-        siteAlert({ message: `${d.restored ?? 0} adet stoğa eklendi.`, tone: "success" });
+        if (!lock.start(o.id, "Ürün stoğa ekleniyor")) return;
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          const r = await fetch("/api/admin/orders/marketplace-restock", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+            body: JSON.stringify({ orderId: o.id }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) { siteAlert({ message: d.error || "Stoğa eklenemedi", tone: "danger" }); return; }
+          const patch = { mp_restocked_at: new Date().toISOString(), shipment_status: "returned" } as Partial<Order>;
+          setOrders((prev) => prev.map((x) => (x.id === o.id ? { ...x, ...patch } : x)));
+          setSelectedOrder((prev) => (prev && prev.id === o.id ? { ...prev, ...patch } : prev));
+          siteAlert({ message: `${d.restored ?? 0} adet stoğa eklendi.`, tone: "success" });
+        } catch (e: any) { siteAlert({ message: String(e?.message || e), tone: "danger" }); }
+        finally { lock.stop(o.id); }
         return;
       }
     }
@@ -1680,7 +1711,7 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                   const pStatus = order.payment_status  || "pending";
                   const sStatus = order.shipment_status || "waiting";
                   const iStatus = order.invoice_status  || "pending";
-                  const isUpdating = updatingId === order.id;
+                  const isUpdating = !!lock.running[order.id];
 
                   return (
                     <TableRow key={order.id} className="group hover:bg-muted/50 transition-colors">
@@ -1709,6 +1740,9 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                           )}
                           {/* Yapılacak iş (kullanıcı 2026-11-25): detaya girmeden ne yapılacağı görünsün */}
                           {(() => {
+                            if (lock.running[order.id]) return (
+                              <span className="mt-1 text-[10px] font-bold rounded px-1.5 py-0.5 w-fit max-w-[260px] truncate bg-amber-100 text-amber-900">⏳ {lock.running[order.id]}…</span>
+                            );
                             const st = nx(order);
                             if (!st.needsAction) return null;
                             if (st.errors?.length) return (
@@ -1878,7 +1912,11 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
           </DialogHeader>
 
           {selectedOrder && (
-            <div className="space-y-6 py-2">
+            <OrderLockContext.Provider value={lock}>
+            <OrderLockBanner label={lock.running[selectedOrder.id]} />
+            {/* inert: işlem sürerken durum menüleri, etiket, talep, adres, ürün kodu, not… hiçbiri tıklanamaz / odaklanamaz */}
+            <div inert={!!lock.running[selectedOrder.id]} data-order-body
+              className={`space-y-6 py-2 transition-opacity ${lock.running[selectedOrder.id] ? "opacity-50 select-none" : ""}`}>
 
               {/* Pazaryeri siparişi: numara, durum, kargo, uyarı, iade → stok */}
               {isMarketplace(selectedOrder) && (
@@ -1888,7 +1926,7 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                     setSelectedOrder((prev) => (prev ? { ...prev, ...fields } : prev));
                     setOrders((prev) => prev.map((o) => (o.id === selectedOrder.id ? { ...o, ...fields } : o)));
                   }}
-                  onRestocked={() => handleViewDetails(selectedOrder)}
+                  onRestocked={() => refreshOrder(selectedOrder.id)}
                 />
               )}
 
@@ -2069,6 +2107,7 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                     )}
                     {openCaseOf(o) && (
                       <CaseBox
+                        key={openCaseOf(o).id}
                         order={o}
                         kase={openCaseOf(o)}
                         canSendLabel={step.actions.some((a) => a.key === "send_label")}
@@ -2084,7 +2123,7 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                             key={a.key}
                             size="sm"
                             variant={a.kind === "primary" ? "default" : "outline"}
-                            disabled={updatingId === o.id}
+                            disabled={!!lock.running[o.id]}
                             className={a.kind === "danger" ? "gap-1.5 text-red-700 border-red-200 hover:bg-red-50" : "gap-1.5"}
                             onClick={() => runNextAction(o, a.key)}
                           >
@@ -2118,7 +2157,7 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
                               onChange={(e) => setHbPkg((x) => ({ ...x, [o.id]: e.target.value }))}
                             />
                           )}
-                          <Button size="sm" variant="outline" className="h-7 text-xs" disabled={updatingId === o.id} onClick={() => pushTrendyolInvoice(o)}>{mp}'a yükle</Button>
+                          <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!!lock.running[o.id]} onClick={() => pushTrendyolInvoice(o)}>{mp}'a yükle</Button>
                         </div>
                       );
                     })()}
@@ -2360,6 +2399,7 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
               )}
 
             </div>
+            </OrderLockContext.Provider>
           )}
         </DialogContent>
       </Dialog>
@@ -2712,28 +2752,29 @@ ${courierQueue.slice(0, 20).map((o) => orderLabel(o)).join(", ")}${courierQueue.
 function MarketplaceOrderPanel({ order, onChange, onRestocked }: {
   order: Order;
   onChange: (fields: Partial<Order>) => void;
-  onRestocked: () => void;
+  onRestocked: () => void | Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useOrderBusy(order.id, "Kaydediliyor");
   const [msg, setMsg] = useState<string | null>(null);
   const returned = order.status === "refunded" || order.shipment_status === "returned";
 
   async function ack() {
     setBusy(true);
-    const { error } = await (supabase as any).from("orders").update({ mp_warning_ack: true }).eq("id", order.id);
-    setBusy(false);
-    if (!error) onChange({ mp_warning_ack: true });
+    try {
+      const { error } = await (supabase as any).from("orders").update({ mp_warning_ack: true }).eq("id", order.id);
+      if (!error) onChange({ mp_warning_ack: true });
+    } finally { setBusy(false); }
   }
   // Mikro ihracat faturası eksik / hatalı kesildiyse: Paraşüt'te iptal + sil, pazaryerinde sil → baştan kes + yeniden yükle
   async function redoInvoice() {
     if (!(await siteConfirm({ title: "Faturayı yeniden kes",
       message: "Önce: 1) Paraşüt'te e-Arşiv'i iptal et ve faturayı sil, 2) Trendyol'da “Fatura İşlemleri › Faturayı Sil”. İkisini de yaptıysan devam et — yeni fatura kesilir ve Trendyol'a yüklenir.",
       confirmText: "İkisini de yaptım, yeniden kes" }))) return;
-    setBusy(true); setMsg(null);
+    setBusy(true, "Paraşüt'te fatura yeniden kesiliyor"); setMsg(null);
     try {
       const r = await parasutApi({ op: "redo_invoice", order_id: order.id });
       setMsg(r.status === "done" ? `Yeni fatura kesildi${r.invoiceNo ? `: ${r.invoiceNo}` : ""}; Trendyol'a yükleniyor.` : "Yeni fatura hazırlanıyor (e-belge); bitince Trendyol'a kendiliğinden yüklenir.");
-      onRestocked();
+      await onRestocked();
     } catch (e: any) {
       setMsg(String(e?.message || e));
     } finally {
@@ -2751,7 +2792,7 @@ function MarketplaceOrderPanel({ order, onChange, onRestocked }: {
       });
       const j = await r.json().catch(() => ({}));
       setMsg(r.ok ? (j.restored > 0 ? `${j.restored} adet stoğa eklendi; pazaryerlerine gönderiliyor.` : "Eklenecek stok yok (zaten eklenmiş ya da düşülmemiş).") : (j.error || "Hata"));
-      if (r.ok) onRestocked();
+      if (r.ok) await onRestocked();
     } finally {
       setBusy(false);
     }
@@ -2985,7 +3026,7 @@ function OrderActionDialog({ mode, order, onClose, onDone }: {
       <DialogContent showCloseButton={false} className="w-[95vw] sm:max-w-xl max-h-[92vh] overflow-y-auto p-0 gap-0 bg-white rounded-2xl shadow-xl">
         <div className="sticky top-0 z-10 bg-white flex items-center justify-between px-5 py-3 border-b rounded-t-2xl">
           <h3 className="font-bold">{title}</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl leading-none">×</button>
+          <button onClick={onClose} disabled={busy} className="text-slate-400 hover:text-slate-700 text-xl leading-none disabled:opacity-30">×</button>
         </div>
         <div className="p-5 space-y-4 text-sm">
           {mode === "cancel" && (
@@ -3103,7 +3144,7 @@ function OrderActionDialog({ mode, order, onClose, onDone }: {
         <div className="sticky bottom-0 flex justify-end gap-2 px-5 py-3 border-t bg-slate-50 rounded-b-2xl">
           <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>Vazgeç</Button>
           <Button size="sm" onClick={submit} disabled={busy || (needsConfirm && !confirmed) || (mode === "cancel" && (!reason || (reason === "other" && !customerNote.trim())))} className={mode === "cancel" ? "bg-red-600 hover:bg-red-700" : ""}>
-            {busy ? <Loader2 size={14} className="animate-spin" /> : title}
+            {busy ? <><Loader2 size={14} className="animate-spin" /> İşleniyor…</> : title}
           </Button>
         </div>
       </DialogContent>
@@ -3124,12 +3165,17 @@ const CASE_STATUS: Record<string, string> = {
 };
 const NOOP = () => {};
 function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, onDone }: {
-  order: Order; kase: any; canSendLabel: boolean; canShipAlt: boolean; canShipAgain?: boolean; onDone: () => void;
+  order: Order; kase: any; canSendLabel: boolean; canShipAlt: boolean; canShipAgain?: boolean; onDone: () => void | Promise<void>;
 }) {
   const [method, setMethod] = useState<string>(RETURN_METHODS[kase.return_method] ? kase.return_method : "surat");
-  const [code, setCode] = useState("");
+  // Kod bu talepte gönderildiyse kutuda durur; düğme "Kodu tekrar gönder" (kullanıcı 2026-12-23: "daha önce gönderdiğimi
+  // anlayayım"). label_sent_at boşsa e-posta gitmemiştir (case/route.ts send_label) → düğme ilk hâlinde kalır.
+  const savedCode: string = kase.status === "label_sent" ? kase.return_code || "" : "";
+  const [code, setCode] = useState(savedCode);
   const [tracking, setTracking] = useState("");
-  const [busy, setBusy] = useState(false);
+  const codeSent = !!savedCode && !!kase.label_sent_at;
+  const sameCode = codeSent && code.trim() === savedCode && method === kase.return_method;
+  const [busy, setBusy] = useOrderBusy(order.id, "Talep kaydediliyor");
   // Gönderilecek ürünü değiştir (kullanıcı 2026-11-20: müşteri numarayla birlikte rengi de değiştirmek istedi)
   const [swap, setSwap] = useState<Record<string, { variant_id: string; label: string }>>({});
   const [swapFor, setSwapFor] = useState<{ item: string; opts: any } | null>(null);
@@ -3137,8 +3183,8 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, 
   const items: any[] = (order as any).order_items || [];
   const label = (id: string) => { const i = items.find((x) => x.id === id); return i ? `${i.products?.title ?? i.title ?? "Ürün"}${i.variant_name ? ` (${i.variant_name})` : ""}` : "—"; };
 
-  async function call(payload: Record<string, unknown>) {
-    setBusy(true);
+  async function call(payload: Record<string, unknown>, label?: string) {
+    setBusy(true, label);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const r = await fetch("/api/admin/orders/case", {
@@ -3149,13 +3195,13 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, 
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { siteAlert({ message: d.error || "İşlem yapılamadı", tone: "danger" }); return; }
       siteAlert({ message: d.email === "failed" ? "Kaydedildi ama müşteriye e-posta gönderilemedi." : d.email === "pending" ? "Kaydedildi. Müşteriye “yeni numaran yola çıktı” e-postası kurye paketi alınca gidecek." : "Kaydedildi.", tone: d.email === "failed" ? "danger" : "success" });
-      onDone();
+      await onDone();
     } finally { setBusy(false); }
   }
 
   async function openSwap(itemId: string) {
     if (swapFor?.item === itemId) { setSwapFor(null); return; }
-    setBusy(true);
+    setBusy(true, "Numaralar getiriliyor");
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const r = await fetch("/api/admin/orders/case", {
@@ -3326,7 +3372,7 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, 
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="İade kargo kodu" className="h-8 flex-1 min-w-[140px] rounded-md border px-2 font-mono" />
           {(order as any).kargo_api === "basitkargo" && (order as any).kargonomi_shipment_id && (
             <Button size="sm" variant="outline" disabled={busy} title="Teslim edilmiş gönderi için Basit Kargo'dan iade kodu" onClick={async () => {
-              setBusy(true);
+              setBusy(true, "Basit Kargo'dan iade kodu alınıyor");
               try {
                 const { data: { session } } = await supabase.auth.getSession();
                 const r = await fetch("/api/kargonomi/ship", { method: "POST", headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) }, body: JSON.stringify({ op: "return_code", order_id: order.id }) });
@@ -3335,7 +3381,12 @@ function CaseBox({ order, kase, canSendLabel, canShipAlt, canShipAgain = false, 
               } finally { setBusy(false); }
             }}>Basit Kargo&apos;dan al</Button>
           )}
-          <Button size="sm" disabled={busy || !code.trim()} onClick={() => call({ op: "send_label", method, code })}>Kodu müşteriye gönder</Button>
+          <Button size="sm" variant={sameCode ? "outline" : "default"} disabled={busy || !code.trim()} onClick={async () => {
+            if (sameCode && !(await siteConfirm({ title: "Kod tekrar gönderilsin mi?", message: `Bu kod müşteriye daha önce gönderildi (${new Date(kase.label_sent_at).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}). Aynı e-posta bir kez daha gider.`, confirmText: "Tekrar gönder" }))) return;
+            await call({ op: "send_label", method, code }, "Kod müşteriye gönderiliyor");
+          }}>{sameCode ? "Kodu tekrar gönder" : codeSent ? "Yeni kodu gönder" : "Kodu müşteriye gönder"}</Button>
+          {codeSent && <p data-code-sent className="basis-full font-semibold text-emerald-700">✓ Kod müşteriye gönderildi — {new Date(kase.label_sent_at).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}</p>}
+          {savedCode && !codeSent && <p className="basis-full font-semibold text-red-700">Kod kaydedildi ama e-posta gitmedi — tekrar dene.</p>}
         </div>
       )}
     </div>
