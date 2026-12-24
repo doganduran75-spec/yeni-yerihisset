@@ -67,6 +67,7 @@ Asıl dosyalar:
 - "14 gün evde dene" denmez. Evde numara denemesi ile 14 günlük değişim / iade hakkı **ayrı** söylenir.
 - Sağlık vaadi yok. Yapay kişiyle müşteri yorumu yok.
 - Malzeme bilgisi sitedeki ürün bilgisiyle aynı olur.
+- Her gönderi ve video metninde etiketlerden önce **"Bağlantı profilimizde."** satırı olur (gönderi metnindeki adrese basılamaz). Hikâyede bunun yerine **Bağlantı** çıkartması kullanılır.
 
 ## 7. Göndermeden önce kontrol
 
