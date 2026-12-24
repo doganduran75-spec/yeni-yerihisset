@@ -56,7 +56,7 @@ Yeni bir Ubuntu 24.04 sunucusunda (≥ 4 CPU, 8 GB RAM):
    mkdir -p /opt/backups/daily
    rclone copy gdrive-crypt:daily/<EN-SON-YEDEK> /opt/backups/daily/<EN-SON-YEDEK>
    ```
-4. **Ayar dosyalarını geri koy:** `tar -xzf config.tar.gz -C /` → `.env.local`, Supabase `.env` + `docker-compose.yml`, `Caddyfile`, `ecosystem.config.js`, Supabase sırları yerine gelir.
+4. **Ayar dosyalarını geri koy:** `tar -xzf config.tar.gz -C /` → `.env.local`, Supabase `.env` + `docker-compose.yml`, `Caddyfile`, `ecosystem.config.js`, Supabase sırları, zamanlanmış işler (root crontab, 2026-12-25'ten sonraki yedeklerde) yerine gelir.
 5. **Supabase'i başlat:** `cd /opt/yerihisset-supabase && docker compose up -d` (aynı sırlarla).
 6. **Uygulama kodu:** GitHub'dan `/opt/yerihisset-app`'e klonla (deploy key gerekir), `npm ci`.
 7. **Veri + görseller:**
@@ -66,8 +66,8 @@ Yeni bir Ubuntu 24.04 sunucusunda (≥ 4 CPU, 8 GB RAM):
    bash scripts/db-restore.sh gorseller  <EN-SON-YEDEK>
    ```
 8. **Siteyi aç:** `bash scripts/deploy.sh` → `systemctl reload caddy`.
-9. **DNS:** `dev.yerihisset.com` / `supabase.yerihisset.com` (ve canlıda `yerihisset.com`) A kayıtlarını yeni sunucu IP'sine çevir.
-10. **Gece yedeğini + haftalık testi yeniden kur:** `/etc/cron.d/yerihisset-backup` (config.tar.gz içinde de var).
+9. **DNS:** `dev.yerihisset.com` / `supabase.yerihisset.com` / `yerihisset.com` / `attipas.com.tr` / `dodura.com` (ve `www`) A kayıtlarını yeni sunucu IP'sine çevir.
+10. **Gece yedeğini + haftalık testi yeniden kur:** `/etc/cron.d/yerihisset-backup` (config.tar.gz içinde de var). Ardından `crontab -l` ile zamanlanmış işleri denetle; boşsa docs/MIMARI.md › Zamanlanmış işler tablosundan kur.
 
 Tahmini süre: 1–2 saat.
 
