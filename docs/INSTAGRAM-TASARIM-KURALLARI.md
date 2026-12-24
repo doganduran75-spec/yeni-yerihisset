@@ -68,6 +68,8 @@ Asıl dosyalar:
 - Sağlık vaadi yok. Yapay kişiyle müşteri yorumu yok.
 - Malzeme bilgisi sitedeki ürün bilgisiyle aynı olur.
 - Her gönderi ve video metninde etiketlerden önce **"Bağlantı profilimizde."** satırı olur (gönderi metnindeki adrese basılamaz). Hikâyede bunun yerine **Bağlantı** çıkartması kullanılır.
+- Ürün fotoğrafının dosyasında yapay zekâ işareti (`TrainedAlgorithmicMedia`) varsa paylaşırken Instagram'ın **"AI etiketi ekle"** seçeneği açılır; takvimde not olarak yazılır.
+- Fiyat sorusu: yoruma açık cevapta site adresi, özel mesajda fiyat verilir. "Fiyat için DM" veya "fiyatı mesajla gönderdik" yazılmaz.
 
 ## 7. Göndermeden önce kontrol
 
