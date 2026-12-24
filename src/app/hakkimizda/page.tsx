@@ -25,9 +25,9 @@ async function brandList() {
 }
 
 const PROMISES = [
-  { title: `${TRIAL_DAYS} gün evde dene`, text: "Acele yok: evde, günün farklı saatlerinde giy. Teslimden sonra “oldu mu?” diye sorarız; içine sinmezse değişim ya da iade bir tık uzağında." },
+  { title: "Numaranı evde dene", text: "Evde, temiz zeminde giyip birkaç adım at; akşam bir kez daha bak. Teslimden sonra “oldu mu?” diye sorarız." },
   { title: "Değişimde iki numara birden", text: "Numara olmadıysa yenisini hemen gönderiyoruz; ikisini birlikte deneyip olanı tutuyorsun, diğerini geri yolluyorsun." },
-  { title: "İade kargosu bizden", text: "İade ya da değişimde geri gönderim kodunu biz veriyoruz; kargo ücreti sana yansımaz." },
+  { title: `${TRIAL_DAYS} gün içinde ücretsiz iade`, text: "Olmadıysa değişim ya da iade iste; geri gönderim kodunu biz veriyoruz, kargo ücreti sana yansımaz. Ayakkabı denenmiş olabilir, kullanılmış olmamalı." },
 ];
 
 // Pratik bilgiler (Ayarlar › Sayfalar › "Ayakkabılarımız hakkında"): her <h2> bir sekme; taslakken gösterilmez

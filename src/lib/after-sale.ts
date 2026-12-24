@@ -183,8 +183,8 @@ export function fitBoxHtml(orderId: string): string {
     <div style="margin:22px 0 4px;padding:18px;border:1px solid #d9f99d;background:#f7fee7;border-radius:14px">
       <p style="margin:0 0 8px;font-size:16px;font-weight:800;color:#365314">Acele yok — ayakkabın içine sinsin 👣</p>
       <p style="margin:0 0 10px;font-size:14px;color:#3f6212;line-height:1.6">
-        Ayakkabını birkaç gün evde, günün farklı saatlerinde giyip dene. Ayaklar gün içinde biraz şişer; akşam da rahat ediyorsan doğru numaradır.
-        Denerken evin içinde, temiz zeminde giymeni öneririz ki gerekirse değişim ya da iade sorunsuz olsun.
+        Ayakkabını evde, temiz zeminde giyip birkaç adım at. Ayaklar gün içinde biraz şişer; akşam bir kez daha dene, rahatsa doğru numaradır.
+        Numarandan emin olana kadar evde de günlük giyme ki gerekirse değişim ya da iade sorunsuz olsun.
       </p>
       <p style="margin:0 0 6px;font-size:14px;color:#365314;font-weight:700">Hazır olduğunda bize söyle: ayakkabın oldu mu?</p>
       <div style="text-align:center;margin:8px 0 0">

@@ -12,7 +12,7 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Barefoot Ayakkabı Mağazası — Yetişkin ve 0–4 Yaş İlkadım",
-  description: "Yetişkin barefoot ayakkabı, babet ve botlar ya da 0–4 yaş ilk adım ve bebek barefoot ayakkabıları. Geniş burun, sıfır topuk farkı, esnek taban; 14 gün evde dene.",
+  description: "Yetişkin barefoot ayakkabı, babet ve botlar ya da 0–4 yaş ilk adım ve bebek barefoot ayakkabıları. Geniş burun, sıfır topuk farkı, esnek taban; 14 gün içinde ücretsiz değişim ve iade.",
   alternates: { canonical: `${process.env.NEXT_PUBLIC_SITE_URL || "https://yerihisset.com"}/magaza` },
 };
 
@@ -26,7 +26,7 @@ export default async function MagazaPage() {
         <div className="container mx-auto px-4 py-8 max-w-4xl">
           <header className="mb-6">
             <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight">Barefoot Ayakkabı Mağazası</h1>
-            <p className="text-sm text-slate-500 mt-1 max-w-2xl">Kimin için bakıyorsun? Yetişkinler için Dodura, ilk adımlar için Attipas. Numaranı seç, stoktakileri gör; 14 gün evde dene.</p>
+            <p className="text-sm text-slate-500 mt-1 max-w-2xl">Kimin için bakıyorsun? Yetişkinler için Dodura, ilk adımlar için Attipas. Numaranı seç, stoktakileri gör; 14 gün içinde ücretsiz değişim ve iade.</p>
           </header>
           <SegmentChooser images={images} source="magaza_sayfasi" />
         </div>

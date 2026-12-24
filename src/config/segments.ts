@@ -16,7 +16,7 @@ export const SEGMENTS: Record<Segment, {
     label: "Yetişkin",
     h1: "Yetişkin Barefoot Ayakkabı",
     title: "Yetişkin Barefoot Ayakkabı — Ayakkabı, Babet, Bot",
-    intro: "Geniş burunlu, sıfır topuk farklı, esnek ince tabanlı barefoot ayakkabı, babet ve botlar. Önce numaranı seç, stoktakileri gör; 14 gün evde dene.",
+    intro: "Geniş burunlu, sıfır topuk farklı, esnek ince tabanlı barefoot ayakkabı, babet ve botlar. Önce numaranı seç, stoktakileri gör; 14 gün içinde ücretsiz değişim ve iade.",
     card: "Ayakkabı, babet, bot ve aksesuar",
     goTo: "Yetişkin mağazasına geç",
     path: "/magaza/yetiskin",

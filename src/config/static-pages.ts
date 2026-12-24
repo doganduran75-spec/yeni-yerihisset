@@ -16,7 +16,7 @@ export const PLACEHOLDERS: { key: string; label: string }[] = [
   { key: "mersis", label: "MERSİS no" },
   { key: "kep", label: "KEP adresi" },
   { key: "satici_bilgileri", label: "Satıcı bilgileri listesi (unvan, adres, vergi, iletişim)" },
-  { key: "deneme_gunu", label: "Evde deneme / iade süresi (gün)" },
+  { key: "deneme_gunu", label: "Değişim / iade süresi (gün)" },
   { key: "barindirma", label: "Barındırma hizmeti (sunucu)" },
   { key: "istatistik_onay", label: "İstatistik çerezi onay cümlesi (Çerez Onayı ayarına göre)" },
   { key: "cerez_tercihleri", label: "\"Çerez tercihlerini değiştir\" bağlantısı" },
@@ -115,7 +115,7 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
 <li>Cayma bildirimini Hesabım › Siparişlerim üzerinden, sipariş e-postalarındaki bağlantıdan ya da {{eposta}} adresine yazarak yapabilirsiniz.</li>
 <li>Ürünü, bildiriminizden itibaren 14 gün içinde size ileteceğimiz iade kargo koduyla, bizim belirlediğimiz kargo firmasıyla geri gönderirsiniz. Bu durumda <b>iade kargo ücreti bize aittir.</b></li>
 <li>Ödediğiniz tutar (varsa size gönderimdeki kargo ücreti dahil), cayma bildiriminizin bize ulaştığı tarihten itibaren <b>en geç 14 gün içinde</b> ödeme yaptığınız yöntemle iade edilir.</li>
-<li>Ürün; kutusu, etiketi ve varsa birlikte gönderilen hediyeyle geri gönderilmelidir. Ürünü evde denemeniz hakkınızdır; ancak olağan denemenin ötesinde kullanım (ör. dışarıda giyilme) nedeniyle oluşan değer kaybından Alıcı sorumludur.</li>
+<li>Ürün; kutusu, etiketi ve varsa birlikte gönderilen hediyeyle geri gönderilmelidir. Ürünü evde denemeniz hakkınızdır; ancak olağan denemenin ötesinde kullanım (ör. dışarıda ya da evde günlük kullanım) nedeniyle oluşan değer kaybından Alıcı sorumludur.</li>
 <li>Kişiye özel üretilen veya kişiselleştirilen ürünlerde cayma hakkı yoktur.</li>
 </ul>
 <p>Değişim ve iade adımları için: <a href="/iade-degisim">İade, Değişim ve Teslimat</a>.</p>
@@ -199,7 +199,7 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
 
   "iade-degisim": {
     title: "İade, Değişim ve Teslimat",
-    intro: "Barefoot ayakkabıda doğru numara önemli; acele etmeden evde denemenizi istiyoruz. Olmazsa değişim ve iade ücretsiz.",
+    intro: "Barefoot ayakkabıda doğru numara önemli; numaranızı evde deneyin. Olmazsa {{deneme_gunu}} gün içinde değişim ve iade ücretsiz.",
     draftDefault: true,
     body: `<h2>Teslimat</h2>
 <ul>
@@ -207,8 +207,10 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
 <li>Kargo ücreti ve ücretsiz kargo sınırı ödeme sayfasında gösterilir.</li>
 <li>Paket hasarlıysa kargo görevlisine tutanak tutturun, teslim almayın ve bize yazın; ürününüzü yeniden göndeririz.</li>
 </ul>
-<h2>{{deneme_gunu}} gün evde deneyin</h2>
-<p>Ürün elinize ulaştığında size bir e-posta gönderiyoruz. Ayakkabıyı evde, temiz bir zeminde, günün farklı saatlerinde deneyin. Karar verince e-postadaki ya da Hesabım › Siparişlerim'deki <b>Oldu / Değişim / İade</b> düğmesine basın. Bunun için teslimattan itibaren <b>{{deneme_gunu}} gününüz</b> var. Bu süre geçtiyse de bize {{eposta}} adresinden yazın; birlikte çözelim.</p>
+<h2>Numaranızı evde deneyin</h2>
+<p>Ürün elinize ulaştığında size bir e-posta gönderiyoruz. Ayakkabıyı evde, temiz bir zeminde giyip birkaç adım atın; ayak gün içinde biraz şiştiği için akşam bir kez daha bakın. Deneme, numarayı anlamak içindir: karar verene kadar ayakkabıyı evde de günlük olarak giymeyin, taban ve deri kısa sürede iz yapar.</p>
+<h2>Değişim ve iade süresi: {{deneme_gunu}} gün</h2>
+<p>Karar verince e-postadaki ya da Hesabım › Siparişlerim'deki <b>Oldu / Değişim / İade</b> düğmesine basın. Değişim ya da iade istemek için teslimattan itibaren <b>{{deneme_gunu}} gününüz</b> var. Bu süre geçtiyse de bize {{eposta}} adresinden yazın; birlikte çözelim.</p>
 <h2>Değişim</h2>
 <ul>
 <li>Numarası olmadıysa size uygun numarayı öneririz; aynı modelin stokta olan numaraları gösterilir.</li>
@@ -219,7 +221,7 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
 <ul>
 <li>İade gönderimi için yöntemi siz seçersiniz: <b>UPS adresinizden alır</b> ya da <b>Sürat Kargo / Aras Kargo şubesine</b> teslim edersiniz. Size bir iade kodu gönderiyoruz; <b>iade kargosu ücretsizdir.</b></li>
 <li>Ürünü kutusu, etiketi ve varsa birlikte gönderilen hediyeyle, sağlam bir pakette gönderin.</li>
-<li>Evde denemek hakkınızdır; dışarıda giyilmiş veya yıpranmış ürünlerde değer kaybı iadeden düşülebilir.</li>
+<li>Evde denemek hakkınızdır; denemenin ötesinde kullanılmış (dışarıda ya da evde günlük giyilmiş, yıpranmış) ürünlerde değer kaybı iadeden düşülebilir.</li>
 </ul>
 <h2>Paranız ne zaman iade edilir?</h2>
 <ul>
@@ -250,7 +252,7 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
 <p>Kendimizi Türkiye'nin ilk barefoot (yalınayak) topluluğu olarak görüyoruz. Doğaya, müşterilerimize ve birlikte çalıştığımız herkese saygıyı temel değerimiz sayıyoruz.</p>
 <h2>Güvenle alışveriş</h2>
 <ul>
-<li>{{deneme_gunu}} gün evde deneme, ücretsiz değişim ve iade — <a href="/iade-degisim">ayrıntılar</a>.</li>
+<li>{{deneme_gunu}} gün içinde ücretsiz değişim ve iade — <a href="/iade-degisim">ayrıntılar</a>.</li>
 <li>Kartlı ödemeler Garanti BBVA ya da iyzico güvencesiyle, 3D Secure.</li>
 <li>Satışlarımız yalnız internet üzerindendir; showroom / mağazamız yoktur.</li>
 </ul>

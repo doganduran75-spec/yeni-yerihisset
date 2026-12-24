@@ -144,7 +144,7 @@ export async function generateMetadata(
   // Arama sonucunda görünen özet ~155 karakter: kısa açıklama → uzun açıklamanın başı (kelime sınırında kesilir)
   const description = metaDescription(
     product.short_description || product.description,
-    `${product.title} — barefoot ayakkabı. YeriHisset'te ₺${product.price.toFixed(2)}; 14 gün evde dene, ücretsiz iade.`,
+    `${product.title} — barefoot ayakkabı. YeriHisset'te ₺${product.price.toFixed(2)}; 14 gün içinde ücretsiz değişim ve iade.`,
   );
 
   return {

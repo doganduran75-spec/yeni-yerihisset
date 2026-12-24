@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     template: "%s | YeriHisset",
   },
   description:
-    "Barefoot ayakkabı: geniş burun, sıfır topuk farkı, esnek ince taban. Yetişkinler için Dodura, ilk adımlar için Attipas. 14 gün evde dene, ücretsiz iade.",
+    "Barefoot ayakkabı: geniş burun, sıfır topuk farkı, esnek ince taban. Yetişkinler için Dodura, ilk adımlar için Attipas. 14 gün içinde ücretsiz değişim ve iade.",
   keywords: ["barefoot ayakkabı", "çıplak ayak ayakkabı", "minimalist ayakkabı", "ilk adım ayakkabısı", "Attipas", "Dodura", "YeriHisset"],
   authors: [{ name: "YeriHisset" }],
   creator: "YeriHisset",
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
     siteName: "YeriHisset",
     title: "YeriHisset | Barefoot Ayakkabı — Yetişkin ve Çocuk",
     description:
-      "Barefoot ayakkabı: geniş burun, sıfır topuk farkı, esnek ince taban. 14 gün evde dene, ücretsiz iade.",
+      "Barefoot ayakkabı: geniş burun, sıfır topuk farkı, esnek ince taban. 14 gün içinde ücretsiz değişim ve iade.",
     images: [
       {
         url: "/opengraph-image",
@@ -50,7 +50,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "YeriHisset | Barefoot Ayakkabı — Yetişkin ve Çocuk",
     description:
-      "Barefoot ayakkabı: geniş burun, sıfır topuk farkı, esnek ince taban. 14 gün evde dene, ücretsiz iade.",
+      "Barefoot ayakkabı: geniş burun, sıfır topuk farkı, esnek ince taban. 14 gün içinde ücretsiz değişim ve iade.",
     images: ["/opengraph-image"],
   },
   robots: {
