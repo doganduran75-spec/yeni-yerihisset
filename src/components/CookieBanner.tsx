@@ -119,12 +119,14 @@ export default function CookieBanner() {
   // ziyaret başına ürün görüntüleme 0,84 → 0,53, 2 gün sipariş yok; kullanıcı "yap"): site KİLİTLENMEZ, arka plan KARARTILMAZ —
   // kutu alt menünün üstünde durur, pencere açıkken de gezilir. Mağazanın yeşil / krem görünümüyle karışmasın diye telefonda koyu kutu.
   // Prensip hikâyesi (z-70) bunun üstünde kalır. Bilgisayarda eskisi gibi sağ altta küçük beyaz kutu.
-  const big = "h-[88px] md:h-11 rounded-2xl md:rounded-xl font-bold text-base md:text-[13px] leading-tight px-2 md:px-1 active:scale-95 transition-all";
+  // 2026-12-24 (kullanıcının yazısı büyütülmüş telefonu: "Tercihler" düğmeden taşıyordu): normalde üçü eşit genişlikte (flex-1 basis-0);
+  // yazı büyükse düğme kelimesinden dar olamaz (min-w-min), boyu da yazıyla uzar (min-h) — üçü yine aynı boyda.
+  const big = "flex-1 basis-0 min-w-min min-h-[88px] md:min-h-11 rounded-2xl md:rounded-xl font-bold text-base md:text-[13px] leading-tight px-1 py-2 md:py-1 active:scale-95 transition-all";
   const ghost = "border border-white/30 bg-white/10 text-white md:border-slate-300 md:bg-white md:text-slate-700 hover:bg-white/20 md:hover:bg-slate-50";
   return (
     <div className="fixed inset-x-0 bottom-[76px] z-[60] pointer-events-none flex justify-center px-3 md:inset-x-auto md:right-4 md:bottom-4 md:px-0"
       role="dialog" aria-label="Çerez tercihi" data-cookie-banner>
-      <div className="pointer-events-auto w-full max-w-lg md:max-w-md rounded-3xl md:rounded-2xl border border-[#232320] md:border-slate-200 bg-[#232320] md:bg-white shadow-2xl p-6 md:p-4 flex flex-col gap-5 md:gap-3 animate-in slide-in-from-bottom-4">
+      <div className="pointer-events-auto w-full max-w-lg md:max-w-md rounded-3xl md:rounded-2xl border border-[#232320] md:border-slate-200 bg-[#232320] md:bg-white shadow-2xl p-5 md:p-4 flex flex-col gap-5 md:gap-3 animate-in slide-in-from-bottom-4">
         <div className="flex items-center gap-3">
           <div className="w-14 h-14 md:w-10 md:h-10 rounded-2xl md:rounded-xl bg-white/10 md:bg-olive-50 text-[#F4EFE6] md:text-olive-600 flex items-center justify-center shrink-0">
             <Cookie className="w-7 h-7 md:w-5 md:h-5" />
@@ -135,7 +137,7 @@ export default function CookieBanner() {
           Deneyimini iyileştirmek, ziyaretleri analiz etmek ve reklamlarımızı ölçmek için çerez kullanıyoruz. Ayrıntılar:{" "}
           <Link href="/cerez-politikasi" className="text-white md:text-olive-700 font-bold underline">Çerez Politikası</Link>.
         </p>
-        <div className="grid grid-cols-3 gap-3 md:gap-2">
+        <div className="flex gap-2">
           <button onClick={() => choose(NONE)} className={`${big} ${ghost}`}>Reddet</button>
           <button onClick={() => { setDraft(consentChoice() ?? NONE); setPrefs(true); }} className={`${big} ${ghost}`}>Tercihler</button>
           <button onClick={() => choose(ALL)} className={`${big} bg-olive-600 hover:bg-olive-700 text-white`}>Tümünü Kabul Et</button>

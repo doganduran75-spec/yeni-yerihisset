@@ -14,8 +14,10 @@ export default {
       t.add(/data-cookie-banner/.test(cb) && !/data-cookie-modal/.test(cb) && /fixed inset-x-0 bottom-\[76px\] z-\[60\] pointer-events-none/.test(cb)
         && /pointer-events-auto/.test(cb) && !/bg-black\/15/.test(cb) && !/touch-none/.test(cb) ? "ok" : "fail",
         "Telefonda pencere siteyi KİLİTLEMEZ, arkayı karartmaz (2026-12-06: kilitli pencereden sonra gezinti düştü); alt menünün üstünde, koyu kutu");
-      t.add(/const big = "h-\[88px\] md:h-11/.test(cb) && (cb.match(/className=\{`\$\{big\} /g) || []).length === 3 ? "ok" : "fail",
+      t.add(/const big = "flex-1 basis-0 min-w-min min-h-\[88px\] md:min-h-11/.test(cb) && (cb.match(/className=\{`\$\{big\} /g) || []).length === 3 ? "ok" : "fail",
         "Telefonda düğmeler büyük (88 px), üçü aynı boyutta (reddetmek kabul kadar kolay)");
+      t.add(/<div className="flex gap-2">\s*<button onClick=\{\(\) => choose\(NONE\)\}/.test(cb) && !/const big = "[^"]*(?:^|[ "])h-\[/.test(cb) ? "ok" : "fail",
+        "Telefon yazısı büyütülmüşse düğme yazısı taşmaz: düğme kelimesinden dar olmaz, boyu yazıyla uzar (2026-12-24)");
       // Prensip hikâyesi (z-70) çerez sorusunun üstünde kalır
       const ps = rd("src/components/PrincipleStories.tsx");
       t.add(/fixed inset-0 z-\[70\]/.test(ps) ? "ok" : "fail", "Prensip hikâyesi çerez penceresinin üstünde (hikâye bitince soru görünür)");
