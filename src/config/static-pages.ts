@@ -284,7 +284,7 @@ export const STATIC_PAGES: Record<StaticPageSlug, { title: string; intro: string
 <p><b>Attipas:</b> çamaşır makinesinde hassas programda yıkanabilir, doğal havada çabuk kurur.</p>
 <h2>Numara seçimi</h2>
 <p>Ayağını akşam saatinde, ayakta dururken ölç: kâğıdı duvarın dibine koy, topuğun duvara değsin; en uzun parmağının ucunu işaretle ve duvardan işarete kadar ölç. İki ayağı da ölç, büyük olanı esas al.</p>
-<p><b>Dodura'da</b> burun geniş olduğu için çoğu kişiye alıştığı numara olur; bir numara büyük alman gerekmez. Ölçün tablodaki aralığın üst sınırındaysa ya da ayağın genişse bir büyüğünü düşünebilirsin.</p>
+<p><b>Dodura'da</b> burun geniş olduğu için ayakkabı ve babette çoğu kişiye alıştığı numara olur. <b>Botta</b> kalın çorap payı için bir numara büyüğünü al. Ölçün tablodaki aralığın üst sınırındaysa ya da ayağın genişse bir büyüğünü düşünebilirsin.</p>
 <p><b>Attipas'ta</b> numara yaşa göre değil, ayak uzunluğuna göre seçilir. Çocuk ayağı hızlı büyüdüğü için 2–3 ayda bir yeniden ölç.</p>
 <p>Her ürün sayfasında ölçü tablosu ve “Numaramı bul” aracı var. Olmazsa değişimde iki numara birden gönderiyoruz: <a href="/iade-degisim">iade ve değişim</a>.</p>`,
   },

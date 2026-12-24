@@ -67,7 +67,7 @@ UPDATE public.categories SET
   faq = coalesce(faq, $j$[
     {"q": "Barefoot bot ile klasik bot arasındaki fark nedir?", "a": "Klasik botlar genellikle dar burunlu, topuklu ve sert tabanlıdır. Barefoot botta burun geniştir, topuk farkı 0 mm'dir ve taban esnektir; ayak kışın da doğal şeklinde hareket eder."},
     {"q": "Barefoot bot su geçirir mi?", "a": "Deri doğal yapısıyla suya dayanıklıdır, ancak dikişli olduğu için tam su geçirmez değildir. Sağanak yağmurda deri koruyucu sprey kullanmanızı öneririz."},
-    {"q": "Kalın çorapla giyebilir miyim?", "a": "Evet, geniş burun kalın çoraba da yer bırakır. Botu kışın kalın çorapla giyecekseniz numarayı çorapla ölçmenizi öneririz."},
+    {"q": "Kalın çorapla giyebilir miyim?", "a": "Evet, geniş burun kalın çoraba da yer bırakır. Kalın çorap payı için alıştığınız numaranın bir büyüğünü almanızı öneririz."},
     {"q": "Numara nasıl seçilir?", "a": "Ayağınızı akşam saatinde, ayakta dururken ölçüp ürün sayfasındaki tabloyla karşılaştırın. Olmazsa 14 gün içinde ücretsiz değişim ve iade hakkınız var."}
   ]$j$::jsonb)
 WHERE slug = 'bot';

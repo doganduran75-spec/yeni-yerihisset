@@ -29,5 +29,15 @@ export default {
           ok ? "" : JSON.stringify({ a: a?.row?.label, b: b?.row?.label, c: c?.row?.label, kids: kids?.row?.label }));
       } catch (e) { t.add("fail", "Öneri işlevi çalıştırılamadı", String(e?.message || e).slice(0, 120)); }
     });
+    // Kullanıcı 2026-12-24 ("Siteyi de düzelt"): ürün açıklaması ve rehberler de aynı şeyi söyler (eskiden "kendi numaranızı alın")
+    await t.part("Metinler bir büyük numara diyor", async () => {
+      const sp = rd("src/config/static-pages.ts");
+      t.add(!/bir numara büyük alman gerekmez/.test(sp) && /<b>Botta<\/b> kalın çorap payı için bir numara büyüğünü al/.test(sp) ? "ok" : "fail", "Hakkımızda › Numara seçimi: botta bir numara büyüğü");
+      const n = t.one(`SELECT (SELECT count(*) FROM public.products p JOIN public.categories c ON c.id = p.category_id WHERE c.slug = 'bot' AND p.description ~ 'Hayır, kendi numaranızı alın')
+        + (SELECT count(*) FROM public.static_pages WHERE body ~ 'bir numara büyük alman gerekmez')
+        + (SELECT count(*) FROM public.kb_articles WHERE slug = 'ayak-olcusu-nasil-alinir' AND content ~ '<br>Hayır\\. Barefoot ayakkabıların burnu')
+        + (SELECT count(*) FROM public.categories WHERE slug = 'bot' AND faq::text ~ 'numarayı çorapla ölçmenizi')`);
+      t.add(String(n) === "0" ? "ok" : "fail", "Bot açıklaması, Hakkımızda, ölçü rehberi ve Bot soruları “kendi numaranı al” demiyor", `${n} kayıt`);
+    });
   },
 };
