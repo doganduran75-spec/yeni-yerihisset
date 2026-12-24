@@ -38,6 +38,8 @@ Ziyaretçi kitlesi **her yaştan**. Tasarım bilgisayarda değil, **telefonda, k
 ## 3. Logolar
 
 - **Gönderi:** altta 254 px yüksekliğinde krem marka şeridi. YeriHisset (renkli) solda, Dodura (koyu yeşil) sağda, ikisi de **180 px yüksek**, altlarında en az 50 px boşluk. Fotoğrafın üstüne logo basılmaz.
+- **Attipas gönderisi:** sağda Dodura yerine Attipas logosu (430 px geniş). **Denge barı:** yalnız YeriHisset, ortada.
+- **Kaydırmalı gönderi:** marka şeridi ilk ve son sayfada; ara sayfalarda logo yok, yer yazıya kalır.
 - **Hikâye:** ikisi de en az 160 px yüksek, güvenli alanın en altında. Koyu zeminde beyaz sürüm.
 - **Video:** görüntü sürerken logo yok. Son yaklaşık 2 saniye logo kapanışı: YeriHisset yaklaşık 560 px geniş, altında Dodura yaklaşık 380 px yüksek.
 - Düz "yerihisset.com" yazısı kullanılmaz, yerine logo.
@@ -46,6 +48,7 @@ Ziyaretçi kitlesi **her yaştan**. Tasarım bilgisayarda değil, **telefonda, k
 Asıl dosyalar:
 - YeriHisset: Canva `DAGRLSXZZ-Y` (1 renkli, 2 siyah, 5 beyaz)
 - Dodura: `D:/google_drive_backuped_photos/c-documents/dodura-logo.svg`
+- Attipas: `D:/google_drive_backuped_photos/c-documents/2021/2021/04/attipas-logo-800.jpg`
 
 ## 4. Renk ve yazı tipi
 
