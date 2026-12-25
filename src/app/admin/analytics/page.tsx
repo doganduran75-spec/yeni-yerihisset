@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
+import DailyVisits from "@/components/admin/DailyVisits";
 import NoResultSearches, { fetchNoResultSearches } from "@/components/admin/NoResultSearches";
 import { sessionSource, isBotSession } from "@/lib/traffic-source";
 import { buildSales, SALE_PAYMENT, type SaleOrder } from "@/lib/order-sales";
@@ -376,6 +377,9 @@ export default function AdminAnalyticsPage() {
           </button>
         </div>
       </div>
+
+      {/* Son 30 gün, günlük ziyaret — dönem seçiminden bağımsız */}
+      <DailyVisits showBots={showBots} showStaff={showStaff} />
 
       {loading ? (
         <div className="flex items-center gap-2 text-slate-500 py-10"><Loader2 className="animate-spin" size={18} /> Yükleniyor…</div>
