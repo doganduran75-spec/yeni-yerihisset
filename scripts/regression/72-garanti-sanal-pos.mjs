@@ -46,8 +46,8 @@ export default {
 
     await t.part("Akış (dönüş, başlatma, iade, ayar)", async () => {
       const cb = rd("src/app/api/checkout/garanti/callback/route.ts");
-      t.add(/verifyReturnHash\(p, c\.storeKey\)/.test(cb) && /garantiInquiry\(c, oid/.test(cb) && /if \(hashOk && fieldsOk\)/.test(cb) && /!hashOk && inqApproved/.test(cb) ? "ok" : "fail",
-        "Dönüş: imza + alanlar onaylıysa ödendi; imza tutmazsa karar bankanın sipariş sorgusunda");
+      t.add(/verifyReturnHash\(p, c\.storeKey\)/.test(cb) && /garantiInquiry\(c, oid/.test(cb) && /if \(hashOk && fieldsOk\)/.test(cb) && /\} else if \(captured\) \{/.test(cb) ? "ok" : "fail",
+        "Dönüş: imza + alanlar onaylıysa ödendi; değilse banka sorgusu “çekildi” diyorsa yine ödendi");
       t.add(/!hashOk && !inq\.reachable/.test(cb) && /payment_unmatched/.test(cb) ? "ok" : "fail", "Doğrulanamayan dönüş siparişi iptal etmez, yöneticiye uyarı düşer");
       // Kullanıcı 2026-12-16 (YH39926): Garanti isteği ödeme sayfasından önce reddetti → sorgu "92 İşlem bulunamadı" — bu kesin
       // "ödeme yok" cevabı; "sorgu yapılamadı" sayılıp müşteriye "teknik sorun" + yöneticiye "ödeme alındı ama…" gidiyordu

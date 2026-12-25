@@ -1,14 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // GARANTİ ORTAK ÖDEME SAYFASI DÖNÜŞÜ (successurl = errorurl = bu adres; tarayıcı POST eder). src/lib/garanti.ts
 // Karar (para çekilmişken siparişi asla kaybetme, sahte dönüşle sipariş onaylatma):
-//   1) İmza (mağaza anahtarıyla) doğru + alanlar "onaylandı" → ödendi (sipariş sorgusu ayrıca tutarı karşılaştırır)
-//   2) İmza tutmuyor → karar bankanın sipariş sorgusuyla: onaylı → ödendi (not düşülür) · onaysız → başarısız
-//      · sorgu yapılamadı → sipariş "bekliyor" kalır, yöneticiye uyarı ("Hata alan müşteriler"), müşteriye "kontrol ediyoruz"
-//   3) İmza doğru + onaysız → başarısız (stok / kredi geri)
+//   1) İmza (mağaza anahtarıyla) doğru + alanlar "onaylandı" → ödendi (sipariş sorgusu ayrıca tutarı karşılaştırır).
+//      GarantiPay'de 3D adımı yoktur (mdstatus gelmez) → imzalı "00 / Approved" + provizyon no yeter (returnApprovedNo3d)
+//   2) Dönüş ne derse desin bankanın sipariş sorgusu "çekildi" diyorsa → ödendi (not düşülür)
+//   3) Çelişki (dönüş 00 diyor ama kesinleşmedi · sorgu onaylı ama provizyon / tutar tutmuyor · imza yok + sorgu yapılamadı)
+//      → İPTAL EDİLMEZ: sipariş "bekliyor" kalır, yöneticiye uyarı ("Hata alan müşteriler"), müşteriye "kontrol ediyoruz"
+//   4) Gerisi → başarısız (stok / kredi geri)
+// Hiç dönmeyen müşteri (uygulamada onaylayıp tarayıcıya dönmedi): src/lib/garanti-reconcile.ts bankaya sorar.
 // Ortak yan etkiler src/lib/card-order-result.ts (tek seferlik; ikinci dönüş yan etkisiz).
 import { NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase-admin";
-import { garantiConfig, verifyReturnHash, returnApproved, returnOrderId, garantiInquiry, toKurus } from "@/lib/garanti";
+import { garantiConfig, verifyReturnHash, returnApproved, returnApprovedNo3d, returnOrderId, garantiInquiry, inquiryCaptured, toKurus } from "@/lib/garanti";
 import { confirmCardOrderPaid, failCardOrder } from "@/lib/card-order-result";
 import { go, failUrl, successUrl } from "@/lib/card-return-page";
 import { clientIp } from "@/lib/rate-limit";
@@ -56,22 +59,25 @@ async function handle(req: NextRequest) {
   if (order.payment_status === "paid") return go(successUrl(order.id));
 
   const hashOk = verifyReturnHash(p, c.storeKey);
-  const fieldsOk = returnApproved(p);
+  const no3d = returnApprovedNo3d(p); // GarantiPay
+  const fieldsOk = returnApproved(p) || no3d;
   const total = Number(order.total_amount);
   // Bankaya sor: gerçekten onaylandı mı, hangi tutarla (ikinci doğrulama; imza tutmazsa tek karar yeri)
   const inq = await garantiInquiry(c, oid, total, clientIp(req));
-  const inqApproved = inq.reachable && inq.approved;
+  const captured = inquiryCaptured(inq, total);
+  console.log("[garanti/callback] sorgu:", JSON.stringify({ oid, hashOk, fieldsOk, no3d, captured, ...(inq.reachable ? { status: inq.status, code: inq.code, kurus: inq.authAmountKurus, prov: !!inq.authCode } : { error: inq.error }) }));
   const label = order.order_number ? `YH${order.order_number}` : order.id;
 
   let paid = false;
   const notes: string[] = [];
   if (hashOk && fieldsOk) {
     paid = true;
+    if (no3d) notes.push("GarantiPay ile ödendi (Garanti uygulamasından onay)");
     if (inq.reachable && !inq.approved) notes.push(`⚠ Garanti dönüşü “onaylandı” dedi ama sipariş sorgusu “${inq.status || inq.code}” döndü — Garanti panelinden kontrol et`);
     if (!inq.reachable) notes.push(`Garanti sipariş sorgusu yapılamadı (${inq.error}) — ödeme dönüş imzasıyla onaylandı`);
-  } else if (!hashOk && inqApproved) {
+  } else if (captured) {
     paid = true;
-    notes.push("Garanti dönüş imzası doğrulanamadı; ödeme bankanın sipariş sorgusuyla onaylandı");
+    notes.push(hashOk ? "Garanti dönüşü eksik geldi; ödeme bankanın sipariş sorgusuyla onaylandı" : "Garanti dönüş imzası doğrulanamadı; ödeme bankanın sipariş sorgusuyla onaylandı");
   }
   if (paid && inq.reachable && inq.authAmountKurus > 0 && String(inq.authAmountKurus) !== toKurus(total)) {
     notes.push(`⚠ Garanti'de onaylanan tutar (₺${(inq.authAmountKurus / 100).toFixed(2)}) sipariş tutarından (₺${total.toFixed(2)}) farklı — kontrol et`);
@@ -89,11 +95,12 @@ async function handle(req: NextRequest) {
     return go(successUrl(order.id));
   }
 
-  // İmza tutmuyor ve banka sorgusu da yapılamadı → karar verilemez: sipariş bekliyor kalır, yönetici bakar
-  if (!hashOk && !inq.reachable) {
-    console.error("[garanti/callback] imza tutmadı + sorgu yapılamadı:", oid, inq.error);
-    await supabase.from("client_errors").insert({ kind: "payment_unmatched", message: `Garanti dönüşü doğrulanamadı (${label}): imza tutmadı, sipariş sorgusu yapılamadı (${inq.error}). Garanti panelinden ödemeye bak`.slice(0, 300), path: "/checkout", order_id: order.id });
-    await supabase.from("order_events").insert({ order_id: order.id, type: "note", note: `⚠ Garanti dönüşü doğrulanamadı (imza tutmadı, sorgu yapılamadı: ${inq.error}) — Garanti panelinden ödemeye bak; ödendiyse “Ödendi” işaretle` });
+  // Para çekilmiş olabilir ama kesin değil → iptal etme: sipariş bekliyor kalır, yönetici bakar
+  if (p.procreturncode === "00" || (inq.reachable && inq.approved) || (!hashOk && !inq.reachable)) {
+    const why = [hashOk ? "" : "imza tutmadı", p.procreturncode === "00" ? "banka kodu 00 (onay)" : "", inq.reachable ? `sorgu: ${inq.status || inq.code || "?"}` : `sorgu yapılamadı: ${inq.error}`].filter(Boolean).join(", ");
+    console.error("[garanti/callback] karar verilemedi:", oid, why);
+    await supabase.from("client_errors").insert({ kind: "payment_unmatched", message: `Garanti ödemesi kesinleşmedi (${label}): ${why}. Garanti panelinden ödemeye bak`.slice(0, 300), path: "/checkout", order_id: order.id });
+    await supabase.from("order_events").insert({ order_id: order.id, type: "note", note: `⚠ Garanti ödemesi kesinleşmedi (${why}) — Garanti panelinden bak; ödendiyse siparişte “Garanti'ye sor: ödendi mi?”` });
     return go(failUrl("teknik"));
   }
 

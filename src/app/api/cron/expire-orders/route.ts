@@ -4,6 +4,7 @@ import { kickMarketplaceSync } from "@/lib/marketplace/sync";
 import { createAdminClient } from "@/lib/supabase-admin";
 import { renderEmailTemplate } from "@/lib/notifications";
 import { restoreOrderCredit } from "@/lib/store-credit";
+import { reconcileGarantiOrders } from "@/lib/garanti-reconcile";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -97,6 +98,13 @@ async function run(req: NextRequest) {
     return NextResponse.json({ error: "Yetkisiz" }, { status: 401 });
   }
   const supabase = createAdminClient();
+  // Önce bankaya sor: Garanti'de ödenmiş ama dönüşü gelmemiş sipariş süresi doldu diye iptal edilmesin (YH41807, 2026-12-25)
+  try {
+    const paidNow = await reconcileGarantiOrders(supabase);
+    if (paidNow.length) console.log("[cron/expire-orders] bankada ödenmiş bulundu:", paidNow.join(", "));
+  } catch (e: any) {
+    console.error("[cron/expire-orders] Garanti kontrolü:", e?.message || e);
+  }
   const { data, error } = await (supabase as any).rpc("expire_unpaid_orders");
   if (error) {
     console.error("[cron/expire-orders]", error);

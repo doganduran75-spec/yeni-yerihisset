@@ -19,12 +19,15 @@ export async function confirmCardOrderPaid(supabase: any, order: CardOrderRow, o
   paidUpdate: Record<string, unknown>; providerAmount?: number | null; provider: string; extraNotes?: string[];
 }): Promise<"claimed" | "already"> {
   if (order.payment_status === "paid") return "already";
-  const wasCancelled = order.status === "cancelled"; // 30 dk dolup otomatik iptal edilmişti
+  // Durum yeniden okunur: banka sorgusu sürerken sipariş iptal edilmiş olabilir
+  const { data: now } = await supabase.from("orders").select("status, auto_expired").eq("id", order.id).maybeSingle();
+  const wasCancelled = (now?.status ?? order.status) === "cancelled"; // süresi dolup / başarısız sayılıp iptal edilmişti
 
   // TEK SEFERLİK (güvenlik 2026-11-16): yalnız henüz "ödendi" olmayan satır güncellenir
   const { data: claimed, error: claimErr } = await supabase
     .from("orders")
-    .update({ status: "processing", payment_status: "paid", shipment_status: "preparing", ...opts.paidUpdate })
+    // recovery_due_at: "ödemen yarıda kaldı" hatırlatması ödeyen müşteriye gitmesin
+    .update({ status: "processing", payment_status: "paid", shipment_status: "preparing", ...(wasCancelled ? { auto_expired: false, recovery_due_at: null } : {}), ...opts.paidUpdate })
     .eq("id", order.id)
     .neq("payment_status", "paid")
     .select("id");
@@ -37,7 +40,10 @@ export async function confirmCardOrderPaid(supabase: any, order: CardOrderRow, o
     notes.push(`⚠ ${opts.provider} tutarı (₺${amt.toFixed(2)}) sipariş tutarından (₺${Number(order.total_amount).toFixed(2)}) farklı — kontrol et`);
   }
   if (wasCancelled) {
-    notes.push("Ödeme süresi dolup otomatik iptal edilmişti; ödeme sonradan geldi → sipariş yeniden açıldı");
+    notes.push(now?.auto_expired ? "Ödeme süresi dolup otomatik iptal edilmişti; ödeme sonradan geldi → sipariş yeniden açıldı"
+      : "Sipariş “ödeme başarısız” diye iptal edilmişti; ödemenin alındığı doğrulandı → sipariş yeniden açıldı");
+    // İptalde stoğa dönen adet sıfırlanır; yoksa bu sipariş sonradan iptal / iade edilince stok geri eklenmez (restore_order_stock)
+    await supabase.from("order_items").update({ restocked_qty: 0 }).eq("order_id", order.id);
     // İptalde geri yüklenen kredi yeniden düşülür (müşteri krediyle indirilmiş tutarı ödedi)
     const { shortfall } = await reclaimOrderCredit(supabase, order.id);
     if (shortfall > 0) notes.push(`⚠ Bu siparişte kullanılan YeriHisset Kredisi iptalde geri verilmişti; yeniden düşülürken bakiye yetmedi — ₺${shortfall.toFixed(2)} eksik (müşteri bu tutarı fazladan indirim almış oldu)`);

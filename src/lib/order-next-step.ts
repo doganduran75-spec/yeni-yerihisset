@@ -9,6 +9,8 @@
 //            kargo/teslim/iade pazaryerinden → İade geldi → Stoğa ekle   ("Paket hazır" akışı, 2026-10-24)
 
 export type NextActionKey =
+  // Garanti siparişi ödenmemiş / iptal görünüyor → bankaya sor, para çekilmişse siparişi aç (src/lib/garanti-reconcile.ts)
+  | "card_recheck"
   | "mark_paid" | "cancel" | "ship_kargonomi" | "ship_manual" | "mark_delivered"
   | "return" | "refund" | "invoice" | "invoice_parasut" | "return_invoice" | "return_invoice_parasut" | "mp_restock"
   // e-Arşiv'li (bireysel) site satışının iadesi: iade faturası yerine e-Gider Pusulası (Paraşüt'te elle — API ucu yok)
@@ -33,6 +35,8 @@ export type OrderLike = {
   import_source?: string | null;
   status?: string | null;
   payment_status?: string | null;
+  payment_method?: string | null;
+  garanti_order_id?: string | null;
   shipment_status?: string | null;
   invoice_status?: string | null;
   total_amount?: number | string | null;
@@ -376,6 +380,10 @@ function coreNextStep(o: OrderLike): NextStep {
       hint: cc ? (toIban ? `₺${remaining.toFixed(2)} iadeyi IBAN'a gönder: ${toIban} — sonra “Ücret iadesi yap” → Havale.` : "Kart iadesi otomatik yapılamadı: “Ücret iadesi yap” → karttan otomatik (iyzico / Garanti — yeniden dener) ya da sanal POS panelinden yapıp işaretle.") : "Ücret iadesi kaydı eksik.",
       actions: [{ key: "refund", label: "Ücret iadesi yap", kind: "danger" }], needsAction: true };
     if (inv === "invoiced") return { stage: "İptal edildi", hint: "Fatura kesilmişti: iade faturası kes.", actions: returnInvoiceActs, needsAction: true };
+    // YH41807 (2026-12-25): bankada başarılı, bizde "ödeme başarısız" → tek doğru yol bankaya sorup siparişi yeniden açmak
+    if (o.payment_status === "failed" && o.payment_method === "garanti" && o.garanti_order_id)
+      return { stage: "İptal edildi", hint: "Kart ödemesi tamamlanmamış görünüyor. Müşteri ödediğini söylüyorsa bankaya sor.",
+        actions: [{ key: "card_recheck", label: "Garanti'ye sor: ödendi mi?", kind: "danger" }], needsAction: false };
     return { stage: "İptal edildi", actions: [], needsAction: false };
   }
 

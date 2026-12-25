@@ -103,7 +103,8 @@ yönetici kontrolünü kendisi yapar. `src/lib/supabase-admin.ts` tüm yetki kur
 2. **Havale:** `api/orders/create` siparişi açar ve stoğu düşer. **Kart:** `api/checkout/iyzico/initialize` siparişi açar. Adı
    iyzico olsa da **Garanti de buradan geçer**; sağlayıcı panelde Ayarlar › Ödeme Yöntemleri'nden seçilir.
 3. Banka dönüşü: `api/checkout/garanti/callback` ya da `api/checkout/iyzico/callback`. Ortak sonuç işlemi
-   `src/lib/card-order-result.ts`. Kart bilgisi siteye hiç gelmez.
+   `src/lib/card-order-result.ts`. Kart bilgisi siteye hiç gelmez. Dönüşü gelmeyen ya da eksik gelen Garanti ödemesi
+   (ör. GarantiPay) bankaya sorularak bulunur: `src/lib/garanti-reconcile.ts` (15 dakikada bir + siparişteki düğme).
 4. Ödenmeyen sipariş `expire-orders` işiyle iptal olur, stok geri döner.
 5. Hangi durumda hangi düğme çıkar: `src/lib/order-next-step.ts`. İptal ve iade: `api/admin/orders/action`.
 

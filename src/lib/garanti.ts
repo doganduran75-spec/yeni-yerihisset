@@ -132,6 +132,18 @@ export function returnApproved(p: Record<string, string>): boolean {
   return mdOk && p.procreturncode === "00" && /^approved$/i.test(String(p.response || ""));
 }
 
+/**
+ * GarantiPay (YH41807, 2026-12-25): müşteri bankanın sayfasında kart yazmak yerine Garanti uygulamasından onaylar; 3D adımı
+ * olmadığından dönüşte mdstatus gelmez. Ortak ödeme sayfasında tahsilatı banka yapar → İMZALI alanlar "00 / Approved" +
+ * provizyon no diyorsa para çekilmiştir. mdstatus imzada olmadığından yalnız hiç gelmediğinde bu kurala bakılır (gelip de
+ * başarısızsa değil). Çağıran önce verifyReturnHash ile imzayı doğrular.
+ */
+export function returnApprovedNo3d(p: Record<string, string>): boolean {
+  const signed = String(p.hashparams || "").split(":");
+  return String(p.mdstatus ?? "") === "" && ["procreturncode", "response", "authcode"].every((k) => signed.includes(k))
+    && p.procreturncode === "00" && /^approved$/i.test(String(p.response || "")) && String(p.authcode || "").trim() !== "";
+}
+
 /** Dönüşteki sipariş numarası */
 export function returnOrderId(p: Record<string, string>): string {
   return String(p.oid || p.orderid || "").trim();
@@ -189,6 +201,14 @@ export type GarantiInquiry =
   | { reachable: false; error: string }
   | { reachable: true; approved: boolean; status: string; code: string; authAmountKurus: number; retref: string; authCode: string };
 
+/**
+ * Sorgu cevabına göre para KESİN çekildi mi: onaylı + provizyon no + tutar birebir. GarantiPay'de müşteri henüz onaylamadan da
+ * bankada "GarantiPay İstek — Başarılı" kaydı oluşur; provizyon no'su olmayan / tutarı tutmayan cevap ödeme sayılmaz.
+ */
+export function inquiryCaptured(inq: GarantiInquiry, amount: number): boolean {
+  return inq.reachable && inq.approved && inq.authCode !== "" && String(inq.authAmountKurus) === toKurus(amount);
+}
+
 /** Sipariş sorgusu: banka bu siparişi gerçekten onayladı mı, hangi tutarla (dönüşün doğrulaması) */
 export async function garantiInquiry(c: GarantiConfig, orderId: string, amount: number, ip: string): Promise<GarantiInquiry> {
   const r = await gvps(c, { type: "orderinq", user: "PROVAUT", password: c.authPassword, orderId, amount: toKurus(amount), ip });
@@ -203,7 +223,8 @@ export async function garantiInquiry(c: GarantiConfig, orderId: string, amount: 
   const code = tag(inq, "Code");
   return {
     reachable: true,
-    approved: code === "00" || /^APPROVED$/i.test(status),
+    // Panelden iptal / iade edilmiş işlem onaylı sayılmaz (durum adı belgede sayılmadığından kelimeyle)
+    approved: (code === "00" || /^APPROVED$/i.test(status)) && !/void|cancel|refund|declin|iptal|iade|red/i.test(status),
     status, code,
     authAmountKurus: Number(tag(inq, "AuthAmount") || 0),
     retref: tag(inq, "RetrefNum"),

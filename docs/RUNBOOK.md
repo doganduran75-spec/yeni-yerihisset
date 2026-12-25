@@ -76,7 +76,10 @@ Paketler (`package-lock.json`) o deploy'da değiştiyse bu kısa yolu kullanma. 
 1. Kayıtlar: `/admin/system` › "Hata alan müşteriler", siparişin geçmişi ve `pm2 logs`.
 2. Garanti bilgileri doğru mu (para çekmez): `bash scripts/garanti-env.sh --check`.
 3. Uzun sürecekse Ayarlar › Ödeme Yöntemleri'nden sağlayıcıyı değiştir ya da kartı kapat; havale açık kalır.
-4. **Para çekilmiş, sipariş "bekliyor":** önce Garanti ya da iyzico panelinde ödemeyi doğrula, sonra siparişte
+4. **Garanti'de para çekilmiş, sipariş "bekliyor" ya da "iptal":** siparişte **Garanti'ye sor: ödendi mi?** düğmesine bas.
+   Banka onaylarsa sipariş kendiliğinden açılır (stok, e-posta, iade için banka referansı). Sistem son 3 saatin
+   siparişlerini 15 dakikada bir kendisi de sorar (`src/lib/garanti-reconcile.ts`).
+5. **iyzico'da para çekilmiş, sipariş "bekliyor":** önce iyzico panelinde ödemeyi doğrula, sonra siparişte
    **Ödeme alındı** düğmesine bas. Doğrulamadan işlem yapma; ödenmemiş görünen sipariş kendiliğinden iptal olabilir.
 
 ## 5. Pazaryeri stoğu ya da siparişi gelmiyor

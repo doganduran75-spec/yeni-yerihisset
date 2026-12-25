@@ -1115,9 +1115,35 @@ Siparişte “Paraşüt — yeniden dene” ile tekrar dene.`, tone: "danger" })
     catch (e: any) { siteAlert({ message: String(e?.message || e), tone: "danger" }); }
   }
 
+  // Garanti siparişi bizde ödenmemiş ama bankada başarılı olabilir → bankaya sor; çekilmişse sipariş yeniden açılır (stok, e-posta, bildirim)
+  async function garantiRecheck(o: Order, force = false) {
+    if (!lock.start(o.id, force ? "Sipariş yeniden açılıyor" : "Garanti'ye soruluyor")) return;
+    let askForce = "";
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const r = await fetch("/api/admin/orders/garanti-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        body: JSON.stringify({ orderId: o.id, force }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Garanti'ye sorulamadı");
+      if (j.paid) siteAlert({ title: "Ödeme alınmış", message: "Sipariş yeniden açıldı: ödeme “Ödendi”, sevkiyat “Hazırlanıyor”, stok düşüldü, müşteriye sipariş e-postası gitti.", tone: "success" });
+      else askForce = j.bank || "kesin cevap yok";
+    } catch (e: any) {
+      siteAlert({ title: "Garanti", message: String(e?.message || e), tone: "danger" });
+    } finally {
+      await finishOrder(o.id);
+    }
+    if (askForce && (await siteConfirm({ title: "Banka ödemeyi doğrulamadı",
+      message: `Garanti'nin cevabı: ${askForce}. Garanti panelinde bu siparişin “Satış” satırını “Başarılı” gördüysen ve iptal / iade edilmediyse siparişi yine de açabilirsin. Görmediysen açma: para gelmemiş demektir.`,
+      confirmText: "Panelde “Satış — Başarılı” gördüm, aç", tone: "danger" }))) await garantiRecheck(o, true);
+  }
+
   async function runNextAction(o: Order, key: NextActionKey) {
     switch (key) {
       case "mark_paid": return markPaymentPaid(o.id);
+      case "card_recheck": return garantiRecheck(o);
       case "cancel": return setActionMode("cancel");
       case "return": return setActionMode("return");
       case "refund": return setActionMode("refund");
